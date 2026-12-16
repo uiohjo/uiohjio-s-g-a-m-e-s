@@ -469,3 +469,12 @@ html.byog-w10-night body.byog-os::after { content: ""; position: fixed; inset: 0
 /* while the Action Center is open, toasts wait there instead of covering it */
 body.byog-os:has(#byog-os-notes:not([hidden])) .byog-os-ntoasts { display: none !important; }
 body.byog-os .byog-os-notes .byog-os-notes-list { min-height: 0; }
+
+/* Default wallpaper: Max's own photo (img/wallpapers/field.jpg). Picking another wallpaper or uploading one still overrides it. */
+body.byog-os:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #3b7fd4 url(../img/wallpapers/field.jpg) center / cover no-repeat;
+}
+.byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #3b7fd4 url(../img/wallpapers/field.jpg) center / cover no-repeat;
+}
