@@ -108,6 +108,14 @@
     mirrorUser();
     if (user && window.MutationObserver) new MutationObserver(mirrorUser).observe(user, { childList: true, subtree: true });
     startBtn.addEventListener('click', function () { setTimeout(mirrorUser, 0); });
+    // Close button at the top of the rail, so the menu can always be dismissed (also on phones,
+    // where the menu fills the screen).
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button'; closeBtn.className = 'byog-os-w10-railbtn byog-os-w10-close';
+    closeBtn.title = 'Close Start'; closeBtn.setAttribute('aria-label', 'Close Start');
+    closeBtn.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>';
+    closeBtn.addEventListener('click', function () { if (!startEl.hidden) startBtn.click(); });
+    rail.appendChild(closeBtn);
     rail.appendChild(userBtn);
     var spacer = document.createElement('div'); spacer.className = 'byog-os-w10-railspace'; rail.appendChild(spacer);
     if (settingsItem) rail.appendChild(railBtn('Settings', settingsItem, settingsItem));

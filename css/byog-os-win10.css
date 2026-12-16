@@ -251,3 +251,9 @@ body.byog-os .byog-os-btn { border-radius: 0; }
   body.byog-os .byog-os-notes { bottom: 48px !important; }
   body.byog-os .byog-os-win { border-width: 0; }
 }
+
+/* Start menu close button; on phones leave a strip at the top so tapping outside closes it too. */
+body.byog-os .byog-os-w10-close svg { width: 16px; height: 16px; color: var(--w10-text); }
+@media (max-width: 760px) {
+  body.byog-os .byog-os-start.byog-os-w10-start { height: calc(100dvh - 48px - 64px); max-height: calc(100vh - 48px - 64px); }
+}
