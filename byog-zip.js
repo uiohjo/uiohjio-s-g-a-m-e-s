@@ -433,7 +433,20 @@
       var NativeWorker = window.Worker;
       if (typeof NativeWorker === 'function') {
         var Worker2 = function Worker(url, opts) {
-          var m = mapUrl(url);
+          var p = lookup(url);
+          var isModule = opts && typeof opts === 'object' && opts.type === 'module';
+          if (p && !isModule) {
+            // Batch 8: classic workers from the zip get a small prelude so their
+            // own importScripts(), fetch() and XMLHttpRequest can load zip files.
+            try {
+              var src = new TextDecoder('utf-8').decode(bytes(p));
+              var dir = p.indexOf('/') < 0 ? '' : p.slice(0, p.lastIndexOf('/') + 1);
+              var prelude = '(' + zipWorkerPrelude.toString() + ')(' + JSON.stringify({ base: dir, files: files }) + ');\n';
+              var wurl = URL.createObjectURL(new Blob([prelude + src], { type: 'text/javascript' }));
+              return opts === undefined ? new NativeWorker(wurl) : new NativeWorker(wurl, opts);
+            } catch (e) { /* fall through to the plain mapping */ }
+          }
+          var m = p ? blobUrl(p) : null;
           return opts === undefined ? new NativeWorker(m || url) : new NativeWorker(m || url, opts);
         };
         Worker2.prototype = NativeWorker.prototype;
@@ -454,7 +467,153 @@
         im.textContent = JSON.stringify({ imports: imports });
         (document.head || document.documentElement).appendChild(im);
       }
+
+      // Batch 8: CSS url() set from code (style properties, cssText, setAttribute,
+      // inserted <style> blocks). Relative url()s that match a zip file become blob URLs.
+      var fixCss = function (css) {
+        if (css == null) return css;
+        css = String(css);
+        if (css.indexOf('url(') < 0) return css;
+        return css.replace(/url\(\s*(["']?)([^"')]*)\1\s*\)/gi, function (m, q, ref) {
+          var mm = mapUrl(ref.trim());
+          return mm ? 'url("' + mm + '")' : m;
+        });
+      };
+      if (window.CSSStyleDeclaration) {
+        var proto = CSSStyleDeclaration.prototype;
+        var dSet = Object.getOwnPropertyDescriptor(proto, 'setProperty');
+        if (dSet && typeof dSet.value === 'function') {
+          var nativeSetProperty = dSet.value;
+          proto.setProperty = function (name, value, priority) {
+            return nativeSetProperty.call(this, name, value == null ? value : fixCss(value), priority);
+          };
+        }
+        var dCss = Object.getOwnPropertyDescriptor(proto, 'cssText');
+        if (dCss && dCss.set && dCss.configurable) {
+          Object.defineProperty(proto, 'cssText', {
+            configurable: true, enumerable: dCss.enumerable, get: dCss.get,
+            set: function (v) { return dCss.set.call(this, fixCss(v)); }
+          });
+        }
+        Object.getOwnPropertyNames(proto).forEach(function (prop) {
+          if (prop === 'cssText') return;
+          var d = Object.getOwnPropertyDescriptor(proto, prop);
+          if (!d || !d.set || !d.configurable) return;
+          Object.defineProperty(proto, prop, {
+            configurable: true, enumerable: d.enumerable, get: d.get,
+            set: function (v) { return d.set.call(this, typeof v === 'string' && v.indexOf('url(') >= 0 ? fixCss(v) : v); }
+          });
+        });
+      }
+      var STYLE_TAGS = { style: 1 };
+      var nativeSetAttributeStyle = Element.prototype.setAttribute;
+      Element.prototype.setAttribute = function (name, value) {
+        var n = String(name).toLowerCase();
+        if (n === 'style' && typeof value === 'string' && value.indexOf('url(') >= 0) {
+          return nativeSetAttributeStyle.call(this, name, fixCss(value));
+        }
+        return nativeSetAttributeStyle.apply(this, arguments);
+      };
+      var fixStyles = function (root) {
+        if (!root || root.nodeType !== 1) return;
+        var els = [root];
+        if (root.querySelectorAll) els = els.concat(Array.prototype.slice.call(root.querySelectorAll('[style],style')));
+        els.forEach(function (el) {
+          var v = el.getAttribute && el.getAttribute('style');
+          if (v && v.indexOf('url(') >= 0) {
+            var f = fixCss(v);
+            if (f !== v) nativeSetAttributeStyle.call(el, 'style', f);
+          }
+          if (el.localName === 'style' && el.textContent.indexOf('url(') >= 0) {
+            var t = fixCss(el.textContent);
+            if (t !== el.textContent) el.textContent = t;
+          }
+        });
+      };
+      if (window.MutationObserver) {
+        new MutationObserver(function (records) {
+          records.forEach(function (r) {
+            if (r.type === 'attributes') fixStyles(r.target);
+            else Array.prototype.forEach.call(r.addedNodes, function (n) {
+              if (n.nodeType === 1) fixStyles(n);
+              else if (n.parentNode && n.parentNode.localName === 'style') fixStyles(n.parentNode);
+            });
+          });
+        }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['style'] });
+      }
     } catch (err) { /* the shim must never take the game down */ }
+  }
+
+
+  // Batch 8: runs at the top of a classic worker created from a zip file.
+  // Maps importScripts(), fetch() and XMLHttpRequest to the zip's own files.
+  // Self-contained; must not contain a closing script tag.
+  function zipWorkerPrelude(cfg) {
+    try {
+      var files = cfg.files;
+      var hasOwn = Object.prototype.hasOwnProperty;
+      var lookup = function (u) {
+        if (u == null) return null;
+        u = String(u);
+        if (!u || /^(blob|data|javascript|about):/i.test(u)) return null;
+        if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(u) || u.indexOf('//') === 0) return null;
+        u = u.split('#')[0].split('?')[0];
+        try { u = decodeURIComponent(u); } catch (e) {}
+        var parts = u.charAt(0) === '/' ? [] : cfg.base.split('/').filter(Boolean);
+        var segs = u.split('/');
+        for (var i = 0; i < segs.length; i++) {
+          var s = segs[i];
+          if (s === '' || s === '.') continue;
+          if (s === '..') { parts.pop(); continue; }
+          parts.push(s);
+        }
+        var p = parts.join('/');
+        return hasOwn.call(files, p) ? p : null;
+      };
+      var text = function (p) { return new TextDecoder('utf-8').decode(bytes(p)); };
+      var bytes = function (p) {
+        var b = atob(files[p][1]);
+        var out = new Uint8Array(b.length);
+        for (var i = 0; i < b.length; i++) out[i] = b.charCodeAt(i);
+        return out;
+      };
+      var nativeImport = self.importScripts;
+      if (typeof nativeImport === 'function') {
+        self.importScripts = function () {
+          for (var i = 0; i < arguments.length; i++) {
+            var p = lookup(arguments[i]);
+            if (p) (0, eval)(text(p) + '\n//# sourceURL=byogzip-' + p);
+            else nativeImport.call(self, arguments[i]);
+          }
+        };
+      }
+      var nativeFetch = self.fetch;
+      if (typeof nativeFetch === 'function') {
+        self.fetch = function (input) {
+          var u = input;
+          try { if (typeof Request !== 'undefined' && input instanceof Request) u = input.url; } catch (e) {}
+          var p = lookup(u);
+          if (p) {
+            return Promise.resolve(new Response(bytes(p), { status: 200, statusText: 'OK', headers: { 'Content-Type': files[p][0] } }));
+          }
+          return nativeFetch.apply(this, arguments);
+        };
+      }
+      if (self.XMLHttpRequest) {
+        var nativeOpen = XMLHttpRequest.prototype.open;
+        var origOpen = nativeOpen;
+        XMLHttpRequest.prototype.open = function (method, url) {
+          var p = lookup(url);
+          if (p) {
+            var blob = URL.createObjectURL(new Blob([bytes(p)], { type: files[p][0] }));
+            var args = Array.prototype.slice.call(arguments);
+            args[1] = blob;
+            return origOpen.apply(this, args);
+          }
+          return origOpen.apply(this, arguments);
+        };
+      }
+    } catch (err) { /* never break the worker */ }
   }
 
   function escapeInline(json) {
@@ -496,7 +655,7 @@
     if (total > RUNTIME_MAP_MAX_BYTES) return null;
     var map = {};
     files.forEach(function (b, path) { map[path] = [mimeFor(path), toBase64(b)]; });
-    return '(' + zipRuntimeShim.toString() + ')(' + escapeInline(JSON.stringify({ base: baseDir, files: map, modules: modules || null })) + ');';
+    return '(' + zipRuntimeShim.toString().replace('zipWorkerPrelude.toString()', function () { return JSON.stringify(zipWorkerPrelude.toString()); }) + ')(' + escapeInline(JSON.stringify({ base: baseDir, files: map, modules: modules || null })) + ');';
   }
 
   async function unpack(buffer) {

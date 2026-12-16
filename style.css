@@ -2781,3 +2781,32 @@ button:focus-visible, input:focus-visible, #music-progress-bar:focus-visible {
 @media (max-width: 600px) {
   .game-toolbar-actions { justify-content: flex-start; gap: 6px; }
 }
+
+/* BYOG batch 8: storage indicator + manage panel (additive) */
+.byog-storage {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 0 4px;
+  color: rgba(235,237,245,.45);
+  font-size: .74rem;
+}
+.byog-storage-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 14px;
+  background: rgba(5,6,10,.35);
+}
+.byog-storage-panel[hidden] { display: none !important; }
+.byog-storage-detail {
+  flex: 1 1 260px;
+  margin: 0;
+  color: rgba(235,237,245,.62);
+  font-size: .8rem;
+  line-height: 1.45;
+}
