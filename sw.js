@@ -1,0 +1,209 @@
+/*
+ * BYOG batch 19: offline support (service worker).
+ *
+ * Caches the site's own files so the player still opens and loads local games
+ * when offline, including the installed home-screen app.
+ *
+ * Strategy: network-first. Every same-origin GET goes to the network first; a
+ * successful response is stored in the cache, and if the network fails (or does
+ * not answer within a few seconds) the cached copy is used. Online visitors
+ * therefore always get the latest files after a push. Only when offline do they
+ * see the last version they loaded.
+ *
+ * Only same-origin GET requests are handled. Spotify, Google Drive, Google
+ * Fonts and any other third-party requests are left alone. Saved games and
+ * stored games live in IndexedDB, which this worker never touches.
+ *
+ * The cache is versioned; old byog-offline-* caches are deleted on activate.
+ */
+'use strict';
+
+var VERSION = 'v1';
+var CACHE = 'byog-offline-' + VERSION;
+var PREFIX = 'byog-offline-';
+
+var PRECACHE = [
+  './',
+  'index.html',
+  'style.css',
+  'script.js',
+  'game-saves.js',
+  'byog-keycount.js',
+  'byog-gamepad.js',
+  'byog-zip.js',
+  'byog-extras.js',
+  'byog-resume.js',
+  'byog-recent.js',
+  'byog-storage.js',
+  'byog-backup.js',
+  'byog-folder.js',
+  'byog-play.js',
+  'byog-theater.js',
+  'byog-touch.js',
+  'byog-loading.js',
+  'byog-a11y.js',
+  'byog-guide.js',
+  'byog-hints.js',
+  'byog-offline.js',
+  'byog.webmanifest'
+];
+// Audio (audio/*.mp3) is deliberately NOT precached: it is ~29 MB. A track is
+// cached by the fetch handler below only when the page actually requests it.
+
+// If the network has not answered within this time and a cached copy exists,
+// the cached copy is used (a stalled connection should not hang the page).
+var NETWORK_TIMEOUT_MS = 4000;
+
+self.addEventListener('install', function (event) {
+  event.waitUntil((async function () {
+    var cache = await caches.open(CACHE);
+    // Cache each file separately so one missing file does not block install.
+    await Promise.all(PRECACHE.map(function (path) {
+      var url = new URL(path, self.registration.scope).href;
+      return fetch(url, { cache: 'no-cache' }).then(function (res) {
+        if (res && res.ok && res.status === 200) return cache.put(url, res);
+      }).catch(function () {});
+    }));
+    await self.skipWaiting();
+  })());
+});
+
+self.addEventListener('activate', function (event) {
+  event.waitUntil((async function () {
+    var keys = await caches.keys();
+    await Promise.all(keys.map(function (k) {
+      if (k.indexOf(PREFIX) === 0 && k !== CACHE) return caches.delete(k);
+    }));
+    await self.clients.claim();
+  })());
+});
+
+function cacheKeyFor(request, url) {
+  // Page navigations are stored under the page URL without query/hash.
+  if (request.mode === 'navigate') return new URL('./', self.registration.scope).href;
+  return request.url;
+}
+
+function isCacheable(response) {
+  return !!(response && response.ok && response.status === 200 && response.type === 'basic');
+}
+
+// Resolves to the network response, or to TIMEOUT if headers take too long.
+// Network errors reject as usual.
+var TIMEOUT = {};
+// Returns { network, timed }: network is the fetch promise; timed resolves to
+// the response, rejects on network error, or resolves to TIMEOUT after the limit.
+function fetchWithTimeout(request) {
+  var network = fetch(request);
+  var timed = new Promise(function (resolve, reject) {
+    var timer = setTimeout(function () { timer = null; resolve(TIMEOUT); }, NETWORK_TIMEOUT_MS);
+    network.then(function (res) {
+      if (timer !== null) { clearTimeout(timer); resolve(res); }
+    }, function (err) {
+      if (timer !== null) { clearTimeout(timer); reject(err); }
+    });
+  });
+  return { network: network, timed: timed };
+}
+
+// Serve part of a cached full (200) file as a 206 response for a Range request.
+async function rangedFromCache(request, cached) {
+  var range = request.headers.get('range') || '';
+  var m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+  var encoding = cached.headers.get('Content-Encoding');
+  if (!m || (encoding && encoding !== 'identity') || (m[1] === '' && m[2] === '')) return cached;
+  var buf = await cached.clone().arrayBuffer();
+  var size = buf.byteLength;
+  var start, end;
+  if (m[1] === '') { // suffix range: last N bytes
+    var n = parseInt(m[2], 10);
+    if (n === 0) return rangeNotSatisfiable(size);
+    start = Math.max(size - n, 0);
+    end = size - 1;
+  } else {
+    start = parseInt(m[1], 10);
+    end = m[2] === '' ? size - 1 : Math.min(parseInt(m[2], 10), size - 1);
+  }
+  if (start >= size || start > end) return rangeNotSatisfiable(size);
+  var headers = new Headers(cached.headers);
+  headers.set('Content-Range', 'bytes ' + start + '-' + end + '/' + size);
+  headers.set('Content-Length', String(end - start + 1));
+  headers.set('Accept-Ranges', 'bytes');
+  return new Response(buf.slice(start, end + 1), { status: 206, statusText: 'Partial Content', headers: headers });
+}
+
+function rangeNotSatisfiable(size) {
+  return new Response(null, { status: 416, statusText: 'Range Not Satisfiable', headers: { 'Content-Range': 'bytes */' + size } });
+}
+
+async function fromCache(request, cached) {
+  if (request.headers.has('range') && cached.status === 200) {
+    try { return await rangedFromCache(request, cached); } catch (e) { return cached; }
+  }
+  return cached;
+}
+
+// A Range request answered with 206 is not stored as-is. Fetch the whole file
+// once (without Range) so it can be served offline later.
+async function cacheFullFile(cache, url) {
+  try {
+    if (await cache.match(url)) return;
+    var res = await fetch(url, { cache: 'no-cache' });
+    if (isCacheable(res)) await cache.put(url, res);
+  } catch (e) {}
+}
+
+self.addEventListener('fetch', function (event) {
+  var request = event.request;
+  if (request.method !== 'GET') return;
+  var url;
+  try { url = new URL(request.url); } catch (e) { return; }
+  if (url.origin !== self.location.origin) return;
+  // Only handle files within this worker's scope.
+  if (url.href.indexOf(self.registration.scope) !== 0) return;
+
+  event.respondWith((async function () {
+    var cache = await caches.open(CACHE);
+    var key = cacheKeyFor(request, url);
+    var ignoreSearch = request.mode === 'navigate';
+    var hasRange = request.headers.has('range');
+    var started = fetchWithTimeout(request);
+    var pending = started.timed;
+    var networkPromise = started.network;
+    var outcome;
+    try {
+      outcome = await pending;
+    } catch (e) {
+      outcome = null; // network failed (e.g. offline)
+    }
+    if (outcome === TIMEOUT) {
+      var early = await cache.match(key, { ignoreSearch: ignoreSearch });
+      if (early) {
+        // Let the slow request finish and refresh the cache if it succeeds.
+        event.waitUntil(networkPromise.then(function (late) {
+          if (!hasRange && isCacheable(late)) return cache.put(key, late.clone());
+        }).catch(function () {}));
+        return fromCache(request, early);
+      }
+      try { outcome = await networkPromise; } catch (e) { outcome = null; }
+    }
+    if (outcome) {
+      if (!hasRange && isCacheable(outcome)) {
+        try { await cache.put(key, outcome.clone()); } catch (e) {}
+      } else if (hasRange && isCacheable(outcome)) {
+        // Server ignored the Range header and sent the whole file.
+        try { await cache.put(key, outcome.clone()); } catch (e) {}
+      } else if (hasRange && outcome.status === 206 && outcome.type === 'basic') {
+        event.waitUntil(cacheFullFile(cache, key));
+      }
+      return outcome;
+    }
+    var cached = await cache.match(key, { ignoreSearch: ignoreSearch });
+    if (cached) return fromCache(request, cached);
+    if (request.mode === 'navigate') {
+      var page = await cache.match(new URL('index.html', self.registration.scope).href);
+      if (page) return page;
+    }
+    return new Response('Offline and not cached.', { status: 503, statusText: 'Offline' });
+  })());
+});
