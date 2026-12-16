@@ -3229,3 +3229,46 @@ body.byog-theater .byog-offline-note { display: none !important; }
 }
 .byog-gameinfo[hidden] { display: none !important; }
 html.byog-light .byog-gameinfo { color: #4f5468; }
+
+/* BYOG batch 29: Back to top button (additive) */
+.byog-backtotop {
+  position: fixed;
+  right: 16px;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 6;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid rgba(255,255,255,.22);
+  border-radius: 999px;
+  background: rgba(22,24,36,.92);
+  color: #f1f2f8;
+  font: inherit;
+  font-size: .85rem;
+  line-height: 1.2;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(0,0,0,.35);
+}
+.byog-backtotop[hidden] { display: none !important; }
+.byog-backtotop:hover { background: rgba(40,43,62,.96); }
+.byog-backtotop:focus-visible { outline: 2px solid #9fb4ff; outline-offset: 2px; }
+html.byog-light .byog-backtotop {
+  border-color: rgba(20,24,40,.25);
+  background: #ffffff;
+  color: #1f2333;
+  box-shadow: 0 4px 16px rgba(20,24,40,.18);
+}
+html.byog-light .byog-backtotop:hover { background: #eef0f7; }
+html.byog-light .byog-backtotop:focus-visible { outline-color: #3b55c4; }
+html.byog-theater .byog-backtotop,
+body.byog-theater .byog-backtotop { display: none !important; }
+@media (prefers-reduced-motion: no-preference) {
+  .byog-backtotop { transition: background-color .15s ease; }
+}
+@media (max-width: 600px) {
+  .byog-backtotop { right: 10px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); padding: 8px 12px; }
+}
+@media (max-width: 600px) {
+  .byog-backtotop-spacer { height: 64px; }
+  .byog-backtotop-spacer[hidden] { display: none !important; }
+}
