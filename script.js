@@ -707,7 +707,7 @@ function wireLocalGamePlayer() {
     if (!file) return;
 
     error.hidden = true;
-    if (!/\.html?$/i.test(file.name)) {
+    if (!/\.(html?|zip)$/i.test(file.name)) {
       error.textContent = "Choose a self-contained .html game file.";
       error.hidden = false;
       return;
@@ -716,8 +716,14 @@ function wireLocalGamePlayer() {
     let nextUrl;
     let saveJob = null;
     try {
-      const [html, bytes] = await Promise.all([file.text(), file.arrayBuffer()]);
+      let [html, bytes] = await Promise.all([file.text(), file.arrayBuffer()]);
       if (thisSelection !== selectionVersion) return;
+      // Batch 5: unpack a .zip into one self-contained HTML document (see byog-zip.js).
+      // Saves stay keyed by the original bytes, i.e. the zip's contents.
+      if (/\.zip$/i.test(file.name) && window.BYOGZip) {
+        html = await BYOGZip.unpack(bytes);
+        if (thisSelection !== selectionVersion) return;
+      }
       const baseUrl = new URL("./", window.location.href).href;
       const gameFile = prepareInlineRuffleGame(file, html, baseUrl);
       const preparedHtml = gameFile === file ? html : await gameFile.text();
@@ -731,7 +737,7 @@ function wireLocalGamePlayer() {
       if (thisSelection !== selectionVersion) return;
     } catch (e) {
       if (thisSelection !== selectionVersion) return;
-      error.textContent = "This file could not be opened in the game player.";
+      error.textContent = (e && e.byogZip && e.userMessage) || "This file could not be opened in the game player.";
       error.hidden = false;
       return;
     }

@@ -21,7 +21,7 @@
   var DB_NAME = 'byog-recent';
   var STORE = 'games';
   var MAX_RECENT = 5;
-  var GAME_NAME = /\.html?$/i;
+  var GAME_NAME = /\.(html?|zip)$/i;
 
   function openDb() {
     return new Promise(function (resolve) {

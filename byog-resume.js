@@ -24,7 +24,7 @@
   var DB_NAME = 'byog-last-game';
   var STORE = 'last';
   var KEY = 'current';
-  var GAME_NAME = /\.html?$/i;
+  var GAME_NAME = /\.(html?|zip)$/i;
   var restoring = false;
 
   function openDb() {
