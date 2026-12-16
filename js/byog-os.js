@@ -843,6 +843,7 @@
       apps.files && { label: 'Open Files', fn: function () { apps.files.launch(); } },
       apps.editor && { label: 'New text document', fn: function () { openApp('editor', { action: 'new' }); } },
       apps.files && { label: 'New folder', fn: function () { openApp('files', { action: 'newfolder' }); } },
+      window.__byogOSGameShortcuts ? window.__byogOSGameShortcuts.deskMenuItems()[0] : null,
       '-',
       { label: 'Arrange icons', fn: resetIcons },
       { label: 'Task view', fn: function () { openTaskView(); } },
@@ -851,6 +852,14 @@
       { label: siteLight() ? 'Use dark theme' : 'Use light theme', fn: function () { setSiteLight(!siteLight()); } },
       apps.settings && { label: 'Settings', fn: function () { apps.settings.launch(); } }
     ], 'Desktop');
+  }
+  // Game shortcuts: the Game Portal window fills the screen above the dock.
+  function fitPortal() {
+    var p = apps.portal;
+    if (!p || !p.open) return;
+    if (p.min) p.launch();
+    if (!p.max) { p.max = true; p.bMax.setAttribute('aria-label', 'Restore ' + p.title); }
+    place(p); focusWin(p);
   }
   function openApp(id, arg) { if (phase === 'desktop' && apps[id]) apps[id].launch(arg); }
   // What the extra programs get to use. Only this page's code sees it; games run in the sandboxed iframe.
@@ -865,11 +874,12 @@
     showMenu: showMenu, narrow: isNarrow,
     programs: function () { return appList().map(function (a) { return { id: a.id, title: a.title }; }); },
     // Runs a game file through the portal's own file picker, so it loads exactly like a picked file (sandboxed iframe).
-    playFile: function (file) {
+    playFile: function (file, fitScreen) {
       var inp = $('game-file-input');
       if (!inp || typeof DataTransfer === 'undefined') return false;
       try { var dt = new DataTransfer(); dt.items.add(file); inp.files = dt.files; } catch (e) { return false; }
       apps.portal.launch();
+      if (fitScreen) fitPortal();
       inp.dispatchEvent(new Event('change', { bubbles: true }));
       return true;
     }
@@ -1140,6 +1150,26 @@
     layoutIcons();
     sfxButtons.push(function () { setWatchers.forEach(function (f) { try { f('sfx'); } catch (e) {} }); });
     ORDER.forEach(function (id) { if (SPECS[id] && SPECS[id].ready) { try { SPECS[id].ready(apps[id], api); } catch (e) {} } });
+    // Game shortcuts (byog-os-shortcuts.js) put their icons next to the program icons.
+    attachShortcuts();
+  }
+  // A reload in the same tab goes straight to the desktop while byog-os.js runs, before
+  // byog-os-shortcuts.js (loaded after it) exists, so that script calls this again itself.
+  var shortcutsAttached = false;
+  function attachShortcuts() {
+    if (shortcutsAttached || !built || !window.__byogOSGameShortcuts) return;
+    shortcutsAttached = true;
+    {
+      try {
+        window.__byogOSGameShortcuts.attach({
+          icons: iconsEl, btn: btn, svg: svg, sfx: sfx, notify: notify, showMenu: showMenu, iconDrag: iconDrag,
+          selectIcon: selectIcon, layoutIcons: layoutIcons, narrow: isNarrow,
+          pointer: function (t) { if (t) lastPointer = t; return lastPointer; },
+          onDesktop: function () { return phase === 'desktop'; },
+          playFile: api.playFile
+        });
+      } catch (e) { if (window.console) console.warn('Game shortcuts failed to attach', e); }
+    }
   }
 
   function tick() {
@@ -1580,6 +1610,7 @@
   boot();
   window.BYOGDesktop = Object.freeze({
     open: function (id) { if (phase === 'desktop' && apps[id]) apps[id].launch(); },
-    phase: function () { return phase; }
+    phase: function () { return phase; },
+    attachShortcuts: attachShortcuts
   });
 })();

@@ -49,6 +49,7 @@ var PRECACHE = [
   // BYOG desktop files, so the desktop also starts offline.
   'js/byog-os.js',
   'js/byog-os-apps.js',
+  'js/byog-os-shortcuts.js',
   'css/byog-os.css',
   'sfx/boot.mp3', 'sfx/welcome.mp3', 'sfx/open.mp3', 'sfx/close.mp3', 'sfx/min.mp3',
   'sfx/restore.mp3', 'sfx/menu.mp3', 'sfx/select.mp3', 'sfx/alert.mp3'

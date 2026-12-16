@@ -330,6 +330,7 @@
         api.showMenu(x, y, [
           { label: k === 'game' ? 'Play in Game Portal' : 'Open', fn: function () { openNode(n); } },
           k === 'game' && { label: 'Edit as text', fn: function () { openNode(n, 'edit'); } },
+          k === 'game' && window.__byogOSGameShortcuts && { label: 'Create desktop shortcut', fn: function () { window.__byogOSGameShortcuts.fromFiles(n); } },
           k === 'image' && { label: 'Set as wallpaper', fn: function () { setWallpaper(n); } },
           '-',
           { label: 'Rename', fn: rename },

@@ -669,3 +669,17 @@ body.byog-os-themed .byog-os-icon .byog-os-svg { background: linear-gradient(145
   .byog-os-dock-chip { padding: 0 10px; }
   .byog-os-dock-chip span:last-child { display: none; }
 }
+
+/* Game shortcuts (Windows-style desktop shortcuts to the user's own games) */
+.byog-os-shortcut .byog-os-svg { position: relative; }
+.byog-os-shortcut-arrow { position: absolute; left: -4px; bottom: -4px; width: 17px; height: 17px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.5)); }
+.byog-os-icon-label { overflow-wrap: anywhere; }
+.byog-os-scpick { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; background: rgba(5,6,12,.55); padding: 12px; }
+.byog-os-scpick-card { width: min(420px, 100%); max-height: calc(100vh - 40px); overflow: auto; box-sizing: border-box; padding: 18px; border-radius: 14px; background: #171a28; color: var(--os-text, #f2f2f7); border: 1px solid rgba(255,255,255,.12); box-shadow: 0 20px 60px rgba(0,0,0,.5); }
+.byog-os-scpick-card h3 { margin: 0 0 6px; font-size: 1.1rem; }
+.byog-os-scpick-sub { margin: 0 0 12px; color: var(--os-muted, #a9adc0); font-size: .86rem; }
+.byog-os-scpick-list { margin-top: 12px; display: flex; flex-direction: column; gap: 4px; }
+.byog-os-scpick-head { margin-top: 8px; font-size: .75rem; text-transform: uppercase; letter-spacing: .06em; color: var(--os-muted, #a9adc0); }
+.byog-os-scpick-item { text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid rgba(255,255,255,.08); background: rgba(255,255,255,.04); color: inherit; font: inherit; cursor: pointer; overflow-wrap: anywhere; }
+.byog-os-scpick-item:hover, .byog-os-scpick-item:focus-visible { background: rgba(255,143,184,.16); }
+.byog-os-scpick-actions { display: flex; justify-content: flex-end; margin-top: 14px; }
