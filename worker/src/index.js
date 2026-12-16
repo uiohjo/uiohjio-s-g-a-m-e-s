@@ -20,6 +20,7 @@
  *   GET  /desktop                       -> 200 {items:[{kind, key, rev, updatedAt, deleted, size}], limits}
  *   POST /desktop/get  {items:[{kind, key}]} -> 200 {items:[{kind, key, rev, updatedAt, deleted, data}], more}
  *   POST /desktop/put  {kind, key, data?, deleted?, baseRev, force?} -> 200 {item} | 409 {conflict:true, item} when baseRev is stale
+ *     Files and shortcut games over ~1.9 MB are stored in the R2 bucket bound as DESKTOP_FILES (up to 90 MB each, 1 GB per account).
  *     Desktop sync (settings, icon positions, Files and game shortcuts). kind is "settings", "file" or "shortcut".
  * The /saves, /shelf and /desktop endpoints need a signed-in session (cookie or Bearer).
  *
@@ -332,6 +333,8 @@ async function deleteAccount(request, env) {
   await env.DB.prepare('DELETE FROM shelf_games WHERE user_id = ?').bind(s.uid).run();
   // Desktop sync rows; tolerate the table not existing yet if this Worker runs before its migration.
   try { await env.DB.prepare('DELETE FROM desktop_items WHERE user_id = ?').bind(s.uid).run(); } catch (e) {}
+  // Large desktop files and shortcut games kept in R2 (binding DESKTOP_FILES).
+  if (env.DESKTOP_FILES) { try { await deskR2DeletePrefix(env, s.uid); } catch (e) {} }
   await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(s.uid).run();
   await env.DB.prepare('DELETE FROM auth_attempts WHERE key = ?').bind('login-user:' + lower).run();
   return json(request, env, 200, { ok: true }, { 'Set-Cookie': clearCookie(env) });
@@ -501,12 +504,14 @@ async function removeShelfGame(request, env) {
 // One row per item. Deletions are kept as small "deleted" rows so other devices remove the item too.
 // Each write bumps rev; a write must name the rev it started from (baseRev), else 409 with the stored copy.
 const DESK_KINDS = { settings: /^(desktop|icons)$/, file: /^\/[^\u0000-\u001f\u007f]{0,999}$/, shortcut: /^sc[a-z0-9]{1,40}$/ };
-const DESK_MAX_ITEM = 1900000;            // characters of one item; stays under D1's 2 MB row limit
+const DESK_INLINE_MAX = 1900000;          // characters kept in the D1 row; stays under D1's 2 MB row limit
+const DESK_MAX_ITEM = 90 * 1024 * 1024;   // characters of one file or shortcut; bigger ones go to R2. The JSON request stays under the 100 MB body limit
+const DESK_R2_PREFIX = 'r2:';             // D1 data for an R2 item is "r2:" + the object key
 const DESK_MAX_SETTINGS = 100000;
-const DESK_MAX_LIVE = 1000;               // live items per account
-const DESK_MAX_SHORTCUTS = 50;
-const DESK_MAX_TOTAL = 25 * 1024 * 1024;  // characters across live items
-const DESK_MAX_ROWS = 3000;               // including deletion markers
+const DESK_MAX_LIVE = 2000;               // live items per account
+const DESK_MAX_SHORTCUTS = 200;
+const DESK_MAX_TOTAL = 1024 * 1024 * 1024; // characters across live items (1 GB)
+const DESK_MAX_ROWS = 6000;               // including deletion markers
 const DESK_GET_MAX = 50;                  // items per /desktop/get
 const DESK_GET_BYTES = 6 * 1024 * 1024;   // data per /desktop/get response; the rest is fetched next time
 const DESK_TOMBSTONE_MS = 90 * 24 * 3600 * 1000;
@@ -514,6 +519,31 @@ const DESK_TOMBSTONE_MS = 90 * 24 * 3600 * 1000;
 function deskKey(kind, key) {
   return typeof kind === 'string' && Object.prototype.hasOwnProperty.call(DESK_KINDS, kind) && typeof key === 'string' && DESK_KINDS[kind].test(key);
 }
+function deskR2Key(uid, kind, key, rev) {
+  return 'u/' + uid + '/' + kind + '/' + encodeURIComponent(key) + '/' + rev + '-' + crypto.randomUUID();
+}
+function deskR2Ref(data) { const d = String(data || ''); return d.startsWith(DESK_R2_PREFIX) ? d.slice(DESK_R2_PREFIX.length) : null; }
+async function deskR2Delete(env, objKey) {
+  if (!objKey || !env.DESKTOP_FILES) return;
+  try { await env.DESKTOP_FILES.delete(objKey); } catch (e) { console.error('desktop r2 delete failed', e); }
+}
+async function deskR2DeletePrefix(env, uid) {
+  let cursor;
+  do {
+    const page = await env.DESKTOP_FILES.list({ prefix: 'u/' + uid + '/', cursor });
+    const keys = (page.objects || []).map((o) => o.key);
+    if (keys.length) await env.DESKTOP_FILES.delete(keys);
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+}
+async function deskLoad(env, row) {
+  const ref = deskR2Ref(row.data);
+  if (!ref) return row.data || '';
+  if (!env.DESKTOP_FILES) return null;
+  const obj = await env.DESKTOP_FILES.get(ref);
+  return obj ? await obj.text() : null;
+}
+
 function deskMeta(r) {
   return { kind: r.kind, key: r.item_key, rev: Number(r.rev), updatedAt: Number(r.updated_at), deleted: !!Number(r.deleted), size: Number(r.size) };
 }
@@ -539,10 +569,12 @@ async function getDesktop(request, env) {
     if (!it || !deskKey(it.kind, it.key)) return json(request, env, 400, { error: 'Unknown item.' });
     const r = await env.DB.prepare('SELECT kind, item_key, rev, updated_at, deleted, size, data FROM desktop_items WHERE user_id = ? AND kind = ? AND item_key = ?').bind(s.uid, it.kind, it.key).first();
     if (!r) continue;
-    const len = String(r.data || '').length;
+    const len = Number(r.size) || String(r.data || '').length;
     if (out.length && bytes + len > DESK_GET_BYTES) { more = true; break; }
+    const loaded = await deskLoad(env, r);
+    if (loaded === null) continue; // R2 object unavailable; the device asks again later
     bytes += len;
-    const m = deskMeta(r); m.data = r.data || '';
+    const m = deskMeta(r); m.data = loaded;
     out.push(m);
   }
   return json(request, env, 200, { items: out, more });
@@ -558,10 +590,11 @@ async function putDesktop(request, env) {
   if (!deleted) {
     if (typeof data !== 'string' || !data) return json(request, env, 400, { error: 'Missing data.' });
     if (data.length > (body.kind === 'settings' ? DESK_MAX_SETTINGS : DESK_MAX_ITEM)) return json(request, env, 413, { error: 'This item is too large to sync.' });
+    if (data.length > DESK_INLINE_MAX && !env.DESKTOP_FILES) return json(request, env, 503, { error: 'Large files cannot be saved to your account right now.' });
     try { const o = JSON.parse(data); if (body.kind !== 'settings' && (!o || typeof o !== 'object')) throw new Error('bad'); } catch (e) { return json(request, env, 400, { error: 'Data is not valid.' }); }
   }
   const baseRev = Number.isInteger(body.baseRev) && body.baseRev >= 0 ? body.baseRev : 0;
-  const existing = await env.DB.prepare('SELECT kind, item_key, rev, updated_at, deleted, size FROM desktop_items WHERE user_id = ? AND kind = ? AND item_key = ?').bind(s.uid, body.kind, body.key).first();
+  const existing = await env.DB.prepare('SELECT kind, item_key, rev, updated_at, deleted, size, data FROM desktop_items WHERE user_id = ? AND kind = ? AND item_key = ?').bind(s.uid, body.kind, body.key).first();
   const curRev = existing ? Number(existing.rev) : 0;
   if (curRev !== baseRev && body.force !== true) return json(request, env, 409, { conflict: true, item: existing ? deskMeta(existing) : null });
   if (!existing && deleted) return json(request, env, 200, { item: { kind: body.kind, key: body.key, rev: 0, updatedAt: 0, deleted: true, size: 0 } });
@@ -579,10 +612,24 @@ async function putDesktop(request, env) {
   }
   const rev = curRev + 1;
   const at = Math.max(nowMs(), existing ? Number(existing.updated_at) + 1 : 0);
-  await env.DB.prepare(
-    'INSERT INTO desktop_items (user_id, kind, item_key, data, size, deleted, rev, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ' +
-    'ON CONFLICT(user_id, kind, item_key) DO UPDATE SET data = excluded.data, size = excluded.size, deleted = excluded.deleted, rev = excluded.rev, updated_at = excluded.updated_at'
-  ).bind(s.uid, body.kind, body.key, deleted ? '' : data, deleted ? 0 : data.length, deleted ? 1 : 0, rev, at).run();
+  let stored = deleted ? '' : data;
+  let newObj = null;
+  if (!deleted && data.length > DESK_INLINE_MAX) {
+    newObj = deskR2Key(s.uid, body.kind, body.key, rev);
+    await env.DESKTOP_FILES.put(newObj, data, { httpMetadata: { contentType: 'application/json' } });
+    stored = DESK_R2_PREFIX + newObj;
+  }
+  try {
+    await env.DB.prepare(
+      'INSERT INTO desktop_items (user_id, kind, item_key, data, size, deleted, rev, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ' +
+      'ON CONFLICT(user_id, kind, item_key) DO UPDATE SET data = excluded.data, size = excluded.size, deleted = excluded.deleted, rev = excluded.rev, updated_at = excluded.updated_at'
+    ).bind(s.uid, body.kind, body.key, stored, deleted ? 0 : data.length, deleted ? 1 : 0, rev, at).run();
+  } catch (e) {
+    await deskR2Delete(env, newObj);
+    throw e;
+  }
+  // The previous version's R2 object (if any) is no longer referenced.
+  if (existing) await deskR2Delete(env, deskR2Ref(existing.data));
   return json(request, env, 200, { item: { kind: body.kind, key: body.key, rev, updatedAt: at, deleted, size: deleted ? 0 : data.length } });
 }
 

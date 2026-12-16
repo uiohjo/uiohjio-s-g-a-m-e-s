@@ -4,12 +4,14 @@
 import http from 'node:http';
 import worker from '../src/index.js';
 import { makeD1 } from './d1-shim.mjs';
+import { makeR2 } from './r2-shim.mjs';
 
 const port = Number(process.argv[2] || 8787);
 const env = {
   DB: makeD1(process.env.DB_FILE || new URL('./local.sqlite', import.meta.url).pathname),
   ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS || 'http://localhost:8080,http://127.0.0.1:8080',
   SESSION_DAYS: process.env.SESSION_DAYS || '30',
+  DESKTOP_FILES: makeR2(),
 };
 
 http.createServer(async (req, res) => {

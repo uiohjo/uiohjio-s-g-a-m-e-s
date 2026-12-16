@@ -1,9 +1,11 @@
 // Tests for desktop sync: node worker/dev/test-desktop-sync.mjs
 import worker from '../src/index.js';
 import { makeD1 } from './d1-shim.mjs';
+import { makeR2 } from './r2-shim.mjs';
 
 const ORIGIN = 'https://sueur.info';
-const env = { DB: makeD1(':memory:'), ALLOWED_ORIGINS: ORIGIN + ',https://uiohjo.github.io' };
+const r2 = makeR2();
+const env = { DB: makeD1(':memory:'), ALLOWED_ORIGINS: ORIGIN + ',https://uiohjo.github.io', DESKTOP_FILES: r2 };
 let pass = 0, fail = 0;
 const check = (name, cond, extra) => { cond ? pass++ : fail++; console.log((cond ? 'PASS ' : 'FAIL ') + name + (cond || extra === undefined ? '' : '  -> ' + JSON.stringify(extra))); };
 async function call(method, path, { body, cookie, origin = ORIGIN, ip = '8.8.8.8' } = {}) {
@@ -48,16 +50,46 @@ r = await call('POST', '/desktop/put', { cookie: a, body: { kind: 'file', key: '
 check('bad path 400', r.status === 400);
 r = await call('POST', '/desktop/put', { cookie: a, body: { kind: 'shortcut', key: 'sc1abc', data: 'not json', baseRev: 0 } });
 check('non-JSON data 400', r.status === 400);
-r = await call('POST', '/desktop/put', { cookie: a, body: { kind: 'file', key: '/big.txt', data: JSON.stringify({ type: 'file', data: 'x'.repeat(1900001) }), baseRev: 0 } });
+r = await call('POST', '/desktop/put', { cookie: a, body: { kind: 'file', key: '/big.txt', data: JSON.stringify({ type: 'file', data: 'x'.repeat(90 * 1024 * 1024) }), baseRev: 0 } });
 check('too big 413', r.status === 413);
 r = await call('POST', '/desktop/put', { cookie: a, origin: 'null', body: { kind: 'file', key: '/x.txt', data: file, baseRev: 0 } });
 check('sandboxed game origin "null" refused', r.status === 403);
 r = await call('POST', '/desktop/put', { cookie: a, origin: 'https://evil.example', body: { kind: 'file', key: '/x.txt', data: file, baseRev: 0 } });
 check('other site refused', r.status === 403);
 let ok = true;
-for (let i = 0; i < 50; i++) { const x = await call('POST', '/desktop/put', { cookie: a, body: { kind: 'shortcut', key: 'sc' + i, data: '{"name":"g"}', baseRev: 0 } }); ok = ok && x.status === 200; }
-r = await call('POST', '/desktop/put', { cookie: a, body: { kind: 'shortcut', key: 'sc99', data: '{"name":"g"}', baseRev: 0 } });
+for (let i = 0; i < 200; i++) { const x = await call('POST', '/desktop/put', { cookie: a, body: { kind: 'shortcut', key: 'sc' + i, data: '{"name":"g"}', baseRev: 0 } }); ok = ok && x.status === 200; }
+r = await call('POST', '/desktop/put', { cookie: a, body: { kind: 'shortcut', key: 'sc999', data: '{"name":"g"}', baseRev: 0 } });
 check('shortcut limit', ok && r.status === 409 && r.json.limit === true, r.json);
+// ---------- R2 for large items ----------
+const c = (await call('POST', '/signup', { body: { username: 'desk3', password: 'password three' } })).cookie;
+const big = JSON.stringify({ type: 'file', mime: 'text/plain', data: 'B'.repeat(5 * 1024 * 1024), mtime: 2 });
+r = await call('POST', '/desktop/put', { cookie: c, body: { kind: 'file', key: '/big.txt', data: big, baseRev: 0 } });
+check('5 MB put', r.status === 200 && r.json.item.size === big.length, r.status);
+let row = env.DB.raw.prepare("SELECT data, size FROM desktop_items WHERE item_key = '/big.txt'").get();
+check('5 MB stored in R2, D1 keeps only the reference', row && row.data.startsWith('r2:') && r2.map.size === 1 && row.size === big.length, row && row.data);
+r = await call('POST', '/desktop/get', { cookie: c, body: { items: [{ kind: 'file', key: '/big.txt' }] } });
+check('5 MB get returns the content', r.status === 200 && r.json.items[0].data === big);
+const small = JSON.stringify({ type: 'file', data: 'small', mtime: 1 });
+r = await call('POST', '/desktop/put', { cookie: c, body: { kind: 'file', key: '/big.txt', data: small, baseRev: 1 } });
+row = env.DB.raw.prepare("SELECT data FROM desktop_items WHERE item_key = '/big.txt'").get();
+check('overwrite with small item goes inline and removes the R2 object', r.status === 200 && !row.data.startsWith('r2:') && r2.map.size === 0, row);
+r = await call('POST', '/desktop/put', { cookie: c, body: { kind: 'shortcut', key: 'scbig', data: big, baseRev: 0 } });
+check('big shortcut in R2', r.status === 200 && r2.map.size === 1);
+r = await call('POST', '/desktop/put', { cookie: c, body: { kind: 'shortcut', key: 'scbig', deleted: true, baseRev: 1 } });
+check('deleting the item removes its R2 object', r.status === 200 && r2.map.size === 0);
+await call('POST', '/desktop/put', { cookie: c, body: { kind: 'file', key: '/big2.txt', data: big, baseRev: 0 } });
+await call('POST', '/desktop/put', { cookie: c, body: { kind: 'file', key: '/big3.txt', data: big, baseRev: 0 } });
+check('two big files in R2', r2.map.size === 2);
+r = await call('POST', '/desktop/put', { cookie: c, origin: 'null', body: { kind: 'file', key: '/big4.txt', data: big, baseRev: 0 } });
+check('Origin null still refused for big puts', r.status === 403 && r2.map.size === 2);
+const saved = env.DESKTOP_FILES; delete env.DESKTOP_FILES;
+r = await call('POST', '/desktop/put', { cookie: c, body: { kind: 'file', key: '/big5.txt', data: big, baseRev: 0 } });
+check('without R2 binding, big put is 503 and small puts still work', r.status === 503 && (await call('POST', '/desktop/put', { cookie: c, body: { kind: 'file', key: '/s.txt', data: small, baseRev: 0 } })).status === 200);
+env.DESKTOP_FILES = saved;
+r = await call('GET', '/desktop', { cookie: c });
+check('limits report 90 MB per item and 1 GB total', r.json.limits.maxItem === 90 * 1024 * 1024 && r.json.limits.maxTotal === 1024 * 1024 * 1024, r.json.limits);
+r = await call('POST', '/delete-account', { cookie: c, body: { password: 'password three' } });
+check('delete account removes its R2 objects', r.status === 200 && r2.map.size === 0, r2.map.size);
 // old deletion markers are cleaned up on list
 env.DB.raw.prepare("UPDATE desktop_items SET updated_at = 1 WHERE deleted = 1").run();
 r = await call('GET', '/desktop', { cookie: a });

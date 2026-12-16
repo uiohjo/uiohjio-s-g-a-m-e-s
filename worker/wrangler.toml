@@ -18,3 +18,10 @@ binding = "DB"
 database_name = "byog-accounts"
 # Replace with the id printed by: npx wrangler d1 create byog-accounts
 database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+# Large desktop files and shortcut games (desktop sync) are stored in R2.
+# Live binding name: DESKTOP_FILES -> bucket byog-desktop-files.
+# Do not deploy this file over the live Worker: its ALLOWED_ORIGINS is incomplete.
+# [[r2_buckets]]
+# binding = "DESKTOP_FILES"
+# bucket_name = "byog-desktop-files"

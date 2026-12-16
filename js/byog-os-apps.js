@@ -33,7 +33,8 @@
 
   // ======================= Virtual file system =======================
   var fs = {}, fsReady = false, fsWaiters = [], fsWatch = [], idb = null, fsPersist = true;
-  var MAX_FILE = 8 * 1024 * 1024;
+  var MAX_FILE = 64 * 1024 * 1024; // was 8 MB; account sync now keeps files up to about 90 MB of stored text
+  var MAX_STORED = 90 * 1024 * 1024;
   function now() { return Date.now(); }
   function norm(p, cwd) {
     p = String(p == null ? '' : p).trim();
@@ -98,7 +99,7 @@
       if (!par || par.type !== 'dir') throw new Error('No such folder: ' + parent(p));
       if (fs[p] && fs[p].type === 'dir') throw new Error(base(p) + ' is a folder.');
       data = String(data == null ? '' : data);
-      if (data.length > MAX_FILE) throw new Error('That file is too big (the limit is 8 MB).');
+      if (data.length > MAX_STORED) throw new Error('That file is too big (the limit is about 64 MB).');
       var n = fs[p] = { path: p, type: 'file', mime: mime || (fs[p] && fs[p].mime) || (/^data:/.test(data) ? data.slice(5, data.indexOf(';')) : 'text/plain'), data: data, mtime: now() };
       dbPut(n); emit(); return n;
     },
@@ -407,7 +408,7 @@
       imp.addEventListener('change', function () {
         var files = Array.prototype.slice.call(imp.files || []), dir = cwd, done = 0;
         files.forEach(function (f) {
-          if (f.size > MAX_FILE) { fail(app, new Error(f.name + ' is too big (the limit is 8 MB).')); return; }
+          if (f.size > MAX_FILE) { fail(app, new Error(f.name + ' is too big (the limit is 64 MB).')); return; }
           readFile(f).then(function (data) {
             FS.write(uniqueName(dir, f.name), data, f.type || undefined);
             done++;
@@ -560,7 +561,7 @@
       bImp.addEventListener('click', function () { imp.click(); });
       imp.addEventListener('change', function () {
         Array.prototype.slice.call(imp.files || []).forEach(function (f) {
-          if (f.size > MAX_FILE) { fail(app, new Error(f.name + ' is too big (the limit is 8 MB).')); return; }
+          if (f.size > MAX_FILE) { fail(app, new Error(f.name + ' is too big (the limit is 64 MB).')); return; }
           readFile(f).then(function (d) { FS.write(uniqueName('/Pictures', f.name), d, f.type); }).catch(function (e) { fail(app, e); });
         });
         imp.value = '';
@@ -813,7 +814,7 @@
       upIn.addEventListener('change', function () {
         var f = upIn.files && upIn.files[0]; upIn.value = '';
         if (!f) return;
-        if (f.size > MAX_FILE) { fail(app, new Error(f.name + ' is too big (the limit is 8 MB).')); return; }
+        if (f.size > MAX_FILE) { fail(app, new Error(f.name + ' is too big (the limit is 64 MB).')); return; }
         readFile(f).then(function (d) { FS.ready(function () { try { setWallpaper(FS.write(uniqueName('/Pictures', f.name), d, f.type)); } catch (e) { fail(app, e); } }); }).catch(function (e) { fail(app, e); });
       });
       s1.appendChild(up); s1.appendChild(upIn);

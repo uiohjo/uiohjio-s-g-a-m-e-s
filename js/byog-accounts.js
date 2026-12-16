@@ -48,9 +48,9 @@
     } catch (e) {}
   }
 
-  function request(path, method, body) {
+  function request(path, method, body, timeoutMs) {
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
-    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 8000) : 0;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs > 0 ? timeoutMs : 8000) : 0;
     var opts = { method: method || 'GET', credentials: 'include', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined };
     var headers = {};
     if (body !== undefined) {
@@ -449,7 +449,7 @@
   // Used by byog-account-cloud.js (cloud saves and the account shelf) on this page.
   // It sends the same session as this script: the cookie on sueur.info, the bearer token on GitHub Pages.
   window.BYOGAccounts = Object.freeze({
-    request: function (path, method, body) { return request(path, method, body); },
+    request: function (path, method, body, timeoutMs) { return request(path, method, body, timeoutMs); },
     user: function () { return user; }
   });
 

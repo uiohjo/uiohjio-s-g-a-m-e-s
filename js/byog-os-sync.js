@@ -6,7 +6,7 @@
  *   - desktop settings: theme, wallpaper, clock, widget, do-not-disturb, desktop
  *     sounds and the site's light/dark switch
  *   - desktop icon positions
- *   - everything in Files (folders and files up to about 1.4 MB each)
+ *   - everything in Files (folders and files up to about 90 MB of stored text each)
  *   - game shortcuts, with their own copy of the game (same size limit)
  * Signed-out guests keep everything in this browser only, exactly as before. The
  * classic site has no desktop, so nothing here runs there.
@@ -38,7 +38,10 @@
   var STATE_PREFIX = 'byog-os-sync:';      // per account: what this browser last synced
   var OWNER_KEY = 'byog-os-sync-owner';    // account that last synced this browser's desktop
   var SET_KEY = 'byog-os-settings', ICON_KEY = 'byog-os-icons', SFX_KEY = 'byog-os-sfx', THEME_KEY = 'byog-theme';
-  var MAX_ITEM = 1900000;                  // same as the API's per-item limit
+  var MAX_ITEM = 1900000;                  // limit of an API without large-file storage (R2)
+  var MAX_ITEM_R2 = 90 * 1024 * 1024;      // same as the API's per-item limit once it stores big files in R2
+  var BIG = 1000000;                       // items above this get a long request timeout
+  var BIG_TIMEOUT_MS = 10 * 60 * 1000;
   var PUSH_DELAY = 1500, POLL_LOCAL = 4000, POLL_REMOTE = 60000;
 
   var user = null, featuresOk = null, busy = false, again = false, timer = null, lastPull = 0, lastOk = 0, lastErr = '';
@@ -48,17 +51,31 @@
   function lsPut(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
   function FS() { return window.__byogOSFS || null; }
   function SC() { return window.__byogOSGameShortcuts && window.__byogOSGameShortcuts.sync || null; }
+  var bigTimeout = 0; // set per request: long timeout for big uploads and downloads
   function call(path, method, body) {
     var a = window.BYOGAccounts;
     if (!a || typeof a.request !== 'function') return Promise.reject(new Error('accounts unavailable'));
-    return a.request(path, method, body);
+    return a.request(path, method, body, bigTimeout);
   }
   function announce() { try { window.dispatchEvent(new CustomEvent('byog:desktop-sync')); } catch (e) {} }
   function readState(u) { try { var s = JSON.parse(ls(STATE_PREFIX + u) || 'null'); return s && s.items ? s : null; } catch (e) { return null; } }
   function writeState(u, s) { lsPut(STATE_PREFIX + u, JSON.stringify(s)); }
 
+  function pause() { return new Promise(function (r) { setTimeout(r, 0); }); }
+  // Base64 in ~3 MB pieces, yielding between them so a big shortcut game does not freeze the page.
   function b64(buf) {
-    var a = new Uint8Array(buf), s = '';
+    var a = new Uint8Array(buf), parts = [], CH = 3 * 1024 * 1024, i = 0;
+    function step() {
+      if (i >= a.length) return Promise.resolve(parts.join(''));
+      var end = Math.min(a.length, i + CH), s = '';
+      for (var j = i; j < end; j += 0x8000) s += String.fromCharCode.apply(null, a.subarray(j, Math.min(end, j + 0x8000)));
+      parts.push(btoa(s)); i = end;
+      return pause().then(step);
+    }
+    return a.length > BIG ? step() : Promise.resolve(b64Small(a));
+  }
+  function b64Small(a) {
+    var s = '';
     for (var i = 0; i < a.length; i += 0x8000) s += String.fromCharCode.apply(null, a.subarray(i, i + 0x8000));
     return btoa(s);
   }
@@ -92,7 +109,8 @@
       (list || []).forEach(function (s) {
         if (!s || !/^sc[a-z0-9]{1,40}$/.test(s.id)) return;
         out['shortcut:' + s.id] = { kind: 'shortcut', key: s.id, fp: 'sc:' + (s.bytes ? s.bytes.byteLength : 0), ts: s.created || 0, sc: s,
-          data: function () { return JSON.stringify({ name: s.name, type: s.type || 'text/html', created: s.created || 0, data: b64(s.bytes) }); } };
+          size: s.bytes ? Math.ceil(s.bytes.byteLength * 4 / 3) + 200 : 0,
+          data: function () { return b64(s.bytes).then(function (b) { return JSON.stringify({ name: s.name, type: s.type || 'text/html', created: s.created || 0, data: b }); }); } };
       });
       return out;
     });
@@ -104,6 +122,7 @@
     function next() {
       if (!want.length) return Promise.resolve(got);
       var batch = want.slice(0, 50);
+      bigTimeout = batch.some(function (b) { return remote[b.kind + ':' + b.key] && Number(remote[b.kind + ':' + b.key].size) > BIG; }) ? BIG_TIMEOUT_MS : 0;
       return call('/desktop/get', 'POST', { items: batch }).then(function (r) {
         if (!r.ok) throw new Error(r.data.error || 'Could not read your account desktop.');
         var items = r.data.items || [];
@@ -150,6 +169,7 @@
       if (r.status === 404) { featuresOk = false; throw new Error('off'); }
       if (!r.ok) throw new Error(r.data.error || 'Could not reach your account desktop.');
       featuresOk = true;
+      serverLimits = r.data.limits || null;
       lastPull = Date.now();
       (r.data.items || []).forEach(function (it) { remote[it.kind + ':' + it.key] = it; });
       return local();
@@ -264,14 +284,20 @@
       var body = { kind: kind, key: key, baseRev: p.base };
       if (p.force) body.force = true;
       if (l) {
-        var data = l.data();
-        if (data.length > MAX_ITEM) {
-          items[p.id] = { rev: R ? R.rev : (items[p.id] ? items[p.id].rev : 0), fp: items[p.id] ? items[p.id].fp : null, skip: l.fp };
-          warnOnce(p.id, 'Not synced: too big', key.replace(/^.*\//, '') + ' is too big to save to your account (about 1.4 MB limit). It stays in this browser.');
-          return next();
-        }
+        var lim = itemLimit();
+        var est = l.size != null ? l.size : (l.node && l.node.data ? l.node.data.length + 100 : 0);
+        if (est > lim) { tooBig(p, l, R, key, lim); return next(); }
+        return Promise.resolve(l.data()).then(function (data) {
+        if (data.length > lim) { tooBig(p, l, R, key, lim); return next(); }
         body.data = data;
-      } else body.deleted = true;
+        bigTimeout = data.length > BIG ? BIG_TIMEOUT_MS : 0;
+        return send();
+        });
+      }
+      body.deleted = true;
+      bigTimeout = 0;
+      return send();
+      function send() {
       return call('/desktop/put', 'POST', body).then(function (r) {
         if (r.ok && r.data.item) items[p.id] = { rev: r.data.item.rev, fp: l ? l.fp : null };
         else if (r.status === 409 && r.data.conflict) again = true; // changed elsewhere meanwhile; the next round sorts it out
@@ -281,8 +307,15 @@
         } else if (r.status === 401) throw new Error('signed out');
         return next();
       });
+      }
     }
     return next();
+  }
+  var serverLimits = null;
+  function itemLimit() { return serverLimits && Number(serverLimits.maxItem) > MAX_ITEM ? Number(serverLimits.maxItem) : MAX_ITEM; }
+  function tooBig(p, l, R, key, lim) {
+    items[p.id] = { rev: R ? R.rev : (items[p.id] ? items[p.id].rev : 0), fp: items[p.id] ? items[p.id].fp : null, skip: l.fp };
+    warnOnce(p.id, 'Not synced: too big', key.replace(/^.*\//, '') + ' is too big to save to your account (' + (lim > MAX_ITEM ? 'about 90 MB' : 'about 1.4 MB') + ' limit). It stays in this browser.');
   }
 
   function schedule(ms) {
