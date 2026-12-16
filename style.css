@@ -2836,3 +2836,66 @@ button:focus-visible, input:focus-visible, #music-progress-bar:focus-visible {
 
 /* BYOG batch 11: Restart button spacing is inherited from existing buttons (additive) */
 #restart-game-btn { white-space: nowrap; }
+
+/* BYOG batch 12: fit-to-screen (theater) mode (additive) */
+html.byog-theater, body.byog-theater { overflow: hidden !important; }
+/* the player card's backdrop blur makes it the containing block for fixed
+   descendants; lift it so the fixed frame is positioned against the viewport */
+body.byog-theater .card,
+body.byog-theater .site { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; filter: none !important; transform: none !important; will-change: auto !important; contain: none !important; }
+body.byog-theater #game-frame {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  margin: 0;
+  padding: 6px;
+  padding-top: max(6px, env(safe-area-inset-top));
+  padding-bottom: max(6px, env(safe-area-inset-bottom));
+  border-radius: 0;
+  background: #08090d;
+}
+body.byog-theater #game-frame #game-iframe {
+  min-height: 0;
+  height: auto;
+  flex: 1 1 auto;
+  border-radius: 10px;
+}
+body.byog-theater #byog-recent,
+body.byog-theater #byog-storage,
+body.byog-theater #byog-storage-panel { display: none !important; }
+#fit-screen-btn[aria-pressed="true"] {
+  border-color: rgba(190,202,255,.7);
+}
+
+/* BYOG batch 12: compact toolbar in fit-to-screen mode on phones (additive).
+   One swipeable row of buttons instead of three rows, so the game gets more height. */
+@media (max-width: 900px), (max-height: 500px) {
+  body.byog-theater #game-player-toolbar {
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    padding-top: 2px;
+    padding-bottom: 4px;
+  }
+  /* the file label would be squeezed to a few letters; hide it in this compact row */
+  body.byog-theater #game-player-toolbar .game-file-meta { display: none; }
+  body.byog-theater #game-player-toolbar .game-toolbar-actions {
+    flex: 1 1 auto;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    gap: 6px;
+    min-width: 0;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  body.byog-theater #game-player-toolbar .game-toolbar-actions::-webkit-scrollbar { display: none; }
+  body.byog-theater #game-player-toolbar .game-toolbar-actions > button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
