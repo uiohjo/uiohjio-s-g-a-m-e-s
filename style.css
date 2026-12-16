@@ -2899,3 +2899,54 @@ body.byog-theater #byog-storage-panel { display: none !important; }
     white-space: nowrap;
   }
 }
+
+/* BYOG batch 13: on-screen touch controls (additive) */
+.byog-touch-controls {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex: 0 0 auto;
+  padding: 8px 4px 2px;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.byog-touch-controls[hidden] { display: none !important; }
+.byog-touch-dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 46px);
+  grid-template-rows: repeat(3, 46px);
+  gap: 3px;
+}
+.byog-touch-up { grid-area: 1 / 2; }
+.byog-touch-left { grid-area: 2 / 1; }
+.byog-touch-down { grid-area: 2 / 2; }
+.byog-touch-right { grid-area: 2 / 3; }
+.byog-touch-actions { display: flex; align-items: flex-end; gap: 10px; }
+.byog-touch-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,.18);
+  border-radius: 12px;
+  background: rgba(255,255,255,.08);
+  color: rgba(240,242,250,.9);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 650;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  cursor: pointer;
+}
+.byog-touch-actions .byog-touch-btn { width: 54px; height: 54px; border-radius: 50%; }
+.byog-touch-a { background: rgba(120,150,255,.22); }
+.byog-touch-btn.is-held { background: rgba(190,202,255,.38); border-color: rgba(190,202,255,.8); }
+#touch-toggle-btn[aria-pressed="true"] { border-color: rgba(190,202,255,.7); }
+@media (max-height: 500px) {
+  .byog-touch-dpad { grid-template-columns: repeat(3, 38px); grid-template-rows: repeat(3, 38px); }
+  .byog-touch-actions .byog-touch-btn { width: 44px; height: 44px; }
+  .byog-touch-controls { padding-top: 4px; }
+}
