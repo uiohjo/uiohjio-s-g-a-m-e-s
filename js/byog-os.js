@@ -1611,6 +1611,27 @@
   window.BYOGDesktop = Object.freeze({
     open: function (id) { if (phase === 'desktop' && apps[id]) apps[id].launch(); },
     phase: function () { return phase; },
-    attachShortcuts: attachShortcuts
+    attachShortcuts: attachShortcuts,
+    // Account sync (byog-os-sync.js) only: apply desktop settings and icon positions that came from the account.
+    // Page code only; games run in the sandboxed iframe (opaque origin) and cannot reach it.
+    sync: Object.freeze({
+      applySettings: function (o) {
+        var old = settings;
+        settings = o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+        lsSet(SET_KEY, settings);
+        var p = getSet('wallPath', ''), fsApi = window.__byogOSFS, n = p && fsApi && fsApi.get(p);
+        wallImage = getSet('wall', 'glow') === 'photo' && n ? n.data : null;
+        applySettings();
+        var keys = {};
+        Object.keys(old).concat(Object.keys(settings)).forEach(function (k) { keys[k] = 1; });
+        Object.keys(keys).forEach(function (k) {
+          if (JSON.stringify(old[k]) !== JSON.stringify(settings[k])) setWatchers.forEach(function (f) { try { f(k, settings[k]); } catch (e) {} });
+        });
+      },
+      setSfx: function (on) { if (sfxOn !== !!on) setSfx(!!on); },
+      setSiteLight: function (on) { setSiteLight(!!on); },
+      applyIcons: function (pos) { lsSet(ICONPOS_KEY, pos && typeof pos === 'object' ? pos : null); layoutIcons(); },
+      notify: function (title, text) { try { notify(title, text, ICON.settings); } catch (e) {} }
+    })
   });
 })();

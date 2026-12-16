@@ -27,6 +27,8 @@
   var DB = 'byog-os-shortcuts', STORE = 'shortcuts';
   var list = [], db = null, H = null, current = null, pick = null;
   var els = {}; // id -> icon button
+  var changeFns = []; // account sync (byog-os-sync.js) listens for added or removed shortcuts
+  function changed() { changeFns.forEach(function (f) { try { f(); } catch (e) {} }); }
 
   function openDb() {
     return new Promise(function (resolve) {
@@ -143,6 +145,7 @@
       var s = { id: newId(), name: name, type: type || 'text/html', bytes: bytes, created: Date.now() };
       list.push(s); dbPut(s);
       render();
+      changed();
       H.notify('Shortcut added to the desktop', label(name) + (db ? '' : ' (this browser can\u2019t save it after a reload)'), GAME_ICON);
       return s;
     });
@@ -159,6 +162,7 @@
     list = list.filter(function (x) { return x.id !== s.id; });
     dbDel(s.id);
     render();
+    changed();
     H.notify('Shortcut removed', label(s.name) + ' was removed from the desktop. The game itself was not deleted.', GAME_ICON);
   }
 
@@ -305,7 +309,27 @@
       } else blob = new Blob([data], { type: 'text/html' });
       blob.arrayBuffer().then(function (bytes) { add(name, 'text/html', bytes, 'files'); });
     },
-    list: function () { return list.map(function (s) { return { id: s.id, name: s.name }; }); }
+    list: function () { return list.map(function (s) { return { id: s.id, name: s.name }; }); },
+    // Account sync (byog-os-sync.js): read every shortcut with its game copy, and add or remove ones from another device.
+    sync: {
+      all: function () { return dbAll().then(function (l) { return db ? l : list.slice(); }); },
+      put: function (s) {
+        return dbAll().then(function () {
+          if (!s || !s.id || !s.name || !s.bytes) return;
+          list = list.filter(function (x) { return x.id !== s.id; }).concat([s]).sort(function (a, b) { return (a.created || 0) - (b.created || 0); });
+          dbPut(s);
+          if (H) render();
+        });
+      },
+      del: function (id) {
+        return dbAll().then(function () {
+          list = list.filter(function (x) { return x.id !== id; });
+          dbDel(id);
+          if (H) render();
+        });
+      },
+      onChange: function (f) { changeFns.push(f); }
+    }
   };
   if (window.BYOGDesktop && window.BYOGDesktop.attachShortcuts) { try { window.BYOGDesktop.attachShortcuts(); } catch (e) {} }
 })();

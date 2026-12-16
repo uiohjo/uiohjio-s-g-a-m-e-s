@@ -144,7 +144,10 @@
   function svgData(s) { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s); }
   function seed() {
     var t = now();
-    function put(n) { n.mtime = t; fs[n.path] = n; dbPut(n); }
+    seedList(function (n) { n.mtime = t; fs[n.path] = n; dbPut(n); });
+  }
+  // The starting folders and files. Account sync uses the same list to tell untouched starting files apart.
+  function seedList(put) {
     put({ path: '/', type: 'dir' });
     ['/Documents', '/Pictures', '/Games'].forEach(function (p) { put({ path: p, type: 'dir' }); });
     put({ path: '/Documents/Welcome.txt', type: 'file', mime: 'text/plain', data:
@@ -155,6 +158,34 @@
     put({ path: '/Pictures/Sunset.svg', type: 'file', mime: 'image/svg+xml', data: svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b1055"/><stop offset=".62" stop-color="#d53369"/><stop offset="1" stop-color="#ffb25f"/></linearGradient></defs><rect width="640" height="400" fill="url(#s)"/><circle cx="320" cy="262" r="84" fill="#ffd27f"/><path d="M0 292 Q160 250 320 292 T640 292V400H0z" fill="#1b1035"/><path d="M0 330 Q200 300 400 336 T640 330V400H0z" fill="#120a26"/></svg>') });
     put({ path: '/Pictures/Shapes.svg', type: 'file', mime: 'image/svg+xml', data: svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#141826"/><circle cx="190" cy="180" r="120" fill="#c33764" opacity=".85"/><circle cx="380" cy="230" r="140" fill="#6a3093" opacity=".75"/><rect x="420" y="60" width="140" height="140" rx="28" fill="#ff8fb8" opacity=".8"/><circle cx="120" cy="330" r="40" fill="#5fe0b0" opacity=".8"/></svg>') });
   }
+  // ----- Account sync (byog-os-sync.js): put nodes exactly as another device saved them, or remove them -----
+  var seedMap = null;
+  FS.isSeed = function (n) {
+    if (!seedMap) { seedMap = {}; seedList(function (x) { seedMap[x.path] = x; }); }
+    var s = n && seedMap[n.path];
+    return !!s && s.type === n.type && (s.type === 'dir' || (s.data === n.data && s.mime === n.mime));
+  };
+  FS.syncApply = function (puts, dels) {
+    var depth = function (p) { return p.split('/').length; };
+    (dels || []).slice().sort(function (a, b) { return depth(b) - depth(a); }).forEach(function (p) {
+      var x = fs[p];
+      if (p === '/' || !x || (x.type === 'dir' && children(p).length)) return;
+      delete fs[p]; dbDel(p);
+    });
+    (puts || []).slice().sort(function (a, b) { return depth(a.path) - depth(b.path); }).forEach(function (n) {
+      if (!n || typeof n.path !== 'string' || n.path === '/' || norm(n.path) !== n.path) return;
+      var p = n.path, t = Number(n.mtime) || now(), chain = [], q = parent(p);
+      while (q !== '/' && !fs[q]) { chain.unshift(q); q = parent(q); }
+      if (fs[q] && fs[q].type !== 'dir') return;
+      for (var i = 0; i < chain.length; i++) { var d = { path: chain[i], type: 'dir', mtime: t }; fs[d.path] = d; dbPut(d); }
+      if (fs[parent(p)] && fs[parent(p)].type !== 'dir') return;
+      var m = n.type === 'dir' ? { path: p, type: 'dir', mtime: t }
+        : { path: p, type: 'file', mime: String(n.mime || 'text/plain'), data: String(n.data == null ? '' : n.data), mtime: t };
+      if (fs[p] && fs[p].type === 'dir' && m.type !== 'dir' && children(p).length) return;
+      fs[p] = m; dbPut(m);
+    });
+    emit();
+  };
   function fsLoaded() { fsReady = true; var w = fsWaiters; fsWaiters = []; w.forEach(function (f) { try { f(); } catch (e) {} }); emit(); }
   (function openFs() {
     var fallback = function () { fsPersist = false; idb = null; if (!fs['/']) seed(); fsLoaded(); };
@@ -837,10 +868,21 @@
       var s6 = section('Storage');
       var used = el('p', 'byog-os-set-note');
       s6.appendChild(used);
+      // Account sync status (byog-os-sync.js).
+      var syncNote = el('p', 'byog-os-set-note byog-os-set-sync');
+      syncNote.id = 'byog-os-set-sync';
+      var paintSync = function () {
+        if (!syncNote.isConnected && syncNote.parentNode) { window.removeEventListener('byog:desktop-sync', paintSync); return; }
+        var t = window.__byogOSSync ? window.__byogOSSync.status() : '';
+        syncNote.textContent = t; syncNote.hidden = !t;
+      };
+      paintSync();
+      window.addEventListener('byog:desktop-sync', paintSync);
+      s6.appendChild(syncNote);
       var reset = button('byog-os-btn byog-os-btn--danger', 'Reset Files');
       reset.id = 'byog-os-set-resetfiles';
       reset.addEventListener('click', function () {
-        dialog(app, { title: 'Reset Files?', text: 'All files and folders you made in Files will be deleted from this browser, and the starting folders come back. Game saves are not affected.', choices: [{ id: 'reset', label: 'Reset', primary: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (c) {
+        dialog(app, { title: 'Reset Files?', text: 'All files and folders you made in Files will be deleted from this browser, and the starting folders come back. Game saves are not affected.' + (window.__byogOSSync && window.__byogOSSync.on() ? ' You\u2019re signed in, so your account\u2019s desktop files are reset too.' : ''), choices: [{ id: 'reset', label: 'Reset', primary: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (c) {
           if (c !== 'reset') return;
           FS.reset();
           if (api.get('wall', 'glow') === 'photo') { api.setWallImage(null); api.set('wall', 'glow'); }
