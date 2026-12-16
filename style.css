@@ -3179,3 +3179,16 @@ html.byog-light .game-empty-state {
   border-color: rgba(20,24,40,.08);
 }
 html.byog-light .game-empty-icon { background: linear-gradient(145deg, #ffffff, #e6e9f3); }
+
+/* BYOG batch 23: leave/reload warning checkbox (additive) */
+.byog-leavewarn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 2px 0;
+  color: rgba(235,237,245,.7);
+  font-size: .82rem;
+  cursor: pointer;
+}
+.byog-leavewarn input { margin: 0; cursor: pointer; }
+html.byog-light .byog-leavewarn { color: #4f5468; }
