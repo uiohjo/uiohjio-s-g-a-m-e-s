@@ -52,6 +52,8 @@ var PRECACHE = [
   'js/byog-os-shortcuts.js',
   'js/byog-os-sync.js',
   'css/byog-os.css',
+  'css/byog-os-win10.css',
+  'js/byog-os-win10.js',
   'sfx/boot.mp3', 'sfx/welcome.mp3', 'sfx/open.mp3', 'sfx/close.mp3', 'sfx/min.mp3',
   'sfx/restore.mp3', 'sfx/menu.mp3', 'sfx/select.mp3', 'sfx/alert.mp3'
 ];

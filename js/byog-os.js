@@ -1217,7 +1217,7 @@
   var zTop = 30;
   function vw() { return window.innerWidth || document.documentElement.clientWidth; }
   function vh() { return window.innerHeight || document.documentElement.clientHeight; }
-  function dockSpace() { return isNarrow() ? 64 : 84; }
+  function dockSpace() { return isNarrow() ? 48 : 40; } // taskbar height (Windows 10-style look)
 
   function makeApp(id, title, icon) {
     var app = { id: id, title: title, icon: icon, open: false, min: false, max: false, geo: null };

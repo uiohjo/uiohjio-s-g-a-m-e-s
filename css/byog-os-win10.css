@@ -1,0 +1,253 @@
+/* Windows 10-style look for the desktop (additive, loaded after byog-os.css).
+   Visual only. Scoped to body.byog-os, so the classic page is unchanged.
+   Hand-written CSS only; no images, logos or trademarks. */
+
+body.byog-os.byog-os-w10-blue {
+  --os-accent: #0078d7; --os-rgb: 0,120,215; --os-line: rgba(0,120,215,.55); --os-soft: #9fd3ff;
+}
+body.byog-os {
+  --w10-tb: rgba(16, 16, 16, .86);
+  --w10-panel: rgba(31, 31, 31, .94);
+  --w10-rail: rgba(20, 20, 20, .6);
+  --w10-text: #ffffff;
+  --w10-muted: rgba(255,255,255,.65);
+  --w10-hover: rgba(255,255,255,.1);
+  --w10-border: #4a4a4a;
+  --w10-font: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+}
+html.byog-light body.byog-os {
+  --w10-tb: rgba(238, 238, 238, .9);
+  --w10-panel: rgba(242, 242, 242, .96);
+  --w10-rail: rgba(225, 225, 225, .7);
+  --w10-text: #1a1a1a;
+  --w10-muted: rgba(0,0,0,.6);
+  --w10-hover: rgba(0,0,0,.07);
+  --w10-border: #a6a6a6;
+}
+body.byog-os .byog-os-desktop, body.byog-os .byog-os-dock, body.byog-os .byog-os-start,
+body.byog-os .byog-os-win, body.byog-os .byog-os-flyout, body.byog-os .byog-os-menu,
+body.byog-os .byog-os-taskview, body.byog-os .byog-os-ntoasts, body.byog-os .byog-os-login,
+body.byog-os .byog-os-scpick { font-family: var(--w10-font); }
+
+/* ---------- default wallpaper: hand-written blue gradient ---------- */
+body.byog-os .byog-os-desktop {
+  background:
+    linear-gradient(115deg, transparent 38%, rgba(255,255,255,.07) 38.2%, rgba(120,190,255,.10) 52%, transparent 52.2%),
+    linear-gradient(115deg, transparent 55%, rgba(160,215,255,.08) 55.2%, transparent 68%),
+    radial-gradient(ellipse at 70% 45%, #1f7fd1 0%, #0f5aa8 28%, #083a78 55%, #041d45 100%);
+}
+body.byog-os .byog-os-desktop::before, body.byog-os .byog-os-desktop::after { display: none; }
+body.byog-os.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background:
+    linear-gradient(115deg, transparent 38%, rgba(255,255,255,.07) 38.2%, rgba(var(--os-rgb),.14) 52%, transparent 52.2%),
+    radial-gradient(ellipse at 70% 45%, rgba(var(--os-ga),.95) 0%, rgba(var(--os-gb),.95) 45%, #06122b 100%);
+}
+
+/* ---------- desktop icons ---------- */
+body.byog-os .byog-os-icons { bottom: 48px; }
+body.byog-os .byog-os-icon { border-radius: 0; color: #fff; text-shadow: 1px 1px 2px rgba(0,0,0,.85), 0 0 4px rgba(0,0,0,.6); gap: 6px; }
+body.byog-os .byog-os-icon .byog-os-svg,
+body.byog-os.byog-os-themed .byog-os-icon .byog-os-svg {
+  background: none; border: 0; box-shadow: none; border-radius: 0; width: 48px; height: 48px;
+}
+body.byog-os .byog-os-icon .byog-os-svg svg,
+body.byog-os.byog-os-themed .byog-os-icon .byog-os-svg svg { width: 40px; height: 40px; color: #fff; filter: drop-shadow(0 1px 2px rgba(0,0,0,.6)); }
+body.byog-os .byog-os-icon:hover .byog-os-svg { transform: none; box-shadow: none; }
+body.byog-os .byog-os-icon:hover, body.byog-os .byog-os-icon:focus-visible { background: rgba(255,255,255,.1); border-color: rgba(255,255,255,.25); }
+body.byog-os .byog-os-icon.is-selected,
+body.byog-os.byog-os-themed .byog-os-icon.is-selected { background: rgba(153,209,255,.35); border-color: rgba(190,228,255,.7); }
+body.byog-os .byog-os-icon:focus-visible { outline: 1px dotted #fff; outline-offset: -1px; }
+body.byog-os .byog-os-widget { border-radius: 0; background: rgba(16,16,16,.45); border: 1px solid rgba(255,255,255,.12); }
+body.byog-os .byog-os-widget-hello, body.byog-os.byog-os-themed .byog-os-widget-hello { color: #fff; }
+
+/* ---------- taskbar ---------- */
+body.byog-os .byog-os-dock {
+  left: 0; right: 0; bottom: 0; transform: none; width: 100%; max-width: none;
+  height: 40px; padding: 0; gap: 0; border-radius: 0; border: 0;
+  background: var(--w10-tb); color: var(--w10-text);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow: none; animation: byogW10Up .25s ease both;
+}
+@keyframes byogW10Up { from { opacity: 0; transform: translateY(40px); } to { opacity: 1; transform: none; } }
+body.byog-os .byog-os-dock-btn {
+  width: 48px; height: 40px; border-radius: 0; color: var(--w10-text); flex: 0 0 auto;
+}
+body.byog-os .byog-os-dock-btn:hover { transform: none; }
+body.byog-os .byog-os-dock-btn:active { transform: none; }
+body.byog-os .byog-os-dock-btn:hover, body.byog-os .byog-os-dock-btn:focus-visible,
+body.byog-os .byog-os-clock-btn:hover, body.byog-os .byog-os-clock-btn:focus-visible { background: var(--w10-hover); }
+body.byog-os .byog-os-dock-btn:focus-visible { outline: 1px dotted currentColor; outline-offset: -3px; }
+body.byog-os .byog-os-dock-btn .byog-os-svg svg { width: 22px; height: 22px; }
+body.byog-os .byog-os-dock-start { width: 48px; }
+body.byog-os .byog-os-dock-start .byog-os-svg { display: none; }
+/* neutral Start glyph: a simple circle drawn with CSS (not any logo) */
+body.byog-os .byog-os-dock-start::before {
+  content: ""; width: 16px; height: 16px; border: 2px solid currentColor; border-radius: 50%; box-sizing: border-box;
+}
+body.byog-os .byog-os-dock-start:hover::before { color: var(--os-accent); }
+body.byog-os .byog-os-dock-start.is-active, body.byog-os.byog-os-themed .byog-os-dock-start.is-active,
+body.byog-os .byog-os-dock-btn.is-active, body.byog-os.byog-os-themed .byog-os-dock-btn.is-active { background: var(--w10-hover); color: var(--w10-text); }
+body.byog-os .byog-os-dock-start.is-active::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--os-accent);
+}
+body.byog-os .byog-os-w10-search {
+  display: flex; align-items: center; gap: 10px; height: 40px; width: 260px; padding: 0 12px; margin: 0;
+  border: 0; border-left: 1px solid rgba(127,127,127,.25); background: rgba(127,127,127,.18);
+  color: var(--w10-text); font: inherit; font-size: .86rem; cursor: text; flex: 0 1 260px; min-width: 40px;
+}
+body.byog-os .byog-os-w10-search:hover { background: rgba(127,127,127,.28); }
+body.byog-os .byog-os-w10-search:focus-visible { outline: 1px dotted currentColor; outline-offset: -3px; }
+body.byog-os .byog-os-w10-search .byog-os-svg svg { width: 16px; height: 16px; }
+body.byog-os .byog-os-w10-search span:last-child { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .9; }
+body.byog-os .byog-os-dock-sep { display: none; }
+body.byog-os .byog-os-dock-apps { gap: 0; height: 40px; flex: 0 1 auto; }
+body.byog-os .byog-os-dock-tasks { color: var(--w10-text); }
+body.byog-os .byog-os-dock-dot {
+  bottom: 0; height: 2px; width: 24px; margin-left: -12px; border-radius: 0; background: rgba(var(--os-rgb, 0,120,215), .75);
+}
+body.byog-os .byog-os-dock-app.is-min .byog-os-dock-dot { width: 24px; margin-left: -12px; opacity: .6; }
+body.byog-os .byog-os-dock-app.is-focused { background: rgba(127,127,127,.28); }
+body.byog-os .byog-os-dock-app.is-focused .byog-os-dock-dot { background: var(--os-accent); opacity: 1; }
+body.byog-os .byog-os-dock-btn[data-tip]::after { border-radius: 0; background: #2b2b2b; border: 1px solid #555; color: #fff; bottom: calc(100% + 6px); }
+
+/* tray */
+body.byog-os .byog-os-dock-bell { order: 20; width: 44px; color: var(--w10-text); margin-left: 0; }
+body.byog-os #byog-os-account-chip { order: 10; margin-left: auto; }
+body.byog-os .byog-os-dock-sound { order: 11; color: var(--w10-text); width: 36px; }
+body.byog-os #byog-os-clock-btn { order: 12; }
+body.byog-os .byog-os-dock-chip {
+  height: 40px; border-radius: 0; background: transparent; color: var(--w10-text); padding: 0 8px;
+}
+body.byog-os .byog-os-dock-chip:hover { background: var(--w10-hover); }
+body.byog-os .byog-os-dock-chip .byog-os-svg svg { color: var(--w10-text); }
+body.byog-os .byog-os-clock-btn {
+  display: flex; flex-direction: column; align-items: flex-end; justify-content: center;
+  height: 40px; padding: 0 8px; border-radius: 0; color: var(--w10-text); line-height: 1.2;
+}
+body.byog-os .byog-os-clock { font-size: .76rem; min-width: 0; text-align: right; color: var(--w10-text); }
+body.byog-os .byog-os-w10-date { font-size: .76rem; white-space: nowrap; }
+body.byog-os .byog-os-badge { background: var(--os-accent); border-radius: 8px; }
+
+/* ---------- Start menu ---------- */
+body.byog-os .byog-os-start.byog-os-w10-start {
+  left: 0; bottom: 40px; transform: none; width: min(660px, 100vw); height: min(600px, calc(100vh - 40px));
+  max-height: none; padding: 0; border-radius: 0; border: 0; overflow: hidden;
+  display: grid; grid-template-columns: 48px minmax(220px, 300px) 1fr;
+  background: var(--w10-panel); color: var(--w10-text);
+  -webkit-backdrop-filter: blur(30px) saturate(1.5); backdrop-filter: blur(30px) saturate(1.5);
+  box-shadow: 0 0 0 1px rgba(127,127,127,.3), 4px -4px 24px rgba(0,0,0,.35);
+  animation: byogW10Menu .18s ease-out both;
+}
+@keyframes byogW10Menu { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: none; } }
+body.byog-os .byog-os-w10-rail {
+  display: flex; flex-direction: column; align-items: stretch; background: var(--w10-rail);
+}
+body.byog-os .byog-os-w10-railspace { flex: 1; }
+body.byog-os .byog-os-w10-railbtn {
+  height: 48px; display: grid; place-items: center; border: 0; border-radius: 0; background: transparent;
+  color: var(--w10-text); cursor: pointer; padding: 0;
+}
+body.byog-os .byog-os-w10-railbtn:hover, body.byog-os .byog-os-w10-railbtn:focus-visible { background: var(--w10-hover); outline: none; }
+body.byog-os .byog-os-w10-railbtn .byog-os-svg svg { width: 20px; height: 20px; color: var(--w10-text); }
+body.byog-os .byog-os-w10-railuser .byog-os-avatar { width: 30px; height: 30px; font-size: .9rem; }
+body.byog-os .byog-os-w10-list { overflow-y: auto; overflow-x: hidden; padding: 6px 0 8px; }
+body.byog-os .byog-os-w10-list .byog-os-start-user { border-bottom: 0; padding: 10px 16px 6px; }
+body.byog-os .byog-os-start-user-text span { color: var(--w10-muted); }
+body.byog-os .byog-os-start-head {
+  margin: 10px 16px 4px; letter-spacing: 0; text-transform: none; font-size: .8rem; font-weight: 600; color: var(--w10-text);
+}
+body.byog-os .byog-os-start-item { border-radius: 0; padding: 8px 16px; gap: 14px; font-size: .9rem; color: var(--w10-text); }
+body.byog-os .byog-os-start-item .byog-os-svg svg { color: var(--w10-text); }
+body.byog-os .byog-os-start-item:hover, body.byog-os .byog-os-start-item:focus-visible { background: var(--w10-hover); }
+body.byog-os .byog-os-start-search {
+  margin: 6px 12px 6px; border-radius: 0; background: rgba(127,127,127,.16); border: 1px solid rgba(127,127,127,.45);
+}
+body.byog-os .byog-os-start-search:focus-within { border-color: var(--os-accent); border-bottom: 2px solid var(--os-accent); }
+body.byog-os .byog-os-start-input { color: var(--w10-text); height: 32px; }
+body.byog-os .byog-os-start-empty { color: var(--w10-muted); }
+body.byog-os .byog-os-w10-tiles { overflow-y: auto; padding: 16px 14px; border-left: 1px solid rgba(127,127,127,.18); }
+body.byog-os .byog-os-w10-tiles-head { margin: 0 0 10px 2px; font-size: .8rem; font-weight: 600; }
+body.byog-os .byog-os-w10-tiles-grid { display: grid; grid-template-columns: repeat(auto-fill, 96px); gap: 4px; }
+body.byog-os .byog-os-w10-tile {
+  position: relative; width: 96px; height: 96px; border: 0; border-radius: 0; padding: 8px; box-sizing: border-box;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  background: var(--os-accent); color: #fff; font: inherit; font-size: .72rem; cursor: pointer; text-align: center;
+}
+body.byog-os .byog-os-w10-tile--1 { background: color-mix(in srgb, var(--os-accent) 82%, #000); }
+body.byog-os .byog-os-w10-tile--2 { background: color-mix(in srgb, var(--os-accent) 88%, #fff); }
+body.byog-os .byog-os-w10-tile--3 { background: color-mix(in srgb, var(--os-accent) 70%, #000); }
+body.byog-os .byog-os-w10-tile[hidden] { display: none; }
+body.byog-os .byog-os-w10-tile:hover::after, body.byog-os .byog-os-w10-tile:focus-visible::after {
+  content: ""; position: absolute; inset: 0; border: 2px solid rgba(255,255,255,.85); background: rgba(255,255,255,.12);
+}
+body.byog-os .byog-os-w10-tile:focus-visible { outline: none; }
+body.byog-os .byog-os-w10-tile .byog-os-svg svg { width: 32px; height: 32px; color: #fff; }
+body.byog-os .byog-os-w10-tile span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- windows ---------- */
+body.byog-os .byog-os-win {
+  border-radius: 0; border: 1px solid var(--w10-border); box-shadow: 0 8px 28px rgba(0,0,0,.4);
+}
+body.byog-os .byog-os-win.is-focused, body.byog-os.byog-os-themed .byog-os-win.is-focused {
+  border-color: var(--os-accent); box-shadow: 0 10px 32px rgba(0,0,0,.5);
+}
+body.byog-os .byog-os-win.is-max { border-width: 0; }
+body.byog-os .byog-os-titlebar {
+  height: 32px; padding: 0 0 0 10px; gap: 8px; background: var(--os-panel); border-bottom: 0;
+}
+body.byog-os .byog-os-win.is-focused .byog-os-titlebar { background: var(--os-panel); box-shadow: none; }
+body.byog-os .byog-os-win:not(.is-focused) .byog-os-titlebar { background: var(--os-panel); }
+body.byog-os .byog-os-titletext { font-weight: 400; font-size: .78rem; }
+body.byog-os .byog-os-winctrls { gap: 0; align-self: stretch; }
+body.byog-os .byog-os-winctrls .byog-os-winbtn { width: 46px; height: 100%; border-radius: 0; }
+body.byog-os .byog-os-winbtn:hover, body.byog-os .byog-os-winbtn:focus-visible { background: rgba(127,127,127,.25); }
+body.byog-os .byog-os-winbtn--close:hover, body.byog-os .byog-os-winbtn--close:focus-visible { background: #e81123; color: #fff; }
+body.byog-os .byog-os-winbtn .byog-os-svg svg { width: 12px; height: 12px; }
+body.byog-os .site { border-radius: 0; }
+body.byog-os .byog-os-snap { border-radius: 0; }
+
+/* ---------- flyouts, menus, dialogs: flat and square ---------- */
+body.byog-os .byog-os-flyout, body.byog-os .byog-os-menu {
+  border-radius: 0; background: var(--w10-panel); color: var(--w10-text); border: 1px solid rgba(127,127,127,.35);
+}
+body.byog-os .byog-os-notes {
+  top: 0 !important; right: 0 !important; left: auto !important; bottom: 40px !important;
+  width: min(360px, 100vw); max-height: none; border-width: 0 0 0 1px;
+  animation: byogW10Side .2s ease-out both;
+}
+@keyframes byogW10Side { from { transform: translateX(100%); } to { transform: none; } }
+body.byog-os .byog-os-note, body.byog-os .byog-os-ntoast { border-radius: 0; }
+body.byog-os .byog-os-ntoast { background: var(--w10-panel); color: var(--w10-text); border-color: rgba(127,127,127,.35); }
+body.byog-os .byog-os-menu { padding: 2px 0; }
+body.byog-os .byog-os-menu-item { border-radius: 0; padding: 7px 28px 7px 24px; }
+body.byog-os .byog-os-menu-sep { margin: 2px 0; }
+body.byog-os .byog-os-linkbtn, body.byog-os .byog-os-cal-day { border-radius: 0; }
+body.byog-os .byog-os-cal-day.is-today { color: #fff; }
+body.byog-os .byog-os-taskview { border-radius: 0; }
+body.byog-os .byog-os-tv-close:hover { background: #e81123; }
+body.byog-os .byog-os-scpick-card { border-radius: 0; }
+body.byog-os .byog-os-scpick-item { border-radius: 0; }
+body.byog-os .byog-os-btn { border-radius: 0; }
+
+/* ---------- phones ---------- */
+@media (max-width: 760px) {
+  body.byog-os .byog-os-dock { height: 48px; padding: 0; gap: 0; border-radius: 0; bottom: 0; }
+  body.byog-os .byog-os-dock-btn, body.byog-os .byog-os-w10-search, body.byog-os .byog-os-dock-chip,
+  body.byog-os .byog-os-clock-btn, body.byog-os .byog-os-dock-apps { height: 48px; }
+  body.byog-os .byog-os-dock-btn { width: 44px; }
+  body.byog-os .byog-os-w10-search { width: 44px; flex: 0 0 44px; justify-content: center; padding: 0; border-left: 0; background: transparent; }
+  body.byog-os .byog-os-w10-search span:last-child { display: none; }
+  body.byog-os .byog-os-w10-search .byog-os-svg svg { width: 20px; height: 20px; }
+  body.byog-os #byog-os-account-chip { display: none; }
+  body.byog-os .byog-os-icons { bottom: 56px; }
+  body.byog-os .byog-os-widget { bottom: 60px; }
+  body.byog-os .byog-os-start.byog-os-w10-start {
+    bottom: 48px; width: 100vw; height: calc(100vh - 48px);
+    grid-template-columns: 48px 1fr; grid-template-rows: 1fr auto;
+  }
+  body.byog-os .byog-os-w10-tiles { grid-column: 2; border-left: 0; border-top: 1px solid rgba(127,127,127,.18); max-height: 40vh; }
+  body.byog-os .byog-os-w10-list { grid-column: 2; }
+  body.byog-os .byog-os-w10-rail { grid-row: 1 / span 2; }
+  body.byog-os .byog-os-notes { bottom: 48px !important; }
+  body.byog-os .byog-os-win { border-width: 0; }
+}
