@@ -3051,3 +3051,12 @@ body.byog-theater #byog-storage-panel { display: none !important; }
 .byog-guide h4 { margin: 10px 0 4px; font-size: .84rem; color: rgba(255,255,255,.92); }
 .byog-guide ul { margin: 0; padding-left: 18px; }
 .byog-guide li { margin: 2px 0; }
+
+/* BYOG batch 18: hint line under load errors (additive) */
+.byog-error-hint {
+  margin: 4px 0 0;
+  color: rgba(235,237,245,.7);
+  font-size: .82rem;
+  line-height: 1.45;
+}
+.byog-error-hint[hidden] { display: none !important; }
