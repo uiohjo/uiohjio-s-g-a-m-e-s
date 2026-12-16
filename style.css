@@ -3064,3 +3064,118 @@ body.byog-theater #byog-storage-panel { display: none !important; }
 /* BYOG batch 21: Install app button in the Play header (additive) */
 .byog-install-btn { margin-left: auto; }
 .byog-install-btn[hidden] { display: none !important; }
+
+/* BYOG batch 22: light theme (additive, only applies with html.byog-light) */
+html.byog-light { color-scheme: light; --text: #1b1e2b; --muted: #4b5063; --border: rgba(20,24,40,.14); }
+html.byog-light body {
+  color: #1b1e2b;
+  background: linear-gradient(135deg, #eef1f8, #e3e8f4 48%, #eef1f8);
+}
+/* header */
+html.byog-light header {
+  background: linear-gradient(145deg, rgba(255,255,255,.92), rgba(255,255,255,.72));
+  border-color: rgba(20,24,40,.1);
+}
+html.byog-light .title { color: #14172a; text-shadow: none; }
+html.byog-light .subtle { color: #4b5063; }
+html.byog-light #ugs-doc,
+html.byog-light #ambient-toggle {
+  color: #1f2333;
+  background: rgba(20,24,40,.05);
+  border-color: rgba(20,24,40,.16);
+}
+/* cards and player */
+html.byog-light .card {
+  background: linear-gradient(145deg, rgba(255,255,255,.9), rgba(255,255,255,.72));
+  border-color: rgba(20,24,40,.1);
+}
+html.byog-light .card__title { color: #3c4156; }
+html.byog-light #game-frame {
+  background: linear-gradient(145deg, rgba(255,255,255,.75), rgba(236,239,247,.7));
+  border-color: rgba(20,24,40,.12);
+}
+html.byog-light .game-empty-state,
+html.byog-light .game-empty-state h3 { color: #1b1e2b; }
+html.byog-light .game-empty-state p { color: #4b5063; }
+html.byog-light .game-empty-icon { color: #2d3350; }
+html.byog-light .game-file-label { color: #565b70; }
+html.byog-light .game-file-name { color: #1b1e2b; }
+/* buttons */
+html.byog-light .load-game-btn {
+  color: #1b1e2b;
+  background: linear-gradient(145deg, #ffffff, #e9ecf5);
+  border-color: rgba(20,24,40,.2);
+  box-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 4px 12px rgba(20,24,40,.08);
+}
+html.byog-light .load-game-btn:hover { border-color: rgba(20,24,40,.38); }
+html.byog-light .byog-recent-btn {
+  background: linear-gradient(145deg, #e8ecff, #dbe1fb);
+  border-color: rgba(70,86,170,.45);
+  color: #1d2450;
+}
+html.byog-light .byog-guide-btn,
+html.byog-light .byog-guide-close {
+  color: #2a2f45;
+  background: rgba(20,24,40,.05);
+  border-color: rgba(20,24,40,.18);
+}
+html.byog-light .byog-guide-btn:hover,
+html.byog-light .byog-guide-close:hover { color: #0f1220; background: rgba(20,24,40,.1); }
+html.byog-light .byog-recent-remove {
+  color: #3c4156;
+  background: rgba(20,24,40,.05);
+  border-color: rgba(20,24,40,.2);
+}
+html.byog-light .byog-recent-clear,
+html.byog-light #byog-storage-manage { color: #444a60; }
+/* recent, storage, manage storage */
+html.byog-light .byog-recent-label { color: #565b70; }
+html.byog-light .byog-recent,
+html.byog-light .byog-recent-item { color: #1b1e2b; }
+html.byog-light #byog-storage,
+html.byog-light .byog-storage-text { color: #4f5468; }
+html.byog-light .byog-storage-panel {
+  background: rgba(255,255,255,.78);
+  border-color: rgba(20,24,40,.12);
+  color: #1b1e2b;
+}
+html.byog-light .byog-storage-detail { color: #3f4458; }
+html.byog-light .byog-setting { color: #2f3448; }
+html.byog-light .byog-backup-status { color: #2f3448; }
+/* guide */
+html.byog-light .byog-guide {
+  background: rgba(255,255,255,.85);
+  border-color: rgba(20,24,40,.12);
+  color: #2f3448;
+}
+html.byog-light .byog-guide h3 { color: #14172a; }
+html.byog-light .byog-guide h4 { color: #1f2333; }
+html.byog-light .byog-guide li,
+html.byog-light .byog-guide ul { color: #2f3448; }
+/* status and errors */
+html.byog-light .byog-loading { color: #3f4458; }
+html.byog-light .game-load-error { color: #a3201f; }
+html.byog-light .byog-error-hint { color: #3f4458; }
+html.byog-light .byog-skip-link { color: #ffffff; }
+html.byog-light :focus-visible { outline-color: #3b4bb8; }
+/* the header's button strip (Connect Spotify, Link to UGS Doc, Site Music, Spotify) */
+html.byog-light header[role="banner"] > div[style*="margin-top"] {
+  background: rgba(255,255,255,.6);
+  border-color: rgba(20,24,40,.1);
+}
+html.byog-light #ugs-doc,
+html.byog-light #ambient-toggle { background: rgba(20,24,40,.06); }
+/* Spotify panel, Music Mode and the music toast keep their original look in the light theme */
+html.byog-light #sp-panel,
+html.byog-light #music-overlay,
+html.byog-light #toast,
+html.byog-light #idle-overlay { color: #ffffff; }
+/* BYOG batch 22: keep the Play header buttons together on the right when "Install app" is hidden */
+.byog-install-btn[hidden] + #byog-guide-btn { margin-left: auto; }
+html.byog-light .game-empty-state {
+  background:
+    radial-gradient(ellipse at 50% 38%, rgba(255,255,255,.7), transparent 48%),
+    rgba(255,255,255,.55);
+  border-color: rgba(20,24,40,.08);
+}
+html.byog-light .game-empty-icon { background: linear-gradient(145deg, #ffffff, #e6e9f3); }
