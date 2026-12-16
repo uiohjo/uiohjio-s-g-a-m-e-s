@@ -3328,3 +3328,45 @@ body.byog-theater .byog-backtotop { display: none !important; }
   html.byog-print-guide #byog-guide .byog-guide-top .byog-guide-close,
   html.byog-print-guide #byog-guide .byog-guide-actions { display: none !important; }
 }
+
+/* BYOG backend 1: accounts control (additive; only shown when byog-accounts.js finds the API) */
+.byog-account-btn { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.byog-account-panel {
+  margin: 12px 20px 0;
+  padding: 12px 16px;
+  border: 1px solid rgba(255,255,255,.1);
+  border-radius: 14px;
+  background: rgba(5,6,10,.35);
+  color: rgba(235,237,245,.85);
+  font-size: .84rem;
+  line-height: 1.45;
+}
+.byog-account-panel[hidden], .byog-account-panel [hidden] { display: none !important; }
+.byog-account-form { display: grid; gap: 8px; max-width: 340px; }
+.byog-account-label { display: grid; gap: 4px; font-size: .78rem; color: rgba(235,237,245,.75); }
+.byog-account-input {
+  font: inherit; font-size: .88rem;
+  padding: 7px 10px;
+  border: 1px solid rgba(255,255,255,.16);
+  border-radius: 10px;
+  background: rgba(255,255,255,.06);
+  color: #fff;
+}
+.byog-account-input:focus { outline: 2px solid rgba(190,202,255,.7); outline-offset: 1px; }
+.byog-account-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.byog-account-link {
+  border: 0; background: none; padding: 0; cursor: pointer;
+  font: inherit; font-size: .78rem; color: rgba(190,202,255,.9); text-decoration: underline;
+}
+.byog-account-link:disabled, .byog-account-submit:disabled { opacity: .6; cursor: default; }
+.byog-account-error { margin: 0; color: #ff9aa8; font-size: .8rem; }
+.byog-account-note { margin: 0; font-size: .74rem; color: rgba(235,237,245,.55); }
+.byog-account-signedin { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.byog-account-who { margin: 0; }
+html.byog-light .byog-account-panel { background: rgba(255,255,255,.7); border-color: rgba(20,24,40,.14); color: #2a2f45; }
+html.byog-light .byog-account-label { color: #3c4156; }
+html.byog-light .byog-account-input { background: #fff; border-color: rgba(20,24,40,.22); color: #14172a; }
+html.byog-light .byog-account-input:focus { outline-color: rgba(60,80,200,.55); }
+html.byog-light .byog-account-link { color: #2d3fa8; }
+html.byog-light .byog-account-error { color: #b0203a; }
+html.byog-light .byog-account-note { color: #5a5f73; }

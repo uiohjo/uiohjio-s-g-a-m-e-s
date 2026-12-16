@@ -1,0 +1,20 @@
+# BYOG accounts Worker. Nothing is deployed until someone runs "npx wrangler deploy".
+name = "byog-accounts"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+
+# Serve the API on its own subdomain of the site (same site, so the
+# SameSite=Strict session cookie works). Uncomment once sueur.info is in the
+# Cloudflare account that deploys this Worker:
+# routes = [{ pattern = "api.sueur.info", custom_domain = true }]
+
+[vars]
+# Exact site origins allowed to call the API with the session cookie.
+ALLOWED_ORIGINS = "https://sueur.info,https://www.sueur.info"
+SESSION_DAYS = "30"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "byog-accounts"
+# Replace with the id printed by: npx wrangler d1 create byog-accounts
+database_id = "REPLACE_WITH_D1_DATABASE_ID"

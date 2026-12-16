@@ -1,0 +1,262 @@
+/*
+ * BYOG accounts API (Cloudflare Worker + D1).
+ *
+ * Endpoints (also reachable with an /api prefix, e.g. /api/me):
+ *   POST /signup  {username, password}  -> 201 {user}  + session cookie
+ *   POST /login   {username, password}  -> 200 {user}  + session cookie
+ *   POST /logout                        -> 200 {ok}    (session deleted, cookie cleared)
+ *   GET  /me                            -> 200 {user} or {user:null}
+ *   GET  /health                        -> 200 {ok:true}
+ *
+ * Passwords: PBKDF2-SHA256 via Web Crypto, 100,000 iterations (the Workers
+ * maximum), 16-byte random salt per user. Only the hash is stored.
+ * Sessions: random 32-byte token in an HttpOnly; Secure; SameSite=Strict cookie.
+ * Only a SHA-256 of the token is stored, so a database leak does not leak sessions.
+ * Cross-origin: only origins in ALLOWED_ORIGINS get CORS access; POSTs from any
+ * other Origin (including "null", which sandboxed games send) are refused.
+ */
+
+const COOKIE = 'byog_session';
+const ITERATIONS = 100000;
+const USERNAME_RE = /^[A-Za-z0-9_-]{3,20}$/;
+const MIN_PW = 8, MAX_PW = 200;
+const LOGIN_WINDOW = 15 * 60;      // seconds
+const MAX_FAILS_PER_USER = 5;      // per window
+const MAX_FAILS_PER_IP = 30;       // per window
+const SIGNUP_WINDOW = 60 * 60;
+const MAX_SIGNUPS_PER_IP = 10;     // per window
+
+const enc = new TextEncoder();
+const now = () => Math.floor(Date.now() / 1000);
+
+function b64url(bytes) {
+  let s = '';
+  for (const b of bytes) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function fromB64url(str) {
+  const s = atob(str.replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(s, (c) => c.charCodeAt(0));
+}
+function hex(buf) {
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+function timingSafeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a[i] ^ b[i];
+  return d === 0;
+}
+
+async function pbkdf2(password, salt, iterations) {
+  const key = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations }, key, 256);
+  return new Uint8Array(bits);
+}
+export async function hashPassword(password) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const hash = await pbkdf2(password, salt, ITERATIONS);
+  return 'pbkdf2-sha256$' + ITERATIONS + '$' + b64url(salt) + '$' + b64url(hash);
+}
+export async function verifyPassword(password, stored) {
+  const parts = String(stored).split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2-sha256') return false;
+  const hash = await pbkdf2(password, fromB64url(parts[2]), Number(parts[1]));
+  return timingSafeEqual(hash, fromB64url(parts[3]));
+}
+// Used for unknown usernames so response time does not reveal which names exist.
+const DUMMY_HASH = 'pbkdf2-sha256$' + ITERATIONS + '$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+
+async function sha256Hex(s) {
+  return hex(await crypto.subtle.digest('SHA-256', enc.encode(s)));
+}
+
+function allowedOrigins(env) {
+  return String(env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
+}
+function corsHeaders(request, env) {
+  const origin = request.headers.get('Origin');
+  const h = { 'Vary': 'Origin' };
+  if (origin && allowedOrigins(env).includes(origin)) {
+    h['Access-Control-Allow-Origin'] = origin;
+    h['Access-Control-Allow-Credentials'] = 'true';
+  }
+  return h;
+}
+function json(request, env, status, body, extra) {
+  const headers = Object.assign({
+    'Content-Type': 'application/json; charset=utf-8',
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+  }, corsHeaders(request, env), extra || {});
+  return new Response(JSON.stringify(body), { status, headers });
+}
+
+function sessionDays(env) {
+  const d = Number(env.SESSION_DAYS);
+  return d > 0 && d <= 365 ? d : 30;
+}
+function cookieAttrs(env) {
+  // COOKIE_SECURE="false" only for plain-http local testing outside localhost.
+  return (env.COOKIE_SECURE === 'false' ? '' : '; Secure') + '; HttpOnly; SameSite=Strict; Path=/';
+}
+function setCookie(env, token, maxAge) {
+  return COOKIE + '=' + token + cookieAttrs(env) + '; Max-Age=' + maxAge;
+}
+function clearCookie(env) {
+  return COOKIE + '=' + cookieAttrs(env) + '; Max-Age=0';
+}
+function readCookie(request) {
+  const raw = request.headers.get('Cookie') || '';
+  for (const part of raw.split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === COOKIE) return part.slice(i + 1).trim();
+  }
+  return null;
+}
+function clientIp(request) {
+  return request.headers.get('CF-Connecting-IP') || 'unknown';
+}
+
+async function readCreds(request) {
+  let body;
+  try { body = await request.json(); } catch (e) { return { error: 'Send JSON with username and password.' }; }
+  const username = typeof body?.username === 'string' ? body.username.trim() : '';
+  const password = typeof body?.password === 'string' ? body.password : '';
+  return { username, password };
+}
+
+async function countSince(env, key, since) {
+  const row = await env.DB.prepare('SELECT COUNT(*) AS n FROM auth_attempts WHERE key = ? AND at > ?').bind(key, since).first();
+  return row ? Number(row.n) : 0;
+}
+async function record(env, key) {
+  await env.DB.prepare('INSERT INTO auth_attempts (key, at) VALUES (?, ?)').bind(key, now()).run();
+}
+
+async function startSession(request, env, user, status) {
+  const token = b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const t = now();
+  const maxAge = sessionDays(env) * 86400;
+  await env.DB.prepare('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
+    .bind(await sha256Hex(token), user.id, t, t + maxAge).run();
+  return json(request, env, status, { user: { username: user.username } }, { 'Set-Cookie': setCookie(env, token, maxAge) });
+}
+
+async function currentSession(request, env) {
+  const token = readCookie(request);
+  if (!token) return null;
+  const id = await sha256Hex(token);
+  const row = await env.DB.prepare(
+    'SELECT s.id AS sid, s.expires_at AS exp, u.id AS uid, u.username AS username, u.created_at AS created FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?'
+  ).bind(id).first();
+  if (!row) return null;
+  if (Number(row.exp) <= now()) {
+    await env.DB.prepare('DELETE FROM sessions WHERE id = ?').bind(id).run();
+    return null;
+  }
+  return row;
+}
+
+async function signup(request, env) {
+  const ip = clientIp(request);
+  if (await countSince(env, 'signup-ip:' + ip, now() - SIGNUP_WINDOW) >= MAX_SIGNUPS_PER_IP) {
+    return json(request, env, 429, { error: 'Too many new accounts from this network. Try again later.' }, { 'Retry-After': String(SIGNUP_WINDOW) });
+  }
+  const c = await readCreds(request);
+  if (c.error) return json(request, env, 400, { error: c.error });
+  if (!USERNAME_RE.test(c.username)) return json(request, env, 400, { error: 'Usernames are 3 to 20 letters, numbers, _ or -.' });
+  if (c.password.length < MIN_PW || c.password.length > MAX_PW) return json(request, env, 400, { error: 'Passwords need at least 8 characters.' });
+  const lower = c.username.toLowerCase();
+  const exists = await env.DB.prepare('SELECT id FROM users WHERE username_lower = ?').bind(lower).first();
+  if (exists) return json(request, env, 409, { error: 'That username is taken.' });
+  await record(env, 'signup-ip:' + ip);
+  const hash = await hashPassword(c.password);
+  let res;
+  try {
+    res = await env.DB.prepare('INSERT INTO users (username, username_lower, password_hash, created_at) VALUES (?, ?, ?, ?)')
+      .bind(c.username, lower, hash, now()).run();
+  } catch (e) {
+    // UNIQUE race: two signups for the same name at once.
+    return json(request, env, 409, { error: 'That username is taken.' });
+  }
+  return startSession(request, env, { id: res.meta.last_row_id, username: c.username }, 201);
+}
+
+async function login(request, env) {
+  const c = await readCreds(request);
+  if (c.error) return json(request, env, 400, { error: c.error });
+  const lower = c.username.toLowerCase();
+  const ip = clientIp(request);
+  const since = now() - LOGIN_WINDOW;
+  const [userFails, ipFails] = await Promise.all([
+    countSince(env, 'login-user:' + lower, since),
+    countSince(env, 'login-ip:' + ip, since),
+  ]);
+  if (userFails >= MAX_FAILS_PER_USER || ipFails >= MAX_FAILS_PER_IP) {
+    return json(request, env, 429, { error: 'Too many sign-in attempts. Wait 15 minutes and try again.' }, { 'Retry-After': String(LOGIN_WINDOW) });
+  }
+  const user = c.username && c.password
+    ? await env.DB.prepare('SELECT id, username, password_hash FROM users WHERE username_lower = ?').bind(lower).first()
+    : null;
+  const ok = await verifyPassword(c.password || '', user ? user.password_hash : DUMMY_HASH);
+  if (!user || !ok) {
+    await Promise.all([record(env, 'login-user:' + lower), record(env, 'login-ip:' + ip)]);
+    return json(request, env, 401, { error: 'Wrong username or password.' });
+  }
+  await env.DB.prepare('DELETE FROM auth_attempts WHERE key = ?').bind('login-user:' + lower).run();
+  // Housekeeping: drop old attempt rows and expired sessions.
+  await env.DB.prepare('DELETE FROM auth_attempts WHERE at < ?').bind(now() - 86400).run();
+  await env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now()).run();
+  return startSession(request, env, user, 200);
+}
+
+async function logout(request, env) {
+  const token = readCookie(request);
+  if (token) await env.DB.prepare('DELETE FROM sessions WHERE id = ?').bind(await sha256Hex(token)).run();
+  return json(request, env, 200, { ok: true }, { 'Set-Cookie': clearCookie(env) });
+}
+
+async function me(request, env) {
+  const s = await currentSession(request, env);
+  if (!s) return json(request, env, 200, { user: null });
+  return json(request, env, 200, { user: { username: s.username, createdAt: Number(s.created) } });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/^\/api(?=\/)/, '').replace(/\/+$/, '') || '/';
+    const method = request.method;
+
+    if (method === 'OPTIONS') {
+      const h = corsHeaders(request, env);
+      if (h['Access-Control-Allow-Origin']) {
+        h['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
+        h['Access-Control-Allow-Headers'] = 'Content-Type';
+        h['Access-Control-Max-Age'] = '600';
+      }
+      return new Response(null, { status: 204, headers: h });
+    }
+
+    try {
+      if (method === 'GET' && path === '/health') return json(request, env, 200, { ok: true });
+      if (method === 'GET' && path === '/me') return await me(request, env);
+      if (method === 'POST') {
+        // CSRF / sandboxed-game guard: POSTs must come from an allowed site origin with JSON.
+        const origin = request.headers.get('Origin');
+        if (!origin || !allowedOrigins(env).includes(origin)) return json(request, env, 403, { error: 'Origin not allowed.' });
+        if (!(request.headers.get('Content-Type') || '').toLowerCase().startsWith('application/json')) {
+          return json(request, env, 415, { error: 'Send JSON.' });
+        }
+        if (path === '/signup') return await signup(request, env);
+        if (path === '/login') return await login(request, env);
+        if (path === '/logout') return await logout(request, env);
+      }
+      return json(request, env, 404, { error: 'Not found.' });
+    } catch (e) {
+      console.error('accounts error', e && e.stack || e);
+      return json(request, env, 500, { error: 'Something went wrong. Try again.' });
+    }
+  },
+};
