@@ -1,5 +1,7 @@
 /*
- * BYOG accounts: sign in / create account / sign out (backend feature 1).
+ * BYOG accounts: sign in / create account / sign out (backend feature 1),
+ * plus change password, sign out everywhere, delete account, and the
+ * account creation date in the signed-in panel.
  *
  * Talks to the accounts Worker in worker/ (see worker/README.md). The session
  * lives in an HttpOnly cookie on the API's domain, so no page script and no game
@@ -25,7 +27,9 @@
   if (!API || typeof fetch !== 'function') return;
 
   var user = null;
-  var btn, panel, form, nameIn, passIn, errEl, submitBtn, modeBtn, signedInBox, whoEl;
+  var btn, panel, form, nameIn, passIn, errEl, submitBtn, modeBtn, signedInBox, whoEl, createdEl, statusEl;
+  var changeForm, curIn, newIn, changeErr, changeBtn, deleteForm, delIn, delErr, delBtn, delLabel;
+  var changeToggle, allOut, deleteToggle, changeCancel, deleteCancel, acctErr, mainActions;
   var mode = 'signin'; // or 'signup'
   // sueur.info and its subdomains can use the HttpOnly cookie. GitHub Pages cannot,
   // because it is a different site, so that copy keeps the session token itself.
@@ -86,6 +90,12 @@
     }
     form.hidden = !!user;
     signedInBox.hidden = !user;
+    if (createdEl) {
+      var created = user && typeof user.createdAt === 'number' ? new Date(user.createdAt * 1000) : null;
+      var ok = created && !isNaN(created.getTime());
+      createdEl.textContent = ok ? 'Account created ' + created.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' }) : '';
+      createdEl.hidden = !ok;
+    }
     var signup = mode === 'signup';
     submitBtn.textContent = signup ? 'Create account' : 'Sign in';
     modeBtn.textContent = signup ? 'Have an account? Sign in' : 'New here? Create an account';
@@ -101,10 +111,35 @@
   function open(show) {
     panel.hidden = !show;
     btn.setAttribute('aria-expanded', String(show));
+    if (!show) resetSubForms();
     if (show) {
       setError('');
+      setAcctError('');
+      setStatus('');
       setTimeout(function () { (user ? panel.querySelector('.byog-account-signout') : nameIn).focus(); }, 0);
     }
+  }
+
+  function setText(e, msg) {
+    if (!e) return;
+    e.textContent = msg || '';
+    e.hidden = !msg;
+  }
+  function setChangeError(msg) { setText(changeErr, msg); }
+  function setDeleteError(msg) { setText(delErr, msg); }
+  function setAcctError(msg) { setText(acctErr, msg); }
+  function setStatus(msg) { setText(statusEl, msg); }
+  function resetSubForms() {
+    if (!changeForm) return;
+    changeForm.hidden = true;
+    deleteForm.hidden = true;
+    mainActions.hidden = false;
+    curIn.value = ''; newIn.value = ''; delIn.value = '';
+    var box = deleteForm.querySelector('input[type=checkbox]');
+    if (box) box.checked = false;
+    delBtn.disabled = true;
+    setChangeError('');
+    setDeleteError('');
   }
 
   function busy(on) {
@@ -165,6 +200,96 @@
     signedInBox.appendChild(line);
     signedInBox.appendChild(out);
 
+    createdEl = el('p', 'byog-account-note byog-account-created');
+    createdEl.hidden = true;
+    statusEl = el('p', 'byog-account-status');
+    statusEl.setAttribute('role', 'status');
+    statusEl.hidden = true;
+    acctErr = el('p', 'byog-account-error');
+    acctErr.setAttribute('role', 'alert');
+    acctErr.hidden = true;
+
+    mainActions = el('div', 'byog-account-actions byog-account-manage');
+    changeToggle = el('button', 'byog-account-link byog-account-changepw', 'Change password');
+    changeToggle.type = 'button';
+    allOut = el('button', 'byog-account-link byog-account-signoutall', 'Sign out everywhere');
+    allOut.type = 'button';
+    allOut.title = 'Sign out on every device and browser where this account is signed in';
+    deleteToggle = el('button', 'byog-account-link byog-account-delete', 'Delete account');
+    deleteToggle.type = 'button';
+    mainActions.appendChild(changeToggle);
+    mainActions.appendChild(allOut);
+    mainActions.appendChild(deleteToggle);
+
+    function pwField(labelText, autocomplete) {
+      var label = el('label', 'byog-account-label', labelText);
+      var input = el('input', 'byog-account-input');
+      input.type = 'password'; input.maxLength = 200;
+      input.setAttribute('autocomplete', autocomplete);
+      label.appendChild(input);
+      return { label: label, input: input };
+    }
+    function alertEl() {
+      var e = el('p', 'byog-account-error');
+      e.setAttribute('role', 'alert');
+      e.hidden = true;
+      return e;
+    }
+
+    changeForm = el('form', 'byog-account-form byog-account-changeform');
+    changeForm.noValidate = true;
+    changeForm.hidden = true;
+    var cur = pwField('Current password', 'current-password');
+    curIn = cur.input;
+    var nw = pwField('New password', 'new-password');
+    newIn = nw.input;
+    changeErr = alertEl();
+    var changeActions = el('div', 'byog-account-actions');
+    changeBtn = el('button', 'load-game-btn load-game-btn--compact byog-account-changesubmit', 'Change password');
+    changeBtn.type = 'submit';
+    changeCancel = el('button', 'byog-account-link', 'Cancel');
+    changeCancel.type = 'button';
+    changeActions.appendChild(changeBtn);
+    changeActions.appendChild(changeCancel);
+    changeForm.appendChild(cur.label);
+    changeForm.appendChild(nw.label);
+    changeForm.appendChild(changeErr);
+    changeForm.appendChild(changeActions);
+    changeForm.appendChild(el('p', 'byog-account-note', 'New passwords need 8+ characters. Your other devices and browsers will be signed out.'));
+
+    deleteForm = el('form', 'byog-account-form byog-account-deleteform');
+    deleteForm.noValidate = true;
+    deleteForm.hidden = true;
+    deleteForm.appendChild(el('p', 'byog-account-warning', 'This permanently deletes your account and signs it out everywhere. This cannot be undone. Games and saves stored in this browser are not affected.'));
+    var del = pwField('Current password', 'current-password');
+    delIn = del.input;
+    delLabel = del.label;
+    var confirmLabel = el('label', 'byog-account-check');
+    var confirmBox = el('input');
+    confirmBox.type = 'checkbox';
+    confirmLabel.appendChild(confirmBox);
+    confirmLabel.appendChild(document.createTextNode(' Yes, permanently delete my account'));
+    delErr = alertEl();
+    var delActions = el('div', 'byog-account-actions');
+    delBtn = el('button', 'load-game-btn load-game-btn--compact byog-account-deletesubmit', 'Delete my account');
+    delBtn.type = 'submit';
+    delBtn.disabled = true;
+    deleteCancel = el('button', 'byog-account-link', 'Cancel');
+    deleteCancel.type = 'button';
+    delActions.appendChild(delBtn);
+    delActions.appendChild(deleteCancel);
+    deleteForm.appendChild(del.label);
+    deleteForm.appendChild(confirmLabel);
+    deleteForm.appendChild(delErr);
+    deleteForm.appendChild(delActions);
+
+    signedInBox.appendChild(createdEl);
+    signedInBox.appendChild(statusEl);
+    signedInBox.appendChild(acctErr);
+    signedInBox.appendChild(mainActions);
+    signedInBox.appendChild(changeForm);
+    signedInBox.appendChild(deleteForm);
+
     panel.appendChild(form);
     panel.appendChild(signedInBox);
     header.parentNode.insertBefore(panel, header.nextSibling);
@@ -209,6 +334,7 @@
         user = null;
         mode = 'signin';
         out.disabled = false;
+        resetSubForms();
         render();
         announce();
         open(false);
@@ -216,8 +342,116 @@
       });
     });
 
+    function showSub(which) {
+      resetSubForms();
+      setStatus('');
+      setAcctError('');
+      changeForm.hidden = which !== 'change';
+      deleteForm.hidden = which !== 'delete';
+      mainActions.hidden = !!which;
+      setTimeout(function () {
+        if (which === 'change') curIn.focus();
+        else if (which === 'delete') delIn.focus();
+        else changeToggle.focus();
+      }, 0);
+    }
+    changeToggle.addEventListener('click', function () { showSub('change'); });
+    deleteToggle.addEventListener('click', function () { showSub('delete'); });
+    changeCancel.addEventListener('click', function () { showSub(null); });
+    deleteCancel.addEventListener('click', function () { showSub(null); });
+    confirmBox.addEventListener('change', function () { delBtn.disabled = !confirmBox.checked; });
+
+    // If the session ended on the server (expired, signed out elsewhere, deleted), go back to the signed-out view.
+    function sessionGone(r) {
+      if (r.status !== 401 || r.data.error !== 'You are not signed in.') return false;
+      storeToken('');
+      user = null;
+      mode = 'signin';
+      resetSubForms();
+      render();
+      announce();
+      setError('You were signed out. Sign in again.');
+      return true;
+    }
+
+    changeForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      setChangeError('');
+      if (!curIn.value || !newIn.value) { setChangeError('Enter your current password and a new password.'); return; }
+      if (newIn.value.length < 8) { setChangeError('New passwords need at least 8 characters.'); return; }
+      changeBtn.disabled = changeCancel.disabled = true;
+      request('/change-password', 'POST', { currentPassword: curIn.value, newPassword: newIn.value })
+        .then(function (r) {
+          if (r.ok && r.data.ok) {
+            showSub(null);
+            setStatus('Password changed. Your other devices and browsers were signed out.');
+          } else if (!sessionGone(r)) {
+            setChangeError(r.status === 404 ? 'Changing passwords is not available yet. Try again later.' : (r.data.error || 'That did not work. Try again.'));
+          }
+        }, function () { setChangeError('Could not reach the account server. Try again later.'); })
+        .then(function () {
+          changeBtn.disabled = changeCancel.disabled = false;
+          curIn.value = ''; newIn.value = '';
+        });
+    });
+
+    deleteForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      setDeleteError('');
+      if (!confirmBox.checked) { setDeleteError('Tick the box to confirm.'); return; }
+      if (!delIn.value) { setDeleteError('Enter your current password.'); return; }
+      delBtn.disabled = deleteCancel.disabled = true;
+      request('/delete-account', 'POST', { password: delIn.value })
+        .then(function (r) {
+          delIn.value = '';
+          if (r.ok && r.data.ok) {
+            storeToken('');
+            user = null;
+            mode = 'signin';
+            nameIn.value = ''; passIn.value = '';
+            resetSubForms();
+            render();
+            announce();
+            open(false);
+            btn.focus();
+          } else if (!sessionGone(r)) {
+            setDeleteError(r.status === 404 ? 'Deleting accounts is not available yet. Try again later.' : (r.data.error || 'That did not work. Try again.'));
+          }
+        }, function () { delIn.value = ''; setDeleteError('Could not reach the account server. Try again later.'); })
+        .then(function () { delBtn.disabled = !confirmBox.checked; deleteCancel.disabled = false; });
+    });
+
+    allOut.addEventListener('click', function () {
+      setAcctError('');
+      setStatus('');
+      allOut.disabled = true;
+      request('/logout-all', 'POST', {})
+        .then(function (r) {
+          if (r.ok && r.data.ok) {
+            storeToken('');
+            user = null;
+            mode = 'signin';
+            resetSubForms();
+            render();
+            announce();
+            open(false);
+            btn.focus();
+          } else {
+            setAcctError(r.status === 404 ? 'Signing out everywhere is not available yet. Try again later.' : (r.data.error || 'That did not work. Try again.'));
+          }
+        }, function () { setAcctError('Could not reach the account server. Try again later.'); })
+        .then(function () { allOut.disabled = false; });
+    });
+
     render();
   }
+
+  // Used by byog-account-cloud.js (cloud saves and the account shelf) on this page.
+  // It sends the same session as this script: the cookie on sueur.info, the bearer token on GitHub Pages.
+  window.BYOGAccounts = Object.freeze({
+    request: function (path, method, body) { return request(path, method, body); },
+    user: function () { return user; }
+  });
 
   function init() {
     var header = document.querySelector('.card__header');

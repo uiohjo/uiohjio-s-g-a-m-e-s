@@ -281,6 +281,18 @@
         if (!db) return;
         try { db.transaction(STORE_NAME, 'readwrite').objectStore(STORE_NAME).delete(hash); }
         catch (e) { /* ignore */ }
+      },
+      // Account cloud saves (byog-account-cloud.js) only: when this game's saves were last written locally (ms), or 0.
+      updated: async function (hash) {
+        var db = await open();
+        if (!db) return 0;
+        return new Promise(function (resolve) {
+          try {
+            var req = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get(hash);
+            req.onsuccess = function () { resolve(req.result && typeof req.result.updated === 'number' ? req.result.updated : 0); };
+            req.onerror = function () { resolve(0); };
+          } catch (e) { resolve(0); }
+        });
       }
     };
   }
@@ -331,13 +343,24 @@
       return n;
     }
 
+    // Optional hook for account cloud saves. It is only called by this page's own
+    // code; games cannot reach it (they run in the opaque-origin frame).
+    var suppressNotify = false;
+    function notifySaved(hash, entries, cleared) {
+      var hook = window.BYOGAccountSaves;
+      if (!hook || typeof hook.onLocalSave !== 'function') return;
+      try { hook.onLocalSave(hash, entries, !!cleared); } catch (e) { /* sync problems must never break saves */ }
+    }
+
     function flush() {
       var s = session;
       if (!s || !s.dirty) return;
       clearTimeout(s.timer);
       s.timer = null;
       s.dirty = false;
-      store.save(s.hash, Array.from(s.local.entries()));
+      var entries = Array.from(s.local.entries());
+      store.save(s.hash, entries);
+      if (!suppressNotify) notifySaved(s.hash, entries, false);
     }
     function schedulePersist() {
       var s = session;
@@ -412,6 +435,18 @@
         var id = ++startCounter;
         flush();
         var saved = await store.load(hash);
+        var hook = window.BYOGAccountSaves;
+        if (hook && typeof hook.beforeStart === 'function') {
+          // Signed in: give account cloud saves a chance to bring newer saves in first.
+          try {
+            var merged = await hook.beforeStart(hash, saved, await store.updated(hash));
+            if (id !== startCounter) return false;
+            if (Array.isArray(merged)) {
+              saved = sanitizeEntries(merged);
+              await store.save(hash, saved);
+            }
+          } catch (e) { /* offline or sync error: use the local saves */ }
+        }
         if (id !== startCounter) return false;
         session = {
           hash: hash, html: html, token: '', version: 0, local: new Map(saved), session: sessionDataFor(hash), timer: null, dirty: false
@@ -431,18 +466,62 @@
         persistSession();
         s.version++;
         await store.remove(s.hash);
+        notifySaved(s.hash, [], true);
         if (session !== s) return false;
         render();
         return true;
       },
-      hasGame: function () { return !!session; }
+      hasGame: function () { return !!session; },
+      accountCurrent: function () {
+        var s = session;
+        if (!s) return null;
+        flush();
+        return { hash: s.hash, entries: Array.from(s.local.entries()) };
+      },
+      accountReplace: async function (hash, entries) {
+        var clean = sanitizeEntries(entries);
+        var s = session;
+        if (s && s.hash === hash) {
+          suppressNotify = true;
+          try { flush(); } finally { suppressNotify = false; }
+          s.local = new Map(clean);
+          s.version++;
+          await store.save(hash, clean);
+          if (session !== s) return false;
+          render();
+          return true;
+        }
+        await store.save(hash, clean);
+        return true;
+      }
     };
   }
+
+  // Account cloud saves (byog-account-cloud.js): the controller made below registers here.
+  var accountController = null;
+  var accountStore = null;
 
   window.BYOGSaves = Object.freeze({
     NS: NS,
     LIMITS: LIMITS,
     hashBytes: hashBytes,
-    createController: createController
+    createController: function (iframe, mount) {
+      var c = createController(iframe, mount);
+      accountController = c;
+      return c;
+    },
+    // Used only by byog-account-cloud.js on this page.
+    accountSync: Object.freeze({
+      current: function () { return accountController && accountController.accountCurrent ? accountController.accountCurrent() : null; },
+      // Replace a game's local saves with entries from the account (restarts the game if it is open).
+      replace: async function (hash, entries) {
+        if (accountController && accountController.accountReplace) return accountController.accountReplace(hash, entries);
+        return false;
+      },
+      updated: async function (hash) {
+        if (!accountStore) accountStore = createStore();
+        return accountStore.updated(hash);
+      }
+    })
   });
 })();

@@ -3370,3 +3370,26 @@ html.byog-light .byog-account-input:focus { outline-color: rgba(60,80,200,.55); 
 html.byog-light .byog-account-link { color: #2d3fa8; }
 html.byog-light .byog-account-error { color: #b0203a; }
 html.byog-light .byog-account-note { color: #5a5f73; }
+
+/* BYOG account features: signed-in panel extras (change password, delete account, created date) */
+.byog-account-signedin .byog-account-created,
+.byog-account-signedin .byog-account-status,
+.byog-account-signedin .byog-account-error,
+.byog-account-signedin .byog-account-manage,
+.byog-account-signedin .byog-account-form { flex-basis: 100%; }
+.byog-account-status { margin: 0; font-size: .8rem; color: rgba(160,230,180,.95); }
+.byog-account-manage { margin-top: 2px; }
+.byog-account-delete { color: #ff9aa8; }
+.byog-account-warning { margin: 0; font-size: .8rem; color: #ffb3bd; }
+.byog-account-check { display: flex; align-items: center; gap: 8px; font-size: .8rem; cursor: pointer; }
+.byog-account-check input { width: 16px; height: 16px; margin: 0; }
+.byog-account-deletesubmit:disabled { opacity: .5; cursor: default; }
+html.byog-light .byog-account-status { color: #1d6b3a; }
+html.byog-light .byog-account-delete { color: #b0203a; }
+html.byog-light .byog-account-warning { color: #8f1c31; }
+
+/* BYOG account features: "Your account games" shelf (only shown while signed in) */
+.byog-shelf { margin-top: 6px; flex-wrap: wrap; }
+.byog-shelf-note { flex-basis: 100%; margin: 0; font-size: .74rem; color: rgba(235,237,245,.6); }
+html.byog-light .byog-shelf-note { color: #565b70; }
+body.byog-theater #byog-account-shelf { display: none; }

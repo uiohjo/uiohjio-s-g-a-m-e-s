@@ -7,6 +7,17 @@
  *   POST /logout                        -> 200 {ok}    (session deleted, cookie cleared)
  *   GET  /me                            -> 200 {user} or {user:null}
  *   GET  /health                        -> 200 {ok:true}
+ *   POST /change-password {currentPassword, newPassword} -> 200 {ok}  (keeps this session, ends the user's other sessions)
+ *   POST /delete-account  {password}    -> 200 {ok}    (deletes the user and all their sessions, clears cookie)
+ *   POST /logout-all                    -> 200 {ok}    (ends every session for the user, including this one, clears cookie)
+ *   GET  /saves                         -> 200 {saves:[{hash, rev, updatedAt, size}]}
+ *   POST /saves/get    {hash}           -> 200 {save:{hash, entries, rev, updatedAt} | null}
+ *   POST /saves/put    {hash, entries, baseRev, name?} -> 200 {save} | 409 {conflict:true, save} when baseRev is stale
+ *   GET  /shelf                         -> 200 {games:[{hash, name, type, size, updatedAt}]}
+ *   POST /shelf/get    {hash}           -> 200 {game:{hash, name, type, size, data(base64)}}
+ *   POST /shelf/put    {hash, name, type, data(base64)} -> 200 {ok}
+ *   POST /shelf/remove {hash}           -> 200 {ok}
+ * The /saves and /shelf endpoints need a signed-in session (cookie or Bearer).
  *
  * Passwords: PBKDF2-SHA256 via Web Crypto, 100,000 iterations (the Workers
  * maximum), 16-byte random salt per user. Only the hash is stored.
@@ -159,7 +170,9 @@ async function startSession(request, env, user, status) {
   const maxAge = sessionDays(env) * 86400;
   await env.DB.prepare('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
     .bind(await sha256Hex(token), user.id, t, t + maxAge).run();
-  const body = { user: { username: user.username } };
+  // createdAt (unix seconds) lets the site show the account creation date right after sign-in.
+  const body = { user: { username: user.username, createdAt: Number(user.created_at) || undefined } };
+  if (body.user.createdAt === undefined) delete body.user.createdAt;
   // Only the GitHub Pages copy needs the token in the response. sueur.info keeps using the cookie.
   if (crossSiteOrigin(request)) body.token = token;
   return json(request, env, status, body, { 'Set-Cookie': setCookie(env, token, maxAge) });
@@ -194,15 +207,16 @@ async function signup(request, env) {
   if (exists) return json(request, env, 409, { error: 'That username is taken.' });
   await record(env, 'signup-ip:' + ip);
   const hash = await hashPassword(c.password);
+  const createdAt = now();
   let res;
   try {
     res = await env.DB.prepare('INSERT INTO users (username, username_lower, password_hash, created_at) VALUES (?, ?, ?, ?)')
-      .bind(c.username, lower, hash, now()).run();
+      .bind(c.username, lower, hash, createdAt).run();
   } catch (e) {
     // UNIQUE race: two signups for the same name at once.
     return json(request, env, 409, { error: 'That username is taken.' });
   }
-  return startSession(request, env, { id: res.meta.last_row_id, username: c.username }, 201);
+  return startSession(request, env, { id: res.meta.last_row_id, username: c.username, created_at: createdAt }, 201);
 }
 
 async function login(request, env) {
@@ -219,7 +233,7 @@ async function login(request, env) {
     return json(request, env, 429, { error: 'Too many sign-in attempts. Wait 15 minutes and try again.' }, { 'Retry-After': String(LOGIN_WINDOW) });
   }
   const user = c.username && c.password
-    ? await env.DB.prepare('SELECT id, username, password_hash FROM users WHERE username_lower = ?').bind(lower).first()
+    ? await env.DB.prepare('SELECT id, username, password_hash, created_at FROM users WHERE username_lower = ?').bind(lower).first()
     : null;
   const ok = await verifyPassword(c.password || '', user ? user.password_hash : DUMMY_HASH);
   if (!user || !ok) {
@@ -233,6 +247,96 @@ async function login(request, env) {
   return startSession(request, env, user, 200);
 }
 
+// Reads a JSON object body; null if it is not valid JSON.
+async function readJsonObject(request) {
+  try {
+    const body = await request.json();
+    return body && typeof body === 'object' ? body : {};
+  } catch (e) {
+    return null;
+  }
+}
+
+// Password checks on the signed-in endpoints share the sign-in failure limits,
+// so a stolen session cannot be used to guess the password without limit.
+async function pwLimitReached(env, lower, ip) {
+  const since = now() - LOGIN_WINDOW;
+  const [userFails, ipFails] = await Promise.all([
+    countSince(env, 'login-user:' + lower, since),
+    countSince(env, 'login-ip:' + ip, since),
+  ]);
+  return userFails >= MAX_FAILS_PER_USER || ipFails >= MAX_FAILS_PER_IP;
+}
+function pwLocked(request, env) {
+  return json(request, env, 429, { error: 'Too many wrong passwords. Wait 15 minutes and try again.' }, { 'Retry-After': String(LOGIN_WINDOW) });
+}
+async function checkCurrentPassword(env, session, password) {
+  const row = await env.DB.prepare('SELECT password_hash, username_lower FROM users WHERE id = ?').bind(session.uid).first();
+  if (!row) return { ok: false, lower: String(session.username).toLowerCase() };
+  const ok = typeof password === 'string' && password.length > 0 && password.length <= MAX_PW
+    ? await verifyPassword(password, row.password_hash)
+    : false;
+  return { ok, lower: row.username_lower };
+}
+async function recordPwFailure(env, lower, ip) {
+  await Promise.all([record(env, 'login-user:' + lower), record(env, 'login-ip:' + ip)]);
+}
+const notSignedIn = (request, env) => json(request, env, 401, { error: 'You are not signed in.' });
+
+async function changePassword(request, env) {
+  const s = await currentSession(request, env);
+  if (!s) return notSignedIn(request, env);
+  const body = await readJsonObject(request);
+  if (!body) return json(request, env, 400, { error: 'Send JSON with currentPassword and newPassword.' });
+  const current = typeof body.currentPassword === 'string' ? body.currentPassword : '';
+  const next = typeof body.newPassword === 'string' ? body.newPassword : '';
+  const ip = clientIp(request);
+  const lower = String(s.username).toLowerCase();
+  if (await pwLimitReached(env, lower, ip)) return pwLocked(request, env);
+  const v = await checkCurrentPassword(env, s, current);
+  if (!v.ok) {
+    await recordPwFailure(env, lower, ip);
+    return json(request, env, 401, { error: 'Current password is wrong.' });
+  }
+  if (next.length < MIN_PW || next.length > MAX_PW) return json(request, env, 400, { error: 'Passwords need at least 8 characters.' });
+  if (next === current) return json(request, env, 400, { error: 'Choose a new password that is different from the current one.' });
+  const hash = await hashPassword(next);
+  await env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(hash, s.uid).run();
+  // Keep the session that made the change; end the user's other sessions.
+  await env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND id != ?').bind(s.uid, s.sid).run();
+  await env.DB.prepare('DELETE FROM auth_attempts WHERE key = ?').bind('login-user:' + lower).run();
+  return json(request, env, 200, { ok: true });
+}
+
+async function deleteAccount(request, env) {
+  const s = await currentSession(request, env);
+  if (!s) return notSignedIn(request, env);
+  const body = await readJsonObject(request);
+  if (!body) return json(request, env, 400, { error: 'Send JSON with password.' });
+  const password = typeof body.password === 'string' ? body.password : '';
+  const ip = clientIp(request);
+  const lower = String(s.username).toLowerCase();
+  if (await pwLimitReached(env, lower, ip)) return pwLocked(request, env);
+  const v = await checkCurrentPassword(env, s, password);
+  if (!v.ok) {
+    await recordPwFailure(env, lower, ip);
+    return json(request, env, 401, { error: 'Password is wrong.' });
+  }
+  // Sessions are deleted explicitly as well as by ON DELETE CASCADE.
+  await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(s.uid).run();
+  await env.DB.prepare('DELETE FROM cloud_saves WHERE user_id = ?').bind(s.uid).run();
+  await env.DB.prepare('DELETE FROM shelf_games WHERE user_id = ?').bind(s.uid).run();
+  await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(s.uid).run();
+  await env.DB.prepare('DELETE FROM auth_attempts WHERE key = ?').bind('login-user:' + lower).run();
+  return json(request, env, 200, { ok: true }, { 'Set-Cookie': clearCookie(env) });
+}
+
+async function logoutAll(request, env) {
+  const s = await currentSession(request, env);
+  if (s) await env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(s.uid).run();
+  return json(request, env, 200, { ok: true, signedIn: !!s }, { 'Set-Cookie': clearCookie(env) });
+}
+
 async function logout(request, env) {
   const token = readToken(request);
   if (token) await env.DB.prepare('DELETE FROM sessions WHERE id = ?').bind(await sha256Hex(token)).run();
@@ -243,6 +347,148 @@ async function me(request, env) {
   const s = await currentSession(request, env);
   if (!s) return json(request, env, 200, { user: null });
   return json(request, env, 200, { user: { username: s.username, createdAt: Number(s.created) } });
+}
+
+
+// ---------- Cloud saves and account game shelf (signed-in users only) ----------
+const HASH_RE = /^(s256-[0-9a-f]{64}|fnv-[0-9a-f]{1,8}[0-9a-f]{1,8}-\d{1,12})$/;
+const SAVE_MAX_KEY = 1024;
+const SAVE_MAX_KEYS = 2000;
+const SAVE_MAX_CHARS = 5 * 1024 * 1024;   // same per-game limit as the site's local saves
+const SAVE_MAX_JSON = 1900000;            // stays under D1's 2 MB row limit
+const MAX_SAVE_GAMES = 500;
+const SHELF_MAX_BYTES = 1500000;          // raw file size; base64 stays under D1's 2 MB row limit
+const SHELF_MAX_GAMES = 20;
+const SHELF_MAX_TOTAL_BYTES = 20 * 1024 * 1024;
+const nowMs = () => Date.now();
+
+function cleanEntries(raw) {
+  if (!Array.isArray(raw)) return null;
+  const out = [];
+  let total = 0;
+  for (const p of raw) {
+    if (!Array.isArray(p) || p.length !== 2 || typeof p[0] !== 'string' || typeof p[1] !== 'string') return null;
+    if (p[0].length > SAVE_MAX_KEY) return null;
+    total += p[0].length + p[1].length;
+    if (total > SAVE_MAX_CHARS || out.length >= SAVE_MAX_KEYS) return null;
+    out.push([p[0], p[1]]);
+  }
+  return out;
+}
+function cleanName(v, max = 200) {
+  if (typeof v !== 'string') return null;
+  const n = v.replace(/[\u0000-\u001f\u007f]/g, '').trim();
+  return n ? n.slice(0, max) : null;
+}
+function saveRow(row) {
+  if (!row) return null;
+  let entries = [];
+  try { entries = JSON.parse(row.entries); } catch (e) { entries = []; }
+  return { hash: row.game_hash, name: row.name || null, entries, rev: Number(row.rev), updatedAt: Number(row.updated_at) };
+}
+async function getSaveRow(env, uid, hash) {
+  return env.DB.prepare('SELECT game_hash, name, entries, rev, updated_at FROM cloud_saves WHERE user_id = ? AND game_hash = ?').bind(uid, hash).first();
+}
+
+async function listSaves(request, env) {
+  const s = await currentSession(request, env);
+  if (!s) return notSignedIn(request, env);
+  const rows = await env.DB.prepare('SELECT game_hash, name, rev, updated_at, LENGTH(entries) AS size FROM cloud_saves WHERE user_id = ? ORDER BY updated_at DESC')
+    .bind(s.uid).all();
+  return json(request, env, 200, { saves: (rows.results || []).map((r) => ({ hash: r.game_hash, name: r.name || null, rev: Number(r.rev), updatedAt: Number(r.updated_at), size: Number(r.size) })) });
+}
+
+async function getSave(request, env) {
+  const s = await currentSession(request, env);
+  if (!s) return notSignedIn(request, env);
+  const body = await readJsonObject(request);
+  if (!body || typeof body.hash !== 'string' || !HASH_RE.test(body.hash)) return json(request, env, 400, { error: 'Unknown game.' });
+  return json(request, env, 200, { save: saveRow(await getSaveRow(env, s.uid, body.hash)) });
+}
+
+// Optimistic concurrency: the client sends the rev it last saw (0 if none).
+// If the stored rev differs, another device wrote in between: 409 with the stored copy.
+async function putSave(request, env) {
+  const s = await currentSession(request, env);
+  if (!s) return notSignedIn(request, env);
+  const body = await readJsonObject(request);
+  if (!body || typeof body.hash !== 'string' || !HASH_RE.test(body.hash)) return json(request, env, 400, { error: 'Unknown game.' });
+  const entries = cleanEntries(body.entries);
+  if (!entries) return json(request, env, 400, { error: 'Save data is not valid.' });
+  const text = JSON.stringify(entries);
+  if (text.length > SAVE_MAX_JSON) return json(request, env, 413, { error: 'These saves are too large to sync.' });
+  const baseRev = Number.isInteger(body.baseRev) && body.baseRev >= 0 ? body.baseRev : 0;
+  const name = cleanName(body.name);
+  const existing = await getSaveRow(env, s.uid, body.hash);
+  const curRev = existing ? Number(existing.rev) : 0;
+  if (curRev !== baseRev && body.force !== true) {
+    return json(request, env, 409, { conflict: true, save: saveRow(existing) });
+  }
+  if (!existing) {
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM cloud_saves WHERE user_id = ?').bind(s.uid).first();
+    if (n && Number(n.n) >= MAX_SAVE_GAMES) return json(request, env, 409, { error: 'Your account already syncs saves for ' + MAX_SAVE_GAMES + ' games.' });
+  }
+  const rev = curRev + 1;
+  const t = nowMs();
+  await env.DB.prepare(
+    'INSERT INTO cloud_saves (user_id, game_hash, name, entries, rev, updated_at) VALUES (?, ?, ?, ?, ?, ?) ' +
+    'ON CONFLICT(user_id, game_hash) DO UPDATE SET name = COALESCE(excluded.name, cloud_saves.name), entries = excluded.entries, rev = excluded.rev, updated_at = excluded.updated_at'
+  ).bind(s.uid, body.hash, name, text, rev, t).run();
+  return json(request, env, 200, { save: { hash: body.hash, rev, updatedAt: t } });
+}
+
+async function listShelf(request, env) {
+  const s = await currentSession(request, env);
+  if (!s) return notSignedIn(request, env);
+  const rows = await env.DB.prepare('SELECT game_hash, name, type, size, updated_at FROM shelf_games WHERE user_id = ? ORDER BY updated_at DESC')
+    .bind(s.uid).all();
+  return json(request, env, 200, { games: (rows.results || []).map((r) => ({ hash: r.game_hash, name: r.name, type: r.type, size: Number(r.size), updatedAt: Number(r.updated_at) })),
+    limits: { maxBytes: SHELF_MAX_BYTES, maxGames: SHELF_MAX_GAMES } });
+}
+
+async function getShelfGame(request, env) {
+  const s = await currentSession(request, env);
+  if (!s) return notSignedIn(request, env);
+  const body = await readJsonObject(request);
+  if (!body || typeof body.hash !== 'string' || !HASH_RE.test(body.hash)) return json(request, env, 400, { error: 'Unknown game.' });
+  const row = await env.DB.prepare('SELECT game_hash, name, type, size, data FROM shelf_games WHERE user_id = ? AND game_hash = ?').bind(s.uid, body.hash).first();
+  if (!row) return json(request, env, 404, { error: 'That game is not on your shelf.' });
+  return json(request, env, 200, { game: { hash: row.game_hash, name: row.name, type: row.type, size: Number(row.size), data: row.data } });
+}
+
+async function putShelfGame(request, env) {
+  const s = await currentSession(request, env);
+  if (!s) return notSignedIn(request, env);
+  const body = await readJsonObject(request);
+  if (!body || typeof body.hash !== 'string' || !HASH_RE.test(body.hash)) return json(request, env, 400, { error: 'Unknown game.' });
+  const name = cleanName(body.name);
+  if (!name) return json(request, env, 400, { error: 'Missing game name.' });
+  const type = typeof body.type === 'string' && /^[\w.+-]{0,60}\/?[\w.+-]{0,60}$/.test(body.type) && body.type ? body.type : 'text/html';
+  const data = typeof body.data === 'string' ? body.data : '';
+  if (!data || !/^[A-Za-z0-9+/]+={0,2}$/.test(data) || data.length % 4 !== 0) return json(request, env, 400, { error: 'Game data is not valid.' });
+  const size = Math.floor(data.length / 4) * 3 - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0);
+  if (size > SHELF_MAX_BYTES) return json(request, env, 413, { error: 'This game file is too large for your account shelf.' });
+  const existing = await env.DB.prepare('SELECT size FROM shelf_games WHERE user_id = ? AND game_hash = ?').bind(s.uid, body.hash).first();
+  const totals = await env.DB.prepare('SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM shelf_games WHERE user_id = ?').bind(s.uid).first();
+  if (!existing && totals && Number(totals.n) >= SHELF_MAX_GAMES) {
+    return json(request, env, 409, { error: 'Your account shelf is full (' + SHELF_MAX_GAMES + ' games). Remove one first.' });
+  }
+  const otherBytes = (totals ? Number(totals.bytes) : 0) - (existing ? Number(existing.size) : 0);
+  if (otherBytes + size > SHELF_MAX_TOTAL_BYTES) return json(request, env, 409, { error: 'Your account shelf is out of space. Remove a game first.' });
+  await env.DB.prepare(
+    'INSERT INTO shelf_games (user_id, game_hash, name, type, size, data, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ' +
+    'ON CONFLICT(user_id, game_hash) DO UPDATE SET name = excluded.name, type = excluded.type, size = excluded.size, data = excluded.data, updated_at = excluded.updated_at'
+  ).bind(s.uid, body.hash, name, type, size, data, nowMs()).run();
+  return json(request, env, 200, { ok: true });
+}
+
+async function removeShelfGame(request, env) {
+  const s = await currentSession(request, env);
+  if (!s) return notSignedIn(request, env);
+  const body = await readJsonObject(request);
+  if (!body || typeof body.hash !== 'string' || !HASH_RE.test(body.hash)) return json(request, env, 400, { error: 'Unknown game.' });
+  await env.DB.prepare('DELETE FROM shelf_games WHERE user_id = ? AND game_hash = ?').bind(s.uid, body.hash).run();
+  return json(request, env, 200, { ok: true });
 }
 
 export default {
@@ -264,6 +510,8 @@ export default {
     try {
       if (method === 'GET' && path === '/health') return json(request, env, 200, { ok: true });
       if (method === 'GET' && path === '/me') return await me(request, env);
+      if (method === 'GET' && path === '/saves') return await listSaves(request, env);
+      if (method === 'GET' && path === '/shelf') return await listShelf(request, env);
       if (method === 'POST') {
         // CSRF / sandboxed-game guard: POSTs must come from an allowed site origin with JSON.
         const origin = request.headers.get('Origin');
@@ -274,6 +522,14 @@ export default {
         if (path === '/signup') return await signup(request, env);
         if (path === '/login') return await login(request, env);
         if (path === '/logout') return await logout(request, env);
+        if (path === '/change-password') return await changePassword(request, env);
+        if (path === '/delete-account') return await deleteAccount(request, env);
+        if (path === '/logout-all') return await logoutAll(request, env);
+        if (path === '/saves/get') return await getSave(request, env);
+        if (path === '/saves/put') return await putSave(request, env);
+        if (path === '/shelf/get') return await getShelfGame(request, env);
+        if (path === '/shelf/put') return await putShelfGame(request, env);
+        if (path === '/shelf/remove') return await removeShelfGame(request, env);
       }
       return json(request, env, 404, { error: 'Not found.' });
     } catch (e) {
