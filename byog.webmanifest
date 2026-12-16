@@ -14,5 +14,15 @@
       "type": "image/svg+xml",
       "purpose": "any"
     }
+  ],
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "text/html": [".html", ".htm"],
+        "application/zip": [".zip"],
+        "application/x-zip-compressed": [".zip"]
+      }
+    }
   ]
 }
