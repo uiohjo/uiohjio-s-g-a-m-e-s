@@ -3219,3 +3219,13 @@ html.byog-light .byog-offline-note {
   color: #2f3448;
 }
 body.byog-theater .byog-offline-note { display: none !important; }
+
+/* BYOG batch 27: Game info line under the storage line (additive) */
+.byog-gameinfo {
+  margin: 6px 2px 0;
+  color: rgba(235,237,245,.6);
+  font-size: .8rem;
+  line-height: 1.45;
+}
+.byog-gameinfo[hidden] { display: none !important; }
+html.byog-light .byog-gameinfo { color: #4f5468; }
