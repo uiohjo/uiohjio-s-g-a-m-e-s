@@ -2690,3 +2690,42 @@ button:focus-visible, input:focus-visible, #music-progress-bar:focus-visible {
   flex: 1 1 auto;
 }
 .game-toolbar-actions { flex-wrap: wrap; justify-content: flex-end; }
+
+/* BYOG batch 3: recent-games list (additive) */
+.byog-recent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px;
+  min-width: 0;
+}
+.byog-recent[hidden] { display: none !important; }
+.byog-recent-label {
+  flex: 0 0 auto;
+  color: rgba(235,237,245,.48);
+  font-size: .72rem;
+  font-weight: 650;
+  letter-spacing: .075em;
+  text-transform: uppercase;
+}
+.byog-recent-list {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 3px 2px;
+}
+.byog-recent-btn {
+  flex: 0 0 auto;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.byog-recent-btn[aria-current="true"] {
+  border-color: rgba(190,202,255,.7);
+  background: linear-gradient(145deg, rgba(190,202,255,.24), rgba(190,202,255,.1));
+}
+@media (max-width: 600px) {
+  .byog-recent-btn { max-width: 44vw; }
+}
