@@ -114,6 +114,25 @@ function readCookie(request) {
   }
   return null;
 }
+// GitHub Pages is a different site, so its browser will not send the SameSite=Strict cookie.
+// Those pages send the same session token as Authorization: Bearer instead.
+function readBearer(request) {
+  const raw = request.headers.get('Authorization') || '';
+  const m = raw.match(/^Bearer\s+(\S+)$/i);
+  return m ? m[1] : null;
+}
+function readToken(request) {
+  return readCookie(request) || readBearer(request);
+}
+function crossSiteOrigin(request) {
+  const origin = request.headers.get('Origin') || '';
+  try {
+    const host = new URL(origin).hostname;
+    return !(host === 'sueur.info' || host.endsWith('.sueur.info'));
+  } catch (e) {
+    return false;
+  }
+}
 function clientIp(request) {
   return request.headers.get('CF-Connecting-IP') || 'unknown';
 }
@@ -140,11 +159,14 @@ async function startSession(request, env, user, status) {
   const maxAge = sessionDays(env) * 86400;
   await env.DB.prepare('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
     .bind(await sha256Hex(token), user.id, t, t + maxAge).run();
-  return json(request, env, status, { user: { username: user.username } }, { 'Set-Cookie': setCookie(env, token, maxAge) });
+  const body = { user: { username: user.username } };
+  // Only the GitHub Pages copy needs the token in the response. sueur.info keeps using the cookie.
+  if (crossSiteOrigin(request)) body.token = token;
+  return json(request, env, status, body, { 'Set-Cookie': setCookie(env, token, maxAge) });
 }
 
 async function currentSession(request, env) {
-  const token = readCookie(request);
+  const token = readToken(request);
   if (!token) return null;
   const id = await sha256Hex(token);
   const row = await env.DB.prepare(
@@ -212,7 +234,7 @@ async function login(request, env) {
 }
 
 async function logout(request, env) {
-  const token = readCookie(request);
+  const token = readToken(request);
   if (token) await env.DB.prepare('DELETE FROM sessions WHERE id = ?').bind(await sha256Hex(token)).run();
   return json(request, env, 200, { ok: true }, { 'Set-Cookie': clearCookie(env) });
 }
@@ -233,7 +255,7 @@ export default {
       const h = corsHeaders(request, env);
       if (h['Access-Control-Allow-Origin']) {
         h['Access-Control-Allow-Methods'] = 'GET, POST, OPTIONS';
-        h['Access-Control-Allow-Headers'] = 'Content-Type';
+        h['Access-Control-Allow-Headers'] = 'Content-Type, Authorization';
         h['Access-Control-Max-Age'] = '600';
       }
       return new Response(null, { status: 204, headers: h });

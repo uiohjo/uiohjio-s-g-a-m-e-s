@@ -18,7 +18,7 @@
 
   // ===== CONFIG: the accounts API address. Leave '' to keep accounts switched off. =====
   // Example once deployed: 'https://api.sueur.info'
-  var ACCOUNTS_API = '';
+  var ACCOUNTS_API = 'https://api.sueur.info';
   // =====================================================================================
 
   var API = String(ACCOUNTS_API || '').replace(/\/+$/, '');
@@ -27,15 +27,35 @@
   var user = null;
   var btn, panel, form, nameIn, passIn, errEl, submitBtn, modeBtn, signedInBox, whoEl;
   var mode = 'signin'; // or 'signup'
+  // sueur.info and its subdomains can use the HttpOnly cookie. GitHub Pages cannot,
+  // because it is a different site, so that copy keeps the session token itself.
+  var CROSS_SITE = !(location.hostname === 'sueur.info' || /\.sueur\.info$/.test(location.hostname));
+  var TOKEN_KEY = 'byog-account-token';
+
+  function readStoredToken() {
+    if (!CROSS_SITE) return '';
+    try { return localStorage.getItem(TOKEN_KEY) || ''; } catch (e) { return ''; }
+  }
+  function storeToken(token) {
+    if (!CROSS_SITE) return;
+    try {
+      if (token) localStorage.setItem(TOKEN_KEY, token);
+      else localStorage.removeItem(TOKEN_KEY);
+    } catch (e) {}
+  }
 
   function request(path, method, body) {
     var ctrl = typeof AbortController === 'function' ? new AbortController() : null;
     var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 8000) : 0;
     var opts = { method: method || 'GET', credentials: 'include', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined };
+    var headers = {};
     if (body !== undefined) {
-      opts.headers = { 'Content-Type': 'application/json' };
+      headers['Content-Type'] = 'application/json';
       opts.body = JSON.stringify(body);
     }
+    var stored = readStoredToken();
+    if (stored) headers.Authorization = 'Bearer ' + stored;
+    if (headers['Content-Type'] || headers.Authorization) opts.headers = headers;
     return fetch(API + path, opts).then(function (res) {
       clearTimeout(timer);
       return res.json().catch(function () { return {}; }).then(function (data) {
@@ -170,6 +190,7 @@
         .then(function (r) {
           if (r.ok && r.data.user) {
             user = r.data.user;
+            if (r.data.token) storeToken(r.data.token);
             passIn.value = '';
             render();
             announce();
@@ -184,6 +205,7 @@
     out.addEventListener('click', function () {
       out.disabled = true;
       request('/logout', 'POST', {}).then(function () {}, function () {}).then(function () {
+        storeToken('');
         user = null;
         mode = 'signin';
         out.disabled = false;
