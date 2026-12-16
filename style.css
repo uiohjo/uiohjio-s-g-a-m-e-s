@@ -3272,3 +3272,59 @@ body.byog-theater .byog-backtotop { display: none !important; }
   .byog-backtotop-spacer { height: 64px; }
   .byog-backtotop-spacer[hidden] { display: none !important; }
 }
+
+/* BYOG batch 30: Print guide button in the guide panel (additive) */
+.byog-guide-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-start; }
+
+/* BYOG batch 30: print-only styles, used only while printing from the guide */
+@media print {
+  html.byog-print-guide,
+  html.byog-print-guide body {
+    background: #fff !important;
+    background-image: none !important;
+    color: #000 !important;
+    animation: none !important;
+    height: auto !important;
+  }
+  /* Ancestors of the guide (card blur, transforms) would otherwise position or clip it. */
+  html.byog-print-guide body *:not(#byog-guide):not(#byog-guide *) {
+    transform: none !important;
+    filter: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    perspective: none !important;
+    contain: none !important;
+    will-change: auto !important;
+    overflow: visible !important;
+  }
+  /* The guide is moved to the end of <body> while printing, so the rest of the page can be left out entirely. */
+  html.byog-print-guide body > *:not(#byog-guide) { display: none !important; }
+  html.byog-print-guide body * { visibility: hidden !important; }
+  html.byog-print-guide #byog-guide,
+  html.byog-print-guide #byog-guide * { visibility: visible !important; }
+  html.byog-print-guide #byog-guide {
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: 0 !important;
+    border-radius: 0 !important;
+    background: #fff !important;
+    color: #000 !important;
+    font-size: 11pt !important;
+    line-height: 1.45 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  html.byog-print-guide #byog-guide h3 { color: #000 !important; font-size: 16pt !important; margin: 0 0 8pt !important; }
+  html.byog-print-guide #byog-guide h4 { color: #000 !important; font-size: 12pt !important; margin: 10pt 0 3pt !important; break-after: avoid; }
+  html.byog-print-guide #byog-guide ul,
+  html.byog-print-guide #byog-guide li { color: #000 !important; }
+  html.byog-print-guide #byog-guide li { break-inside: avoid; }
+  /* Leave out the buttons (Close, Print guide) on paper. */
+  html.byog-print-guide #byog-guide .byog-guide-top .byog-guide-close,
+  html.byog-print-guide #byog-guide .byog-guide-actions { display: none !important; }
+}
