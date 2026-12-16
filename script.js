@@ -707,7 +707,7 @@ function wireLocalGamePlayer() {
     if (!file) return;
 
     error.hidden = true;
-    if (!/\.html$/i.test(file.name)) {
+    if (!/\.html?$/i.test(file.name)) {
       error.textContent = "Choose a self-contained .html game file.";
       error.hidden = false;
       return;
