@@ -2810,3 +2810,14 @@ button:focus-visible, input:focus-visible, #music-progress-bar:focus-visible {
   font-size: .8rem;
   line-height: 1.45;
 }
+
+/* BYOG batch 9: export/import saves in the Manage storage panel (additive) */
+.byog-import-choice {
+  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.byog-import-choice[hidden], .byog-backup-status[hidden] { display: none !important; }
+.byog-backup-status { flex: 1 1 100%; }
