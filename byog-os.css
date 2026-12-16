@@ -1,0 +1,251 @@
+/* BYOG desktop (additive). Everything here is scoped to body.byog-os, which only
+   byog-os.js adds, so the classic page looks exactly as before. */
+
+body.byog-os {
+  --os-bg: #0b0d15;
+  --os-panel: #11131e;
+  --os-line: rgba(255, 143, 184, .45);
+  --os-accent: #ff8fb8;
+  --os-text: #eef0f7;
+  --os-muted: rgba(230, 232, 245, .62);
+  overflow: hidden !important;
+}
+html:has(body.byog-os) { overflow: hidden; }
+
+/* ---------- boot ---------- */
+.byog-os-boot {
+  position: fixed; inset: 0; z-index: 99990;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: #0a0d16; color: #e8eaf2;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+  padding: 24px; box-sizing: border-box;
+}
+.byog-os-boot-inner { width: min(600px, 100%); display: flex; flex-direction: column; align-items: center; }
+.byog-os-boot-logo svg { width: 64px; height: 64px; }
+.byog-os-boot-title { margin: 22px 0 6px; font-size: clamp(1.4rem, 4vw, 1.9rem); letter-spacing: .28em; font-weight: 700; font-family: inherit; color: #f3f4f8; }
+.byog-os-boot-ver { margin: 0 0 40px; color: rgba(232,234,242,.55); font-size: .95rem; }
+.byog-os-boot-menu { width: 100%; display: flex; flex-direction: column; gap: 12px; }
+.byog-os-boot-item {
+  display: flex; align-items: center; gap: 18px; width: 100%;
+  padding: 18px 24px; border-radius: 6px; cursor: pointer; text-align: left;
+  border: 1px solid rgba(232,234,242,.45); background: transparent; color: #eef0f6;
+  font: inherit; font-size: 1rem;
+}
+.byog-os-boot-item .byog-os-svg svg { width: 20px; height: 20px; }
+.byog-os-boot-item.is-selected { background: #e8e9ef; color: #0d1019; border-color: #e8e9ef; }
+.byog-os-boot-item:focus-visible { outline: 2px solid var(--os-accent); outline-offset: 3px; }
+.byog-os-boot-foot { position: absolute; left: 0; right: 0; bottom: 18px; text-align: center; padding: 0 16px; }
+.byog-os-boot-status { margin: 0 0 14px; color: #ff9fc2; font-size: .9rem; }
+.byog-os-boot-hint { margin: 0; color: rgba(232,234,242,.55); font-size: .85rem; }
+
+/* ---------- sign-in ---------- */
+.byog-os-login {
+  position: fixed; inset: 0; z-index: 99980; overflow: auto;
+  display: flex; align-items: center; justify-content: center; padding: 24px 14px; box-sizing: border-box;
+  background: radial-gradient(circle at 30% 20%, #1a1d2c, #0d0f18 60%);
+  color: var(--os-text);
+}
+.byog-os-login[hidden] { display: none; }
+.byog-os-bubble { position: absolute; border-radius: 50%; background: rgba(255,255,255,.045); pointer-events: none; }
+.byog-os-bubble--0 { width: 140px; height: 140px; left: 2%; top: 7%; }
+.byog-os-bubble--1 { width: 210px; height: 210px; left: 20%; top: 30%; }
+.byog-os-bubble--2 { width: 110px; height: 110px; left: 5%; bottom: 10%; }
+.byog-os-bubble--3 { width: 104px; height: 104px; right: 8%; top: 12%; }
+.byog-os-bubble--4 { width: 180px; height: 180px; right: 6%; top: 44%; }
+.byog-os-bubble--5 { width: 96px; height: 96px; right: 14%; bottom: 4%; }
+.byog-os-login-card {
+  position: relative; width: min(420px, 100%); box-sizing: border-box;
+  padding: 26px 20px 22px; border-radius: 16px; text-align: center;
+  background: rgba(20, 23, 34, .94); border: 1px solid rgba(255,255,255,.08);
+  box-shadow: 0 24px 70px rgba(0,0,0,.45);
+}
+.byog-os-login-logo svg { width: 78px; height: 78px; filter: drop-shadow(0 6px 18px rgba(195,55,100,.45)); }
+.byog-os-login-title { margin: 14px 0 6px; font-size: 1.55rem; font-weight: 700; }
+.byog-os-login-sub { margin: 0 0 16px; color: var(--os-muted); font-size: .9rem; line-height: 1.45; }
+.byog-os-login-who { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 6px 0 16px; font-size: 1.05rem; }
+.byog-os-avatar {
+  width: 64px; height: 64px; border-radius: 50%; display: grid; place-items: center;
+  background: linear-gradient(135deg, #c33764, #6a3093); color: #fff; font-size: 1.7rem; font-weight: 700;
+}
+.byog-os-login-slot { text-align: left; }
+.byog-os-login-slot .byog-account-panel.byog-os-embedded { margin: 0 0 14px; }
+.byog-os-login-actions { display: flex; flex-direction: column; gap: 10px; }
+.byog-os-spinner {
+  width: 30px; height: 30px; margin: 4px auto 18px; border-radius: 50%;
+  border: 3px solid rgba(255,255,255,.15); border-top-color: var(--os-accent);
+  animation: byogOsSpin 1s linear infinite;
+}
+@keyframes byogOsSpin { to { transform: rotate(360deg); } }
+
+.byog-os-btn {
+  appearance: none; border: 0; cursor: pointer; font: inherit; font-weight: 600; font-size: .95rem;
+  padding: 12px 18px; border-radius: 10px; color: #1a0d14;
+  background: linear-gradient(135deg, #ffb3cf, #ff8fb8);
+}
+.byog-os-btn--ghost { background: rgba(255,255,255,.07); color: var(--os-text); border: 1px solid var(--os-line); }
+.byog-os-btn:hover { filter: brightness(1.07); }
+.byog-os-btn:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.byog-os-btn[hidden] { display: none; }
+
+/* ---------- desktop ---------- */
+.byog-os-desktop {
+  position: fixed; inset: 0; z-index: 20;
+  background:
+    radial-gradient(ellipse at 75% 10%, rgba(195,55,100,.20), transparent 55%),
+    radial-gradient(ellipse at 10% 90%, rgba(106,48,147,.22), transparent 55%),
+    linear-gradient(160deg, #141826, #0b0d15 70%);
+}
+body.byog-os:not(.byog-os-desk) .byog-os-desktop,
+body.byog-os:not(.byog-os-desk) .byog-os-dock,
+body.byog-os:not(.byog-os-desk) .byog-os-win,
+body.byog-os:not(.byog-os-desk) .byog-os-start { display: none !important; }
+.byog-os-icons {
+  position: absolute; top: 18px; left: 14px; bottom: 96px;
+  display: grid; grid-auto-flow: column; grid-template-rows: repeat(auto-fill, 96px); grid-auto-columns: 92px; gap: 6px;
+}
+.byog-os-icon {
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 8px;
+  padding: 10px 4px; border-radius: 10px; border: 1px solid transparent; background: transparent;
+  color: var(--os-text); font: inherit; font-size: .78rem; cursor: pointer; text-shadow: 0 1px 3px rgba(0,0,0,.6);
+}
+.byog-os-icon .byog-os-svg svg { width: 40px; height: 40px; color: var(--os-accent); filter: drop-shadow(0 3px 8px rgba(0,0,0,.4)); }
+.byog-os-icon:hover, .byog-os-icon:focus-visible { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.12); outline: none; }
+.byog-os-icon-label { line-height: 1.2; text-align: center; }
+
+/* ---------- dock ---------- */
+.byog-os-dock {
+  position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 90;
+  display: flex; align-items: center; gap: 6px; padding: 8px 14px; max-width: calc(100vw - 16px); box-sizing: border-box;
+  border-radius: 16px; background: rgba(16, 19, 29, .9); border: 1px solid var(--os-line);
+  box-shadow: 0 10px 40px rgba(0,0,0,.45); color: var(--os-text);
+}
+.byog-os-dock-btn {
+  position: relative; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px;
+  border: 0; background: transparent; color: var(--os-accent); cursor: pointer;
+}
+.byog-os-dock-btn .byog-os-svg svg { width: 24px; height: 24px; }
+.byog-os-dock-start .byog-os-svg svg { width: 28px; height: 28px; }
+.byog-os-dock-btn:hover, .byog-os-dock-btn:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+.byog-os-dock-dot { position: absolute; bottom: 3px; left: 50%; width: 16px; height: 3px; margin-left: -8px; border-radius: 2px; background: var(--os-accent); opacity: 0; }
+.byog-os-dock-app.is-running .byog-os-dock-dot { opacity: 1; }
+.byog-os-dock-app.is-min .byog-os-dock-dot { opacity: .45; width: 6px; margin-left: -3px; }
+.byog-os-dock-sep { width: 1px; height: 28px; background: rgba(255,255,255,.16); margin: 0 4px; }
+.byog-os-dock-chip {
+  display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border-radius: 10px; max-width: 150px;
+  border: 0; background: rgba(255,255,255,.06); color: var(--os-text); font: inherit; font-size: .8rem; cursor: pointer;
+}
+.byog-os-dock-chip span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.byog-os-dock-chip .byog-os-svg svg { width: 16px; height: 16px; color: var(--os-accent); }
+.byog-os-clock { font-size: .8rem; min-width: 56px; text-align: center; color: var(--os-text); white-space: nowrap; }
+.byog-os-svg { display: inline-flex; line-height: 0; }
+
+.byog-os-start {
+  position: fixed; left: 50%; bottom: 80px; transform: translateX(-50%); z-index: 91;
+  width: min(300px, calc(100vw - 20px)); padding: 10px; box-sizing: border-box; border-radius: 14px;
+  background: rgba(16, 19, 29, .97); border: 1px solid var(--os-line); box-shadow: 0 16px 50px rgba(0,0,0,.5); color: var(--os-text);
+}
+.byog-os-start[hidden] { display: none; }
+.byog-os-start-head { margin: 6px 8px 4px; font-size: .7rem; letter-spacing: .12em; text-transform: uppercase; color: var(--os-muted); }
+.byog-os-start-item {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px; border: 0; border-radius: 9px;
+  background: transparent; color: inherit; font: inherit; font-size: .9rem; text-align: left; cursor: pointer;
+}
+.byog-os-start-item .byog-os-svg svg { width: 20px; height: 20px; color: var(--os-accent); }
+.byog-os-start-item:hover, .byog-os-start-item:focus-visible { background: rgba(255,255,255,.08); outline: none; }
+
+/* ---------- windows ---------- */
+.byog-os-win {
+  position: fixed; z-index: 30; display: flex; flex-direction: column; box-sizing: border-box;
+  border-radius: 12px; border: 1px solid var(--os-line); background: var(--os-panel);
+  box-shadow: 0 20px 60px rgba(0,0,0,.5); color: var(--os-text); overflow: hidden; min-width: 0;
+}
+.byog-os-win[hidden] { display: none; }
+.byog-os-win.is-focused { border-color: rgba(255,170,205,.75); }
+.byog-os-win.is-max { border-radius: 0; border-left: 0; border-right: 0; border-top: 0; }
+.byog-os-titlebar {
+  flex: 0 0 auto; height: 40px; display: flex; align-items: center; gap: 10px; padding: 0 6px 0 14px;
+  background: rgba(10, 12, 20, .92); border-bottom: 1px solid rgba(255,255,255,.08);
+  cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none;
+}
+body.byog-os-narrow .byog-os-titlebar, .byog-os-win.is-max .byog-os-titlebar { cursor: default; }
+.byog-os-titleicon svg { width: 16px; height: 16px; color: var(--os-accent); }
+.byog-os-titletext { flex: 1; font-size: .82rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.byog-os-winctrls { display: flex; gap: 2px; }
+.byog-os-winbtn { width: 36px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: var(--os-text); cursor: pointer; }
+.byog-os-winbtn .byog-os-svg svg { width: 14px; height: 14px; }
+.byog-os-winbtn:hover, .byog-os-winbtn:focus-visible { background: rgba(255,255,255,.1); outline: none; }
+.byog-os-winbtn--close:hover, .byog-os-winbtn--close:focus-visible { background: #c33764; color: #fff; }
+body.byog-os-narrow .byog-os-winbtn--max { display: none; }
+.byog-os-winbody { flex: 1 1 auto; min-height: 0; position: relative; overflow: auto; }
+.byog-os-resize { position: absolute; right: 0; bottom: 0; width: 18px; height: 18px; cursor: nwse-resize; touch-action: none; }
+.byog-os-win.is-max .byog-os-resize, body.byog-os-narrow .byog-os-resize { display: none; }
+body.byog-os-dragging, body.byog-os-dragging * { user-select: none !important; -webkit-user-select: none !important; }
+/* While dragging, the game iframe should not swallow the pointer. */
+body.byog-os-dragging iframe { pointer-events: none !important; }
+
+/* The original page (.site) is shown over the Game Portal window's body.
+   It stays in place in the DOM; only its box is moved. */
+body.byog-os .site {
+  position: fixed !important;
+  left: var(--byog-os-pl, 0) !important; top: var(--byog-os-pt, 0) !important;
+  width: var(--byog-os-pw, 100vw) !important; height: var(--byog-os-ph, 100vh) !important;
+  max-width: none !important; margin: 0 !important; box-sizing: border-box;
+  z-index: var(--byog-os-pz, 31) !important;
+  overflow: auto !important; overscroll-behavior: contain;
+  background: linear-gradient(135deg, var(--bg-2), var(--accent));
+  border-radius: 0 0 11px 11px;
+  visibility: hidden; pointer-events: none;
+  /* hide and show at once when a window is minimized or closed */
+  transition: opacity .25s ease, transform .25s ease !important;
+}
+body.byog-os.byog-os-desk.byog-os-portal-show .site { visibility: visible; pointer-events: auto; }
+body.byog-os .byog-os-win--portal.is-max ~ .site,
+body.byog-os-narrow .site { border-radius: 0; }
+html.byog-light body.byog-os .site { background: linear-gradient(135deg, #f4f1fa, #e9eefb); }
+/* Theater mode keeps working: lift the portal above the dock while it is on. */
+body.byog-os.byog-os-theater-top .site { z-index: 950 !important; }
+/* The back-to-top button scrolls the page, which does not scroll in the desktop. */
+body.byog-os .byog-backtotop { display: none !important; }
+
+/* The original Spotify panel, toast and screensaver sit above the desktop. */
+body.byog-os #sp-panel-backdrop { z-index: 92 !important; }
+body.byog-os #sp-panel { z-index: 93 !important; }
+body.byog-os #idle-overlay { z-index: 94 !important; }
+body.byog-os #toast { z-index: 95 !important; }
+body.byog-os #toast-hotspot { z-index: 89 !important; }
+
+/* Music Mode opened from the Music program shows inside that window. */
+body.byog-os-music-inwin #music-overlay {
+  position: fixed !important; inset: auto !important;
+  left: var(--byog-os-ml) !important; top: var(--byog-os-mt) !important;
+  width: var(--byog-os-mw) !important; height: var(--byog-os-mh) !important;
+  z-index: var(--byog-os-mz, 33) !important;
+  border-radius: 0 0 11px 11px; overflow-x: hidden !important; overflow-y: auto !important;
+}
+body.byog-os-music-inwin:not(.byog-os-music-show) #music-overlay { visibility: hidden !important; pointer-events: none !important; }
+body.byog-os-music-inwin #music-overlay #music-exit { top: 14px; right: 14px; }
+@media (max-width: 760px) {
+  body.byog-os-music-inwin #music-overlay { border-radius: 0; }
+}
+
+.byog-os-music { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 34px 22px; }
+.byog-os-music-icon svg { width: 64px; height: 64px; color: var(--os-accent); }
+.byog-os-music h3 { margin: 4px 0 0; font-size: 1.3rem; }
+.byog-os-music-status { margin: 0; color: var(--os-muted); font-size: .92rem; max-width: 34em; }
+.byog-os-music-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 8px; }
+.byog-os-music-note { margin: 8px 0 0; font-size: .78rem; color: var(--os-muted); }
+
+/* ---------- phone ---------- */
+@media (max-width: 760px) {
+  .byog-os-dock { bottom: 6px; gap: 2px; padding: 5px 8px; border-radius: 14px; }
+  .byog-os-dock-btn { width: 42px; height: 42px; }
+  .byog-os-dock-chip { max-width: 92px; padding: 0 8px; }
+  .byog-os-clock { min-width: 0; font-size: .74rem; }
+  .byog-os-start { bottom: 66px; }
+  .byog-os-icons { top: 14px; left: 10px; right: 10px; grid-auto-flow: row; grid-template-rows: none; grid-template-columns: repeat(auto-fill, 88px); grid-auto-rows: 96px; }
+  .byog-os-win { border-radius: 0; border-left: 0; border-right: 0; border-top: 0; }
+  body.byog-os .site { border-radius: 0; }
+  .byog-os-boot-item { padding: 15px 16px; font-size: .92rem; }
+  .byog-os-boot-ver { margin-bottom: 28px; }
+}
+@media (prefers-reduced-motion: reduce) { .byog-os-spinner { animation-duration: 3s; } }
