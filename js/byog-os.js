@@ -838,8 +838,45 @@
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
   }
+  // Desktop right-click menu: View, Sort by, Refresh, New, Display settings and Personalize, then the original items.
+  function deskSub(x, y, label, items) { showMenu(x, y, items.concat(['-', { label: '‹ Back', fn: function () { deskMenu(x, y); } }]), label); }
+  function deskSort(by) {
+    var list = Array.prototype.slice.call(iconsEl.querySelectorAll('.byog-os-icon'));
+    function nm(b) { return (b.textContent || '').trim().toLowerCase(); }
+    list.sort(function (a, b) {
+      if (by === 'type') { var ta = a.classList.contains('byog-os-shortcut') ? 1 : 0, tb = b.classList.contains('byog-os-shortcut') ? 1 : 0; if (ta !== tb) return ta - tb; }
+      return nm(a) < nm(b) ? -1 : nm(a) > nm(b) ? 1 : 0;
+    });
+    list.forEach(function (b) { iconsEl.appendChild(b); });
+    resetIcons();
+  }
+  function deskSettings(cat) { openApp('settings'); if (window.__byogW10 && window.__byogW10.settingsCat) window.__byogW10.settingsCat(cat); }
   function deskMenu(x, y) {
+    var sz = getSet('iconSize', 'm');
     showMenu(x, y, [
+      { label: 'View ›', fn: function () { deskSub(x, y, 'View', [
+        { label: (sz === 'l' ? '• ' : '') + 'Large icons', fn: function () { setSet('iconSize', 'l'); } },
+        { label: (sz === 'm' ? '• ' : '') + 'Medium icons', fn: function () { setSet('iconSize', 'm'); } },
+        { label: (sz === 's' ? '• ' : '') + 'Small icons', fn: function () { setSet('iconSize', 's'); } },
+        '-',
+        { label: 'Auto arrange icons', fn: resetIcons },
+        { label: (getSet('widget', true) !== false ? 'Hide' : 'Show') + ' desktop clock card', fn: function () { setSet('widget', getSet('widget', true) === false); } }
+      ]); } },
+      { label: 'Sort by ›', fn: function () { deskSub(x, y, 'Sort by', [
+        { label: 'Name', fn: function () { deskSort('name'); } },
+        { label: 'Item type', fn: function () { deskSort('type'); } }
+      ]); } },
+      { label: 'Refresh', fn: function () { layoutIcons(); if (iconsEl) { iconsEl.style.opacity = '0'; setTimeout(function () { iconsEl.style.opacity = ''; }, 120); } } },
+      '-',
+      { label: 'New ›', fn: function () { deskSub(x, y, 'New', [
+        apps.files && { label: 'Folder', fn: function () { openApp('files', { action: 'newfolder' }); } },
+        apps.editor && { label: 'Text Document', fn: function () { openApp('editor', { action: 'new' }); } },
+        window.__byogOSGameShortcuts ? window.__byogOSGameShortcuts.deskMenuItems()[0] : null
+      ]); } },
+      '-',
+      apps.settings && { label: 'Display settings', fn: function () { deskSettings('system'); } },
+      apps.settings && { label: 'Personalize', fn: function () { deskSettings('personalization'); } },
+      '-',
       apps.files && { label: 'Open Files', fn: function () { apps.files.launch(); } },
       apps.editor && { label: 'New text document', fn: function () { openApp('editor', { action: 'new' }); } },
       apps.files && { label: 'New folder', fn: function () { openApp('files', { action: 'newfolder' }); } },
@@ -883,7 +920,8 @@
       inp.dispatchEvent(new Event('change', { bubbles: true }));
       return true;
     }
-  };
+  };  window.__byogOSDesk = api; // read by the desktop look script (js/byog-os-win10.js); games can't reach it (sandboxed iframe)
+
   function enterDesktop(resumed) {
     restorePanel();
     waitingForSignIn = false;
