@@ -17,9 +17,14 @@
 
   var CLASSIC_KEY = 'byog-os-classic';
   var OPEN_KEY = 'byog-os-open';
+  var SESSION_KEY = 'byog-os-session'; // this tab already booted: reloads go straight back to the desktop
+  var SFX_KEY = 'byog-os-sfx';         // localStorage: 'off' turns the desktop sound effects off
+  var docEl = document.documentElement;
+  // The inline snippet in index.html hides the page until the boot screen is up. Always undo it.
+  function reveal() { docEl.classList.remove('byog-os-pre'); }
   var body = document.body;
   var site = document.querySelector('.site');
-  if (!site || !body) return;
+  if (!site || !body) { reveal(); return; }
 
   function ss(k, v) {
     try {
@@ -57,6 +62,9 @@
     min: '<rect x="5" y="11" width="14" height="2" rx="1"/>',
     max: '<rect x="5.5" y="5.5" width="13" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/>',
     close: '<path d="M6.4 5l5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z"/>',
+    sound: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8.5a4.5 4.5 0 0 1 0 7M18.5 6a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    mute: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    power: '<path d="M12 3v8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7.1 6.6a7 7 0 1 0 9.8 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
     lock: '<path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/>'
   };
 
@@ -74,6 +82,7 @@
     row.appendChild(b);
   }
   if (/(^|[?&])classic(=|&|$)/.test(location.search.slice(1)) || ss(CLASSIC_KEY) === '1') {
+    reveal();
     addDesktopButton();
     return;
   }
@@ -87,10 +96,91 @@
   function isNarrow() { return !!(narrowMQ && narrowMQ.matches); }
   function syncNarrow() { body.classList.toggle('byog-os-narrow', isNarrow()); }
   syncNarrow();
+  var calmMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  function calm() { return !!(calmMQ && calmMQ.matches); }
+
+  // ----- Sound effects: short CC0 interface sounds by Kenney (kenney.nl), shipped in sfx/ (see
+  // sfx/CREDITS.txt). Quiet, never before the visitor has interacted with the page, and separate
+  // from Site Music and Spotify (own AudioContext; nothing here touches the site's audio or Spotify). -----
+  var sfxOn = (function () { try { return localStorage.getItem(SFX_KEY) !== 'off'; } catch (e) { return true; } })();
+  var SOUNDS = ['boot', 'welcome', 'open', 'close', 'min', 'restore', 'menu', 'select', 'alert'];
+  var actx = null, sfxBus = null, sfxBuf = {}, sfxData = {}, sfxDec = {};
+  // Fetch the small files early (about 26 KB in all) so the first sound is not late; decode them
+  // once an AudioContext exists (only after a click, tap or key press).
+  function fetchSfx() {
+    if (!window.fetch || fetchSfx.done) return;
+    fetchSfx.done = true;
+    SOUNDS.forEach(function (name) {
+      sfxData[name] = fetch('sfx/' + name + '.mp3').then(function (r) { return r.ok ? r.arrayBuffer() : null; }).catch(function () { return null; });
+    });
+  }
+  function decodeSfx(name) {
+    if (!sfxDec[name]) sfxDec[name] = (sfxData[name] || Promise.resolve(null)).then(function (data) {
+      if (!data) return null;
+      return new Promise(function (res) {
+        var p = actx.decodeAudioData(data, res, function () { res(null); }); // callback form for older Safari
+        if (p && p.then) p.then(res, function () { res(null); });
+      });
+    }).then(function (b) { if (b) sfxBuf[name] = b; return b; });
+    return sfxDec[name];
+  }
+  function playBuf(b) {
+    var src = actx.createBufferSource();
+    src.buffer = b; src.connect(sfxBus); src.start();
+  }
+  function sfx(name) {
+    if (!sfxOn || SOUNDS.indexOf(name) < 0) return;
+    var ua = navigator.userActivation;
+    if (ua && !ua.hasBeenActive) return; // no sound until the visitor has clicked, tapped or typed
+    try {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!actx) {
+        actx = new AC();
+        sfxBus = actx.createGain();
+        sfxBus.gain.value = 0.3;
+        sfxBus.connect(actx.destination);
+      }
+      if (actx.state === 'suspended') actx.resume();
+      fetchSfx();
+      if (sfxBuf[name]) { playBuf(sfxBuf[name]); return; }
+      var asked = Date.now();
+      decodeSfx(name).then(function (b) { if (b && sfxOn && Date.now() - asked < 450) playBuf(b); }); // skip if it would be late
+      SOUNDS.forEach(decodeSfx);
+    } catch (e) {}
+  }
+  if (sfxOn) fetchSfx();
+  var sfxButtons = [];
+  function setSfx(on) {
+    sfxOn = on;
+    try { if (on) localStorage.removeItem(SFX_KEY); else localStorage.setItem(SFX_KEY, 'off'); } catch (e) {}
+    sfxButtons.forEach(function (f) { f(); });
+    if (on) sfx('select');
+  }
+
+  // Run a short Web Animations effect on a set of elements that share one on-screen origin.
+  function animate(els, frames, ms, originXY, done) {
+    var list = els.filter(Boolean), finished = false;
+    function end() { if (finished) return; finished = true; if (done) done(); }
+    if (calm() || !list.length || !list[0].animate) { end(); return; }
+    var pending = list.length;
+    list.forEach(function (el) {
+      var r = el.getBoundingClientRect();
+      var o = originXY ? (originXY[0] - r.left) + 'px ' + (originXY[1] - r.top) + 'px' : '50% 50%';
+      try {
+        var a = el.animate(frames.map(function (f) { var c = {}; for (var k in f) c[k] = f[k]; c.transformOrigin = o; return c; }),
+          { duration: ms, easing: 'cubic-bezier(.2,.8,.2,1)' });
+        a.onfinish = a.oncancel = function () { if (--pending <= 0) end(); };
+      } catch (e) { if (--pending <= 0) end(); }
+    });
+    setTimeout(end, ms + 120);
+  }
 
   // ======================= Boot screen =======================
   var bootEl, bootTimer, bootKey;
   function boot() {
+    // Same tab, already booted (a reload, or coming back from Spotify sign-in): skip the boot menu.
+    if (ss(SESSION_KEY) === 'desktop') { reveal(); enterDesktop(true); return; }
     bootEl = add(h('div', 'byog-os-boot'));
     bootEl.id = 'byog-os-boot';
     bootEl.setAttribute('role', 'dialog');
@@ -106,7 +196,10 @@
       { icon: ICON.play, label: 'Uiohjo OS', id: 'byog-os-boot-desktop' },
       { icon: ICON.page, label: 'Classic site (no desktop)', id: 'byog-os-boot-classic' }
     ];
-    var sel = 0, left = 3;
+    var sel = 0, left = 3, held = false;
+    // Any choice the visitor makes (hover, arrow keys) stops the countdown, so it never starts
+    // something they were only looking at.
+    function hold() { if (held) return; held = true; clearInterval(bootTimer); bootEl.classList.add('is-held'); }
     var items = entries.map(function (en, i) {
       var b = btn('byog-os-boot-item');
       b.id = en.id;
@@ -114,40 +207,57 @@
       b.appendChild(svg(en.icon));
       b.appendChild(h('span', '', en.label));
       b.addEventListener('click', function () { choose(i); });
-      b.addEventListener('mouseenter', function () { sel = i; paint(); });
+      b.addEventListener('mouseenter', function () { if (sel !== i) sfx('select'); sel = i; hold(); paint(); });
+      b.addEventListener('focus', function () { if (sel !== i) { sel = i; hold(); paint(); } });
       menu.appendChild(b);
       return b;
     });
     inner.appendChild(menu);
+    var bar = h('div', 'byog-os-boot-bar');
+    bar.setAttribute('aria-hidden', 'true');
+    bar.appendChild(h('span', ''));
+    inner.appendChild(bar);
     var status = h('p', 'byog-os-boot-status');
     status.setAttribute('aria-live', 'polite');
     bootEl.appendChild(inner);
     var foot = h('div', 'byog-os-boot-foot');
     foot.appendChild(status);
-    foot.appendChild(h('p', 'byog-os-boot-hint', '\u2191 / \u2193 to switch entry, Enter to start. Tap an entry on a phone.'));
+    var hint = h('p', 'byog-os-boot-hint');
+    hint.appendChild(h('span', 'byog-os-hint-keys', '\u2191 / \u2193 to choose, Enter to start'));
+    hint.appendChild(h('span', 'byog-os-hint-touch', 'Tap an option to start'));
+    foot.appendChild(hint);
     bootEl.appendChild(foot);
     function paint() {
       items.forEach(function (b, i) { b.classList.toggle('is-selected', i === sel); b.setAttribute('aria-selected', String(i === sel)); });
-      status.textContent = 'Starting the selected option in ' + left + ' second' + (left === 1 ? '' : 's') + '.';
+      status.textContent = held ? 'Choose an option to start.' : 'Starting ' + entries[sel].label.replace(/ \(.*\)$/, '') + ' in ' + left + '\u2026';
     }
     paint();
     bootTimer = setInterval(function () { left--; if (left <= 0) choose(sel); else paint(); }, 1000);
     bootKey = function (e) {
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + 1) % 2; left = 3; paint(); }
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); sel = (sel + 1) % 2; hold(); sfx('select'); paint(); items[sel].focus(); }
       else if (e.key === 'Enter') { e.preventDefault(); choose(sel); }
     };
     document.addEventListener('keydown', bootKey, true);
-    setTimeout(function () { items[0].focus(); }, 0);
+    setTimeout(function () { items[0].focus({ preventScroll: true }); sel = 0; paint(); }, 0);
+    reveal();
   }
   function choose(i) {
     clearInterval(bootTimer);
     document.removeEventListener('keydown', bootKey, true);
-    if (bootEl && bootEl.parentNode) bootEl.parentNode.removeChild(bootEl);
-    if (i === 1) { goClassic(); return; }
+    var el = bootEl;
+    bootEl = null;
+    if (!el) return;
+    if (i === 1) { if (el.parentNode) el.parentNode.removeChild(el); goClassic(); return; }
+    sfx('boot');
     showLogin();
+    // Fade the boot screen out over the sign-in screen.
+    el.classList.add('is-leaving');
+    setTimeout(function () { if (el.parentNode) el.parentNode.removeChild(el); }, calm() ? 0 : 420);
   }
   function goClassic() {
     ss(CLASSIC_KEY, '1');
+    ss(SESSION_KEY, null);
+    if (apps.portal && apps.portal.confirmEl) apps.portal.confirmEl.hidden = true;
     restorePanel();
     if (musicInWin) exitMusic(true);
     nodes.forEach(function (n) { if (n.parentNode) n.parentNode.removeChild(n); });
@@ -205,9 +315,18 @@
   }
 
   // ======================= Sign-in screen =======================
-  var loginEl, loginState, loginActions, loginSub, loginSlot;
+  var loginEl, loginState, loginActions, loginSub, loginSlot, loginTime, loginDate, loginTitle, loginTimer;
+  function greeting() { var hr = new Date().getHours(); return hr < 5 ? 'Good evening' : hr < 12 ? 'Good morning' : hr < 18 ? 'Good afternoon' : 'Good evening'; }
+  function tickLogin() {
+    if (!loginEl || loginEl.hidden) return;
+    var d = new Date();
+    loginTime.textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    loginDate.textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+  }
   function showLogin() {
     phase = 'login';
+    ss(SESSION_KEY, null);
+    if (startEl && !startEl.hidden) { startEl.hidden = true; }
     body.classList.remove('byog-os-desk');
     if (!loginEl) {
       loginEl = add(h('div', 'byog-os-login'));
@@ -215,9 +334,17 @@
       loginEl.setAttribute('role', 'dialog');
       loginEl.setAttribute('aria-label', 'Sign in');
       for (var i = 0; i < 6; i++) loginEl.appendChild(h('span', 'byog-os-bubble byog-os-bubble--' + i));
+      var wrapL = h('div', 'byog-os-login-wrap');
+      var clock = h('div', 'byog-os-login-clock');
+      clock.setAttribute('aria-hidden', 'true');
+      loginTime = h('div', 'byog-os-login-time');
+      loginDate = h('div', 'byog-os-login-date');
+      clock.appendChild(loginTime); clock.appendChild(loginDate);
+      wrapL.appendChild(clock);
       var card = h('div', 'byog-os-login-card');
       card.appendChild(svg(ICON.logo, 'byog-os-login-logo'));
-      card.appendChild(h('h2', 'byog-os-login-title', 'Welcome to Uiohjo OS'));
+      loginTitle = h('h2', 'byog-os-login-title', 'Welcome to Uiohjo OS');
+      card.appendChild(loginTitle);
       loginSub = h('p', 'byog-os-login-sub');
       loginSub.setAttribute('aria-live', 'polite');
       card.appendChild(loginSub);
@@ -227,9 +354,14 @@
       card.appendChild(loginState);
       card.appendChild(loginSlot);
       card.appendChild(loginActions);
-      loginEl.appendChild(card);
+      wrapL.appendChild(card);
+      loginEl.appendChild(wrapL);
     }
     loginEl.hidden = false;
+    loginTitle.textContent = greeting();
+    tickLogin();
+    clearInterval(loginTimer);
+    loginTimer = setInterval(tickLogin, 10000);
     renderLogin();
   }
   function renderLogin() {
@@ -276,13 +408,17 @@
 
   // ======================= Desktop, dock, windows =======================
   var deskEl, dockEl, startEl, chipEl, clockEl, built = false;
+  var widgetEl, widgetTime, widgetDate, widgetHello, startUser;
   var apps = {};
   var lastPointer = 'mouse';
-  function enterDesktop() {
+  function enterDesktop(resumed) {
     restorePanel();
     waitingForSignIn = false;
     if (loginEl) loginEl.hidden = true;
+    clearInterval(loginTimer);
     phase = 'desktop';
+    ss(SESSION_KEY, 'desktop');
+    if (resumed !== true) sfx('welcome');
     body.classList.add('byog-os-desk');
     if (!built) buildDesktop();
     updateChip();
@@ -299,6 +435,19 @@
     var icons = h('div', 'byog-os-icons');
     icons.setAttribute('role', 'list');
     deskEl.appendChild(icons);
+    // A calm welcome card with the time, like a desktop widget.
+    widgetEl = h('div', 'byog-os-widget');
+    widgetEl.setAttribute('aria-hidden', 'true');
+    widgetTime = h('div', 'byog-os-widget-time');
+    widgetDate = h('div', 'byog-os-widget-date');
+    widgetHello = h('div', 'byog-os-widget-hello');
+    var tip = h('div', 'byog-os-widget-tip');
+    tip.appendChild(h('span', 'byog-os-hint-keys', 'Double-click Game Portal to play, or pick a program from the dock.'));
+    tip.appendChild(h('span', 'byog-os-hint-touch', 'Tap Game Portal to play, or pick a program from the dock.'));
+    widgetEl.appendChild(widgetTime); widgetEl.appendChild(widgetDate); widgetEl.appendChild(widgetHello); widgetEl.appendChild(tip);
+    deskEl.appendChild(widgetEl);
+    // Clicking empty desktop clears the icon selection.
+    deskEl.addEventListener('pointerdown', function (e) { if (!e.target.closest('.byog-os-icon')) selectIcon(null); });
 
     apps.portal = makeApp('portal', 'Game Portal', ICON.pad);
     apps.music = makeApp('music', 'Music Mode', ICON.music);
@@ -312,10 +461,11 @@
       b.appendChild(h('span', 'byog-os-icon-label', app.title));
       b.addEventListener('pointerdown', function (e) { lastPointer = e.pointerType || 'mouse'; });
       b.addEventListener('click', function (e) {
-        // Mouse: double-click opens, like a desktop. Touch, pen and keyboard: one tap or Enter.
-        if (lastPointer !== 'mouse' || e.detail === 0 || isNarrow()) app.launch();
+        // Mouse: one click selects, double-click opens, like a desktop. Touch, pen and keyboard: one tap or Enter.
+        if (lastPointer !== 'mouse' || e.detail === 0 || isNarrow()) { selectIcon(null); app.launch(); }
+        else if (e.detail === 1) { if (!b.classList.contains('is-selected')) sfx('select'); selectIcon(b); }
       });
-      b.addEventListener('dblclick', function () { app.launch(); });
+      b.addEventListener('dblclick', function () { selectIcon(null); app.launch(); });
       icons.appendChild(b);
     });
 
@@ -328,12 +478,13 @@
     start.setAttribute('aria-haspopup', 'true');
     start.setAttribute('aria-expanded', 'false');
     start.appendChild(svg(ICON.logo));
+    start.setAttribute('data-tip', 'Start');
     dockEl.appendChild(start);
     dockEl.appendChild(h('span', 'byog-os-dock-sep'));
     [apps.portal, apps.music].forEach(function (app) {
       var b = btn('byog-os-dock-btn byog-os-dock-app', null, app.title);
       b.id = 'byog-os-dock-' + app.id;
-      b.title = app.title;
+      b.setAttribute('data-tip', app.title);
       b.appendChild(svg(app.icon));
       b.appendChild(h('span', 'byog-os-dock-dot'));
       b.addEventListener('click', function () { app.dockClick(); });
@@ -344,9 +495,21 @@
     chipEl = btn('byog-os-dock-chip');
     chipEl.id = 'byog-os-account-chip';
     chipEl.addEventListener('click', openAccount);
+    var snd = btn('byog-os-dock-btn byog-os-dock-sound');
+    snd.id = 'byog-os-sound-btn';
+    function paintSnd() {
+      snd.textContent = '';
+      snd.appendChild(svg(sfxOn ? ICON.sound : ICON.mute));
+      snd.setAttribute('aria-pressed', String(sfxOn));
+      snd.setAttribute('aria-label', 'Sound effects');
+      snd.setAttribute('data-tip', sfxOn ? 'Sound effects on' : 'Sound effects off');
+    }
+    sfxButtons.push(paintSnd);
+    paintSnd();
+    snd.addEventListener('click', function () { setSfx(!sfxOn); });
+    dockEl.appendChild(snd);
     dockEl.appendChild(chipEl);
-    clockEl = h('span', 'byog-os-clock');
-    clockEl.setAttribute('aria-label', 'Clock');
+    clockEl = h('time', 'byog-os-clock');
     dockEl.appendChild(clockEl);
     tick();
     setInterval(tick, 15000);
@@ -356,12 +519,16 @@
     startEl.id = 'byog-os-start';
     startEl.hidden = true;
     startEl.setAttribute('role', 'menu');
-    function item(icon, text, fn) {
+    startEl.setAttribute('aria-label', 'Start menu');
+    startUser = h('div', 'byog-os-start-user');
+    startEl.appendChild(startUser);
+    function item(icon, text, fn, keepOpen) {
       var b = btn('byog-os-start-item');
       b.setAttribute('role', 'menuitem');
       b.appendChild(svg(icon));
-      b.appendChild(h('span', '', text));
-      b.addEventListener('click', function () { toggleStart(false); fn(); });
+      var label = h('span', '', text);
+      b.appendChild(label);
+      b.addEventListener('click', function () { if (!keepOpen) toggleStart(false, true); fn(b, label); });
       startEl.appendChild(b);
       return b;
     }
@@ -372,15 +539,37 @@
     item(ICON.user, 'Account', openAccount);
     item(ICON.lock, 'Back to sign-in screen', function () { showLogin(); });
     item(ICON.page, 'Classic site (no desktop)', goClassic);
+    var sndItem = item(sfxOn ? ICON.sound : ICON.mute, '', function () { setSfx(!sfxOn); }, true);
+    sndItem.setAttribute('role', 'menuitemcheckbox');
+    sfxButtons.push(function () {
+      sndItem.setAttribute('aria-checked', String(sfxOn));
+      sndItem.firstChild.replaceWith(svg(sfxOn ? ICON.sound : ICON.mute));
+      sndItem.lastChild.textContent = 'Sound effects: ' + (sfxOn ? 'On' : 'Off');
+    });
+    sfxButtons[sfxButtons.length - 1]();
+    item(ICON.power, 'Restart', function () { ss(SESSION_KEY, null); location.reload(); });
     start.addEventListener('click', function () { toggleStart(startEl.hidden); });
+    startEl.addEventListener('keydown', function (e) {
+      var list = Array.prototype.slice.call(startEl.querySelectorAll('.byog-os-start-item'));
+      var i = list.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        var n = list.length, j = i < 0 ? 0 : (i + (e.key === 'ArrowDown' ? 1 : n - 1)) % n;
+        list[j].focus();
+      } else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); list[e.key === 'Home' ? 0 : list.length - 1].focus(); }
+      else if (e.key === 'Tab') toggleStart(false);
+    });
     document.addEventListener('pointerdown', function (e) {
       if (!startEl.hidden && !startEl.contains(e.target) && !start.contains(e.target)) toggleStart(false);
     }, true);
-    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !startEl.hidden) toggleStart(false); });
-    function toggleStart(show) {
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !startEl.hidden) { toggleStart(false); start.focus(); } });
+    function toggleStart(show, quiet) {
+      if (startEl.hidden === !show) return;
       startEl.hidden = !show;
       start.setAttribute('aria-expanded', String(show));
-      if (show) { var f = startEl.querySelector('button'); if (f) f.focus(); }
+      start.classList.toggle('is-active', show);
+      if (show) { paintStartUser(); sfx('menu'); var f = startEl.querySelector('.byog-os-start-item'); if (f) f.focus(); }
+      else if (!quiet) { /* closing by clicking away: no sound */ }
     }
 
     window.addEventListener('resize', function () { syncNarrow(); placeAll(); });
@@ -391,6 +580,23 @@
     if (!clockEl) return;
     var d = new Date();
     clockEl.textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    clockEl.title = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+    if (widgetTime) { widgetTime.textContent = clockEl.textContent; widgetDate.textContent = clockEl.title; }
+  }
+  function selectIcon(b) {
+    if (!deskEl) return;
+    Array.prototype.forEach.call(deskEl.querySelectorAll('.byog-os-icon'), function (x) { x.classList.toggle('is-selected', x === b); });
+  }
+  function paintStartUser() {
+    if (!startUser) return;
+    var u = acctUser();
+    startUser.textContent = '';
+    startUser.appendChild(h('span', 'byog-os-avatar byog-os-avatar--sm', u ? String(u.username || '?').charAt(0).toUpperCase() : ''));
+    if (!u) startUser.firstChild.appendChild(svg(ICON.user));
+    var txt = h('div', 'byog-os-start-user-text');
+    txt.appendChild(h('strong', '', u ? u.username : 'Guest'));
+    txt.appendChild(h('span', '', acct === 'ready' ? (u ? 'Signed in' : 'Not signed in') : (acct === 'checking' ? 'Checking accounts\u2026' : 'Accounts offline')));
+    startUser.appendChild(txt);
   }
   function updateChip() {
     if (!chipEl) return;
@@ -401,6 +607,7 @@
     chipEl.appendChild(h('span', '', t));
     chipEl.title = acct === 'ready' ? (u ? 'Signed in as ' + u.username : 'Not signed in. Open the account panel.') : 'Accounts are not available right now';
     chipEl.setAttribute('aria-label', chipEl.title);
+    if (widgetHello) widgetHello.textContent = greeting() + (u ? ', ' + u.username : '') + '.';
   }
   function openAccount() {
     if (acct !== 'ready' || !$('byog-account-btn')) { showLogin(); return; }
@@ -423,6 +630,7 @@
     frame.setAttribute('role', 'region');
     frame.setAttribute('aria-label', title);
     frame.hidden = true;
+    frame.tabIndex = -1;
     var bar = h('div', 'byog-os-titlebar');
     bar.appendChild(svg(icon, 'byog-os-titleicon'));
     bar.appendChild(h('span', 'byog-os-titletext', title));
@@ -443,9 +651,10 @@
     app.frame = frame; app.body = winBody;
 
     bMin.addEventListener('click', function () { minimize(app); });
-    bMax.addEventListener('click', function () { app.max = !app.max; place(app); focusWin(app); });
+    bMax.addEventListener('click', function () { toggleMax(app); });
     bClose.addEventListener('click', function () { closeWin(app); });
-    bar.addEventListener('dblclick', function (e) { if (!e.target.closest('button')) { app.max = !app.max; place(app); } });
+    bar.addEventListener('dblclick', function (e) { if (!e.target.closest('button') && !isNarrow()) toggleMax(app); });
+    app.bMax = bMax;
     frame.addEventListener('pointerdown', function () { focusWin(app); }, true);
 
     // Drag by the title bar (not when maximized or on a phone).
@@ -489,6 +698,8 @@
     });
 
     app.launch = function () {
+      var wasHidden = frame.hidden || !!app.closeTok, fromMin = app.open && app.min && !app.closeTok;
+      app.closeTok = null;
       if (!app.open) {
         app.open = true;
         if (!app.geo) app.geo = defaultGeo(id);
@@ -499,6 +710,11 @@
       focusWin(app);
       place(app);
       sync(app);
+      if (wasHidden) {
+        sfx(fromMin ? 'restore' : 'open');
+        if (fromMin) animate(winEls(app), [{ transform: 'scale(.12)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240, dockPoint(app));
+        else animate(winEls(app), [{ transform: 'translateY(10px) scale(.94)', opacity: 0 }, { transform: 'none', opacity: 1 }], 210, framePoint(app));
+      }
     };
     app.dockClick = function () {
       if (!app.open || app.min) app.launch();
@@ -529,11 +745,54 @@
     [apps.portal, apps.music].forEach(function (a) { if (a) a.frame.classList.toggle('is-focused', a === app); });
     place(app);
   }
-  function minimize(app) { app.min = true; app.frame.hidden = true; sync(app); }
-  function closeWin(app) {
-    app.open = false; app.min = false; app.frame.hidden = true;
-    if (app.onClose) app.onClose();
-    sync(app);
+  // The window frame plus the original element shown over its body, so they animate together.
+  function winEls(app) {
+    if (app.id === 'portal') return [app.frame, body.classList.contains('byog-os-portal-show') ? site : null];
+    return [app.frame, musicInWin && body.classList.contains('byog-os-music-show') ? $('music-overlay') : null];
+  }
+  function framePoint(app) { var r = app.frame.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; }
+  function dockPoint(app) {
+    var r = app.dockBtn && app.dockBtn.getBoundingClientRect();
+    return r && r.width ? [r.left + r.width / 2, r.top + r.height / 2] : [vw() / 2, vh()];
+  }
+  function toggleMax(app) {
+    app.max = !app.max;
+    app.bMax.setAttribute('aria-label', (app.max ? 'Restore ' : 'Maximize ') + app.title);
+    place(app); focusWin(app);
+  }
+  function minimize(app) {
+    if (!app.open || app.min) return;
+    app.min = true;
+    if (app.confirmEl) app.confirmEl.hidden = true;
+    sfx('min');
+    animate(winEls(app), [{ transform: 'none', opacity: 1 }, { transform: 'scale(.12)', opacity: 0 }], 220, dockPoint(app), function () {
+      if (!app.min) return; // restored again during the animation
+      app.frame.hidden = true; sync(app); focusNext(app);
+    });
+    if (app.dockBtn) { app.dockBtn.classList.add('is-min'); }
+  }
+  function closeWin(app, force) {
+    if (!app.open || app.closeTok) return;
+    if (!force && app.beforeClose && app.beforeClose() === false) return;
+    if (app.confirmEl) app.confirmEl.hidden = true;
+    sfx('close');
+    var tok = app.closeTok = {};
+    animate(winEls(app), [{ transform: 'none', opacity: 1 }, { transform: 'scale(.96)', opacity: 0 }], 160, framePoint(app), function () {
+      if (app.closeTok !== tok) return; // reopened during the animation
+      app.closeTok = null;
+      app.open = false; app.min = false; app.frame.hidden = true;
+      if (app.onClose) app.onClose();
+      sync(app); focusNext(app);
+    });
+  }
+  // After a window goes away, focus the window under it, or the closed program's desktop icon.
+  function focusNext(app) {
+    var a = document.activeElement;
+    var lost = !a || a === body || app.frame.contains(a) || (app.id === 'portal' && site.contains(a)) || a.closest('[hidden]');
+    var next = [apps.portal, apps.music].filter(function (x) { return x && x !== app && x.open && !x.min; })
+      .sort(function (x, y) { return (y.z || 0) - (x.z || 0); })[0];
+    if (next) { focusWin(next); if (lost) next.frame.focus({ preventScroll: true }); }
+    else if (lost) { var ic = $('byog-os-icon-' + app.id); if (ic) ic.focus({ preventScroll: true }); }
   }
   function sync(app) {
     if (app.dockBtn) {
@@ -580,6 +839,59 @@
     app.frame.classList.add('byog-os-win--portal');
     app.onPlace = function () { setVars('p', app); };
     app.onVisibility = function (v) { body.classList.toggle('byog-os-portal-show', v); if (v) app.onPlace(); };
+    // The page sits over the window rather than inside it, so clicks and focus on it raise the window.
+    function raise() { if (phase === 'desktop' && app.open && !app.min && app.z !== zTop) focusWin(app); }
+    site.addEventListener('pointerdown', raise, true);
+    site.addEventListener('focusin', raise);
+
+    // Closing the window while a game runs asks first, instead of leaving the game playing out of sight.
+    var cf = add(h('div', 'byog-os-confirm'));
+    cf.id = 'byog-os-confirm';
+    cf.hidden = true;
+    cf.setAttribute('role', 'alertdialog');
+    cf.setAttribute('aria-modal', 'true');
+    cf.setAttribute('aria-labelledby', 'byog-os-confirm-title');
+    var card = h('div', 'byog-os-confirm-card');
+    card.appendChild(svg(ICON.pad, 'byog-os-confirm-icon'));
+    var t = h('h3', '', 'Close Game Portal?'); t.id = 'byog-os-confirm-title';
+    card.appendChild(t);
+    var msg = h('p', '');
+    card.appendChild(msg);
+    var acts = h('div', 'byog-os-confirm-actions');
+    var bKeep = btn('byog-os-btn byog-os-btn--ghost', 'Keep playing');
+    var bMin = btn('byog-os-btn byog-os-btn--ghost', 'Minimize instead');
+    var bStop = btn('byog-os-btn byog-os-btn--danger', 'Stop game and close');
+    bKeep.id = 'byog-os-confirm-keep'; bMin.id = 'byog-os-confirm-min'; bStop.id = 'byog-os-confirm-stop';
+    acts.appendChild(bKeep); acts.appendChild(bMin); acts.appendChild(bStop);
+    card.appendChild(acts);
+    cf.appendChild(card);
+    app.confirmEl = cf;
+    function hideCf() { cf.hidden = true; }
+    bKeep.addEventListener('click', function () { hideCf(); try { $('game-iframe').focus(); } catch (e) {} });
+    bMin.addEventListener('click', function () { hideCf(); minimize(app); });
+    bStop.addEventListener('click', function () {
+      hideCf();
+      var cb = $('close-game-btn');
+      if (cb) cb.click();
+      closeWin(app, true);
+    });
+    cf.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); bKeep.click(); }
+      else if (e.key === 'Tab') { // keep focus inside the three buttons
+        var l = [bKeep, bMin, bStop], i = l.indexOf(document.activeElement);
+        e.preventDefault(); l[(i + (e.shiftKey ? 2 : 1)) % 3].focus();
+      }
+    });
+    app.beforeClose = function () {
+      var ifr = $('game-iframe'), cb = $('close-game-btn');
+      if (!ifr || ifr.hidden || !cb) return true;
+      var name = ($('game-file-name') && $('game-file-name').textContent) || 'A game';
+      msg.textContent = name + ' is still running. Closing the window stops it. Progress the game has already saved in this browser is kept.';
+      cf.hidden = false;
+      sfx('alert');
+      setTimeout(function () { bKeep.focus(); }, 0);
+      return false;
+    };
     // A game that starts while the portal is closed (file launch, drag and drop) opens the portal.
     var frameEl = $('game-iframe');
     if (frameEl && window.MutationObserver) {
@@ -656,6 +968,8 @@
     app.onOpen = function () { refresh(); if (connected()) setTimeout(enter, 0); };
     app.onPlace = function () { setVars('m', app); };
     app.onVisibility = function (v) { body.classList.toggle('byog-os-music-show', v && musicInWin); if (v) refresh(); };
+    var ovEl = $('music-overlay');
+    if (ovEl) ovEl.addEventListener('pointerdown', function () { if (musicInWin && app.open && !app.min && app.z !== zTop) focusWin(app); }, true);
     app.onClose = function () { exitMusic(true); };
     var ov = $('music-overlay');
     if (ov && window.MutationObserver) {

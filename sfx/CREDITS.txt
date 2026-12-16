@@ -1,0 +1,17 @@
+Desktop sound effects (sfx/*.mp3)
+
+Source: "Interface Sounds" (1.0) by Kenney, www.kenney.nl
+Downloaded from: https://github.com/Calinou/kenney-interface-sounds (commit 4596a49), a repackaging of
+https://kenney.nl/assets/interface-sounds
+License: Creative Commons Zero (CC0 1.0), http://creativecommons.org/publicdomain/zero/1.0/
+Converted from WAV to mono 64 kbps MP3. No other changes.
+
+boot.mp3     = confirmation_002.wav
+welcome.mp3  = confirmation_001.wav
+open.mp3     = open_002.wav
+close.mp3    = close_002.wav
+min.mp3      = minimize_003.wav
+restore.mp3  = maximize_003.wav
+menu.mp3     = select_001.wav
+select.mp3   = tick_002.wav
+alert.mp3    = question_001.wav

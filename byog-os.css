@@ -249,3 +249,180 @@ body.byog-os-music-inwin #music-overlay #music-exit { top: 14px; right: 14px; }
   .byog-os-boot-ver { margin-bottom: 28px; }
 }
 @media (prefers-reduced-motion: reduce) { .byog-os-spinner { animation-duration: 3s; } }
+
+
+/* =====================================================================
+   Polish pass (audit): motion, depth and small details. Everything still
+   scoped to the desktop; prefers-reduced-motion turns the motion off.
+   ===================================================================== */
+
+/* Cover the page until the boot screen is up (class set by the inline snippet in index.html). */
+html.byog-os-pre, html.byog-os-pre body { background: #0a0d16 !important; }
+html.byog-os-pre body > :not(.byog-os-boot) { visibility: hidden !important; }
+
+/* ---------- boot ---------- */
+.byog-os-boot {
+  background:
+    radial-gradient(ellipse at 50% 38%, rgba(195,55,100,.16), transparent 60%),
+    #0a0d16;
+  animation: byogOsFade .35s ease both;
+  transition: opacity .4s ease, transform .4s ease;
+}
+.byog-os-boot.is-leaving { opacity: 0; transform: scale(1.03); pointer-events: none; }
+.byog-os-boot-logo { animation: byogOsGlow 2.6s ease-in-out infinite; border-radius: 50%; }
+.byog-os-boot-inner > * { animation: byogOsRise .5s cubic-bezier(.2,.8,.2,1) both; }
+.byog-os-boot-inner > :nth-child(2) { animation-delay: .06s; }
+.byog-os-boot-inner > :nth-child(3) { animation-delay: .12s; }
+.byog-os-boot-inner > :nth-child(4) { animation-delay: .18s; }
+.byog-os-boot-inner > :nth-child(5) { animation-delay: .24s; }
+.byog-os-boot-item { transition: background .18s ease, color .18s ease, border-color .18s ease, transform .18s ease; }
+.byog-os-boot-item:hover { border-color: rgba(255,170,205,.8); }
+.byog-os-boot-item.is-selected { background: linear-gradient(135deg, #ffd0e1, #ff9cc0); color: #1a0d14; border-color: transparent; transform: translateX(4px); box-shadow: 0 8px 30px rgba(255,143,184,.25); }
+.byog-os-boot-bar { width: 100%; height: 3px; margin-top: 18px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; }
+.byog-os-boot-bar span { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #c33764, #ff8fb8); transform-origin: left; animation: byogOsCount 3s linear both; }
+.byog-os-boot.is-held .byog-os-boot-bar { visibility: hidden; }
+.byog-os-hint-touch { display: none; }
+@media (hover: none) and (pointer: coarse) {
+  .byog-os-hint-keys { display: none; }
+  .byog-os-hint-touch { display: inline; }
+}
+
+/* ---------- sign-in ---------- */
+.byog-os-login { animation: byogOsFade .4s ease both; background: radial-gradient(circle at 30% 20%, #23192b, #0d0f18 62%); }
+.byog-os-login-wrap { position: relative; display: flex; align-items: center; justify-content: center; gap: 56px; width: 100%; max-width: 980px; flex-wrap: wrap; }
+.byog-os-login-clock { color: #f3f4f8; text-align: left; animation: byogOsRise .6s cubic-bezier(.2,.8,.2,1) both; }
+.byog-os-login-time { font-size: clamp(3rem, 8vw, 5.2rem); font-weight: 800; letter-spacing: -.02em; line-height: 1; text-shadow: 0 6px 30px rgba(0,0,0,.4); }
+.byog-os-login-date { margin-top: 10px; font-size: 1.05rem; color: var(--os-muted); }
+.byog-os-login-card { border-color: rgba(255,143,184,.35); animation: byogOsRise .55s .08s cubic-bezier(.2,.8,.2,1) both; box-shadow: 0 24px 70px rgba(0,0,0,.45), 0 0 0 1px rgba(255,143,184,.08), 0 0 60px rgba(195,55,100,.12); }
+.byog-os-bubble { background: radial-gradient(circle at 35% 30%, rgba(255,143,184,.10), rgba(255,255,255,.03)); animation: byogOsFloat 14s ease-in-out infinite alternate; }
+.byog-os-bubble--1, .byog-os-bubble--4 { animation-duration: 18s; animation-delay: -6s; }
+.byog-os-bubble--2, .byog-os-bubble--5 { animation-duration: 11s; animation-delay: -3s; }
+.byog-os-btn { transition: filter .15s ease, transform .12s ease, box-shadow .15s ease; }
+.byog-os-btn:hover { box-shadow: 0 6px 20px rgba(255,143,184,.22); }
+.byog-os-btn:active { transform: scale(.97); }
+.byog-os-btn--danger { background: linear-gradient(135deg, #ff7aa2, #c33764); color: #fff; }
+@media (max-width: 760px) {
+  .byog-os-login-wrap { gap: 18px; flex-direction: column; }
+  .byog-os-login-clock { text-align: center; }
+  .byog-os-login-time { font-size: 2.8rem; }
+  .byog-os-login-date { margin-top: 6px; font-size: .92rem; }
+}
+@media (max-height: 620px) { .byog-os-login-clock { display: none; } }
+
+/* ---------- desktop ---------- */
+body.byog-os-desk .byog-os-desktop { animation: byogOsFade .45s ease both; }
+.byog-os-desktop { overflow: hidden; }
+.byog-os-desktop::before, .byog-os-desktop::after {
+  content: ''; position: absolute; border-radius: 50%; filter: blur(70px); pointer-events: none; opacity: .55;
+}
+.byog-os-desktop::before { width: 46vmax; height: 46vmax; right: -10vmax; top: -14vmax; background: radial-gradient(circle, rgba(195,55,100,.55), transparent 65%); animation: byogOsDrift 26s ease-in-out infinite alternate; }
+.byog-os-desktop::after { width: 40vmax; height: 40vmax; left: -12vmax; bottom: -14vmax; background: radial-gradient(circle, rgba(106,48,147,.55), transparent 65%); animation: byogOsDrift 32s ease-in-out infinite alternate-reverse; }
+.byog-os-icons { z-index: 1; }
+.byog-os-icon { transition: background .15s ease, border-color .15s ease, transform .15s ease; }
+.byog-os-icon .byog-os-svg {
+  width: 56px; height: 56px; display: grid; place-items: center; border-radius: 16px;
+  background: linear-gradient(145deg, rgba(255,143,184,.22), rgba(106,48,147,.25));
+  border: 1px solid rgba(255,170,205,.28); box-shadow: 0 8px 22px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.12);
+  transition: transform .18s cubic-bezier(.2,.8,.2,1), box-shadow .18s ease;
+}
+.byog-os-icon .byog-os-svg svg { width: 32px; height: 32px; filter: none; color: #ffc2d8; }
+.byog-os-icon:hover .byog-os-svg { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(0,0,0,.4), 0 0 0 1px rgba(255,170,205,.45); }
+.byog-os-icon:active .byog-os-svg { transform: scale(.95); }
+.byog-os-icon.is-selected { background: rgba(255,143,184,.16); border-color: rgba(255,143,184,.45); }
+.byog-os-icon:focus-visible { outline: 2px solid var(--os-accent); outline-offset: 2px; }
+.byog-os-widget {
+  position: absolute; top: 28px; right: 32px; z-index: 1; min-width: 240px; padding: 20px 24px; border-radius: 18px;
+  background: rgba(16,19,29,.55); border: 1px solid rgba(255,143,184,.22); color: var(--os-text);
+  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 16px 40px rgba(0,0,0,.3);
+  animation: byogOsRise .6s .1s cubic-bezier(.2,.8,.2,1) both; pointer-events: none;
+}
+.byog-os-widget-time { font-size: 2.6rem; font-weight: 800; line-height: 1; letter-spacing: -.02em; }
+.byog-os-widget-date { margin-top: 6px; color: var(--os-muted); font-size: .9rem; }
+.byog-os-widget-hello { margin-top: 14px; font-weight: 600; color: #ffc2d8; }
+.byog-os-widget-tip { margin-top: 4px; font-size: .8rem; color: var(--os-muted); max-width: 26ch; line-height: 1.4; }
+@media (max-width: 760px) {
+  .byog-os-widget { top: auto; bottom: 84px; right: 12px; left: 12px; min-width: 0; padding: 14px 16px; }
+  .byog-os-widget-time { font-size: 1.9rem; }
+}
+
+/* ---------- dock and start menu ---------- */
+.byog-os-dock { -webkit-backdrop-filter: blur(16px) saturate(1.2); backdrop-filter: blur(16px) saturate(1.2); background: rgba(16,19,29,.72); animation: byogOsDock .5s .1s cubic-bezier(.2,.8,.2,1) both; }
+.byog-os-dock-btn { transition: transform .18s cubic-bezier(.2,.8,.2,1), background .15s ease; }
+.byog-os-dock-btn:hover { transform: translateY(-3px); }
+.byog-os-dock-btn:active { transform: translateY(0) scale(.94); }
+.byog-os-dock-btn:focus-visible { outline: 2px solid var(--os-accent); outline-offset: 1px; }
+.byog-os-dock-start.is-active { background: rgba(255,143,184,.18); }
+.byog-os-dock-sound { color: var(--os-muted); }
+.byog-os-dock-sound[aria-pressed="true"] { color: var(--os-accent); }
+.byog-os-dock-sound .byog-os-svg svg { width: 20px; height: 20px; }
+.byog-os-dock-dot { transition: opacity .2s ease, width .2s ease, margin .2s ease; }
+.byog-os-dock-btn[data-tip]::after {
+  content: attr(data-tip); position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translate(-50%, 4px);
+  padding: 5px 9px; border-radius: 7px; white-space: nowrap; font-size: .74rem; font-weight: 500; color: var(--os-text);
+  background: rgba(10,12,20,.95); border: 1px solid rgba(255,143,184,.3); pointer-events: none; opacity: 0;
+  transition: opacity .15s ease, transform .15s ease;
+}
+.byog-os-dock-btn[data-tip]:hover::after { opacity: 1; transform: translate(-50%, 0); transition-delay: .35s; }
+@media (hover: none) { .byog-os-dock-btn[data-tip]::after { display: none; } }
+.byog-os-dock-chip { transition: background .15s ease; }
+.byog-os-dock-chip:hover { background: rgba(255,255,255,.11); }
+.byog-os-start { animation: byogOsMenu .2s cubic-bezier(.2,.8,.2,1) both; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); background: rgba(16,19,29,.9); }
+.byog-os-start-user { display: flex; align-items: center; gap: 12px; padding: 8px 8px 12px; margin-bottom: 4px; border-bottom: 1px solid rgba(255,255,255,.08); }
+.byog-os-avatar--sm { width: 38px; height: 38px; font-size: 1rem; flex: 0 0 auto; }
+.byog-os-avatar--sm .byog-os-svg svg { width: 20px; height: 20px; color: #fff; }
+.byog-os-start-user-text { display: flex; flex-direction: column; min-width: 0; }
+.byog-os-start-user-text strong { font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.byog-os-start-user-text span { font-size: .75rem; color: var(--os-muted); }
+.byog-os-start-item { transition: background .12s ease; }
+
+/* ---------- windows ---------- */
+.byog-os-win:focus { outline: none; }
+.byog-os-win { transition: border-color .2s ease, box-shadow .2s ease; }
+.byog-os-win.is-focused { box-shadow: 0 26px 70px rgba(0,0,0,.55), 0 0 0 1px rgba(255,143,184,.18); }
+.byog-os-win:not(.is-focused) .byog-os-titlebar { background: rgba(14,16,25,.92); }
+.byog-os-win:not(.is-focused) .byog-os-titletext, .byog-os-win:not(.is-focused) .byog-os-titleicon { opacity: .55; }
+.byog-os-win.is-focused .byog-os-titlebar { background: linear-gradient(180deg, rgba(36,22,38,.96), rgba(14,14,24,.96)); box-shadow: inset 0 -1px 0 rgba(255,143,184,.25); }
+.byog-os-titlebar:active { cursor: grabbing; }
+.byog-os-winbtn { transition: background .12s ease, color .12s ease; }
+.byog-os-resize { background: linear-gradient(135deg, transparent 55%, rgba(255,170,205,.55) 55%, rgba(255,170,205,.55) 62%, transparent 62%, transparent 72%, rgba(255,170,205,.55) 72%, rgba(255,170,205,.55) 79%, transparent 79%); z-index: 2; }
+.byog-os-music-icon { animation: byogOsGlow 3s ease-in-out infinite; border-radius: 50%; }
+
+/* Close-while-playing prompt, laid over the Game Portal window body. */
+.byog-os-confirm {
+  position: fixed; left: var(--byog-os-pl); top: var(--byog-os-pt); width: var(--byog-os-pw); height: var(--byog-os-ph);
+  z-index: calc(var(--byog-os-pz, 31) + 1); display: grid; place-items: center; padding: 16px; box-sizing: border-box;
+  background: rgba(8,9,15,.62); -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px); color: var(--os-text);
+  animation: byogOsFade .18s ease both;
+}
+.byog-os-confirm[hidden], body:not(.byog-os-portal-show) .byog-os-confirm { display: none; }
+body.byog-os.byog-os-theater-top .byog-os-confirm { z-index: 951; }
+.byog-os-confirm-card {
+  width: min(400px, 100%); padding: 22px; border-radius: 16px; text-align: center;
+  background: rgba(20,23,34,.97); border: 1px solid var(--os-line); box-shadow: 0 24px 60px rgba(0,0,0,.5);
+  animation: byogOsPop .22s cubic-bezier(.2,.8,.2,1) both;
+}
+.byog-os-confirm-icon svg { width: 40px; height: 40px; color: var(--os-accent); }
+.byog-os-confirm-card h3 { margin: 8px 0 6px; font-size: 1.15rem; }
+.byog-os-confirm-card p { margin: 0 0 16px; color: var(--os-muted); font-size: .9rem; line-height: 1.45; overflow-wrap: anywhere; }
+.byog-os-confirm-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+
+/* ---------- keyframes ---------- */
+@keyframes byogOsFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes byogOsRise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes byogOsPop { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
+@keyframes byogOsMenu { from { opacity: 0; transform: translate(-50%, 10px) scale(.98); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes byogOsDock { from { opacity: 0; transform: translate(-50%, 24px); } to { opacity: 1; transform: translate(-50%, 0); } }
+@keyframes byogOsCount { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+@keyframes byogOsGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255,143,184,0); } 50% { box-shadow: 0 0 34px 6px rgba(255,143,184,.28); } }
+@keyframes byogOsFloat { from { transform: translate(0, 0); } to { transform: translate(18px, -26px); } }
+@keyframes byogOsDrift { from { transform: translate(0, 0) scale(1); } to { transform: translate(-6vmax, 5vmax) scale(1.12); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .byog-os-boot, .byog-os-boot *, .byog-os-login, .byog-os-login *, .byog-os-desktop, .byog-os-desktop *,
+  .byog-os-desktop::before, .byog-os-desktop::after, .byog-os-dock, .byog-os-dock *, .byog-os-dock-btn::after,
+  .byog-os-start, .byog-os-start *, .byog-os-win, .byog-os-win *, .byog-os-confirm, .byog-os-confirm * {
+    animation: none !important; transition: none !important;
+  }
+  .byog-os-boot-bar span { transform: none; }
+  .byog-os-spinner { animation: byogOsSpin 3s linear infinite !important; }
+}
