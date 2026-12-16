@@ -69,6 +69,10 @@ def js_rep(m):
     if src == 'js/script.js':
         for t in sorted(os.listdir(os.path.join(REPO,'audio'))):
             if t.endswith('.mp3'): js = js.replace('"audio/'+t.strip()+'"', '"'+data_uri('audio/'+t)+'"')
+    if src == 'js/byog-wallpapers.js':
+        # Picker thumbnails are paths built in JS; embed each one as a data URI.
+        for t in sorted(os.listdir(os.path.join(REPO, 'img', 'wallpapers'))):
+            js = js.replace("'img/wallpapers/" + t + "'", "'" + data_uri('img/wallpapers/' + t) + "'")
     if src == 'js/byog-play.js':
         js = js.replace("link.href = 'byog.webmanifest';", "/* offline build: no manifest */")
     moved.append('<script data-src="%s">\n%s\n</script>' % (src, safe_js(js)))

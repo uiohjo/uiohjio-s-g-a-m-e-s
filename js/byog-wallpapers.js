@@ -1,0 +1,104 @@
+/* Preloaded wallpaper picker: 20 built-in backgrounds (img/wallpapers/), shown in Settings under Wallpaper.
+   Additive: uses its own localStorage key and body class, so the existing wallpaper options keep working.
+   A preloaded picture only shows while the existing wallpaper setting is the default ("Glow"); picking
+   Plain/Dots/Stripes/Photo, or uploading a picture, hides it. Clicking a thumbnail switches back to the default. */
+(function () {
+  'use strict';
+  var KEY = 'byog-preload-wall', CLS = 'byog-preload-on';
+  var MIHOYO = 'Art by miHoYo / HoYoverse artists';
+  var MAX = 'Photo by Max (uiohjio)';
+  var WP_THUMBS = [null, 'img/wallpapers/wp01-thumb.jpg', 'img/wallpapers/wp02-thumb.jpg', 'img/wallpapers/wp03-thumb.jpg', 'img/wallpapers/wp04-thumb.jpg', 'img/wallpapers/wp05-thumb.jpg', 'img/wallpapers/wp06-thumb.jpg', 'img/wallpapers/wp07-thumb.jpg', 'img/wallpapers/wp08-thumb.jpg', 'img/wallpapers/wp09-thumb.jpg', 'img/wallpapers/wp10-thumb.jpg', 'img/wallpapers/wp11-thumb.jpg', 'img/wallpapers/wp12-thumb.jpg', 'img/wallpapers/wp13-thumb.jpg', 'img/wallpapers/wp14-thumb.jpg', 'img/wallpapers/wp15-thumb.jpg', 'img/wallpapers/wp16-thumb.jpg', 'img/wallpapers/wp17-thumb.jpg', 'img/wallpapers/wp18-thumb.jpg', 'img/wallpapers/wp19-thumb.jpg', 'img/wallpapers/field-thumb.jpg']; // literal paths so the offline build can embed them
+  var LIST = [];
+  for (var i = 1; i <= 19; i++) {
+    var n = (i < 10 ? '0' : '') + i;
+    LIST.push({ id: 'wp' + n, num: i, name: 'Wallpaper ' + i, thumb: WP_THUMBS[i],
+      credit: i <= 11 ? MIHOYO : i === 12 ? "Art by Myles O'Malley (Instagram)" : i === 17 ? 'Photo by a NASA Artemis II astronaut / NASA' : MAX });
+  }
+  LIST.push({ id: 'field', num: 20, name: 'Field (default)', thumb: WP_THUMBS[20], credit: MAX + ', default' });
+
+  function saved() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
+  function find(id) { for (var j = 0; j < LIST.length; j++) if (LIST[j].id === id) return LIST[j]; return null; }
+  function baseWall() {
+    try { var s = JSON.parse(localStorage.getItem('byog-os-settings') || '{}'); return !s.wall || s.wall === 'glow'; } catch (e) { return true; }
+  }
+  function apply() {
+    var b = document.body, id = saved(), w = find(id);
+    for (var j = 0; j < LIST.length; j++) b.classList.toggle('byog-preload-' + LIST[j].id, !!w && w.id === LIST[j].id && w.id !== 'field');
+    b.classList.toggle(CLS, !!w && w.id !== 'field' && baseWall());
+    refresh();
+  }
+  function choose(id) {
+    try { if (id && id !== 'field') localStorage.setItem(KEY, id); else localStorage.removeItem(KEY); } catch (e) {}
+    if (id) {
+      var glow = document.getElementById('byog-os-set-wall-glow');
+      if (glow && !glow.checked) { glow.checked = true; glow.dispatchEvent(new Event('change', { bubbles: true })); }
+    }
+    apply();
+  }
+
+  var grids = [];
+  function refresh() {
+    var cur = saved() || 'field', active = baseWall();
+    grids = grids.filter(function (g) { return g.isConnected; });
+    grids.forEach(function (g) {
+      Array.prototype.forEach.call(g.querySelectorAll('.byog-wp-pick'), function (btn) {
+        var on = active && btn.getAttribute('data-wp') === cur;
+        btn.setAttribute('aria-checked', String(on));
+        btn.classList.toggle('is-on', on);
+      });
+      var w = active ? find(cur) : null;
+      g._credit.textContent = w ? w.num + '. ' + w.name + ' \u2014 ' + w.credit : 'Using one of the wallpaper options above.';
+    });
+  }
+
+  function build(group) {
+    if (group.parentNode.querySelector('.byog-wp-picker')) return;
+    var wrap = document.createElement('div'); wrap.className = 'byog-wp-picker';
+    var lab = document.createElement('p'); lab.className = 'byog-os-set-label'; lab.textContent = 'Preloaded backgrounds (20)';
+    var grid = document.createElement('div'); grid.className = 'byog-wp-grid';
+    grid.setAttribute('role', 'radiogroup'); grid.setAttribute('aria-label', 'Preloaded backgrounds');
+    LIST.forEach(function (w) {
+      var btn = document.createElement('button'); btn.type = 'button';
+      btn.className = 'byog-wp-pick'; btn.setAttribute('role', 'radio'); btn.setAttribute('data-wp', w.id);
+      btn.title = w.num + '. ' + w.name + ' \u2014 ' + w.credit;
+      btn.setAttribute('aria-label', btn.title);
+      var im = document.createElement('img'); im.src = w.thumb; im.alt = ''; im.loading = 'lazy'; im.decoding = 'async';
+      var cap = document.createElement('span'); cap.className = 'byog-wp-cap'; cap.textContent = w.num + '. ' + w.credit.replace('Photo by ', '').replace('Art by ', '');
+      btn.appendChild(im); btn.appendChild(cap);
+      btn.addEventListener('click', function () { choose(w.id); });
+      grid.appendChild(btn);
+    });
+    var credit = document.createElement('p'); credit.className = 'byog-wp-credit'; credit.setAttribute('aria-live', 'polite');
+    grid._credit = credit;
+    wrap.appendChild(lab); wrap.appendChild(grid); wrap.appendChild(credit);
+    group.parentNode.insertBefore(wrap, group.nextSibling);
+    grids.push(grid);
+    refresh();
+  }
+  function scan() {
+    var inp = document.getElementById('byog-os-set-wall-glow');
+    if (inp) { var g = inp.closest('.byog-os-radios'); if (g) build(g); }
+  }
+
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t && t.name === 'wall') {
+      // The user picking "Glow" again goes back to the default field photo. (Thumbnail clicks switch to Glow with a synthetic event.)
+      if (t.value === 'glow' && e.isTrusted) { try { localStorage.removeItem(KEY); } catch (x) {} }
+      setTimeout(apply, 0);
+    }
+  }, true);
+  document.addEventListener('click', function (e) {
+    var t = e.target && e.target.closest && e.target.closest('#byog-os-set-wallupload, .byog-os-menu button, .byog-os-menu [role="menuitem"]');
+    if (t) setTimeout(apply, 50);
+  }, true);
+
+  function start() {
+    apply(); scan();
+    new MutationObserver(function () { scan(); refresh(); }).observe(document.body, { childList: true, subtree: true });
+    new MutationObserver(apply).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+    window.addEventListener('storage', function (e) { if (!e.key || e.key === KEY || e.key === 'byog-os-settings') apply(); });
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+  window.__byogWallpapers = { list: LIST, choose: choose };
+})();

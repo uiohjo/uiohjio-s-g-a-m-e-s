@@ -478,3 +478,147 @@ body.byog-os.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
 .byog-w10-lock {
   background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #3b7fd4 url(../img/wallpapers/field.jpg) center / cover no-repeat;
 }
+
+/* Preloaded wallpaper picker (js/byog-wallpapers.js) */
+.byog-wp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+.byog-wp-pick { display: flex; flex-direction: column; gap: 4px; padding: 3px; border: 2px solid transparent; border-radius: 8px; background: rgba(255,255,255,.06); color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.byog-wp-pick:hover { background: rgba(255,255,255,.12); }
+.byog-wp-pick:focus-visible { outline: 2px solid var(--os-accent, #ff8fb8); outline-offset: 1px; }
+.byog-wp-pick.is-on { border-color: var(--os-accent, #ff8fb8); }
+.byog-wp-pick img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 5px; }
+.byog-wp-cap { font-size: .68rem; line-height: 1.2; opacity: .85; padding: 0 2px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.byog-wp-credit { margin: 8px 0 0; font-size: .78rem; opacity: .8; }
+
+body.byog-os.byog-preload-on.byog-preload-wp01:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp01.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp01.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp01 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp01.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp02:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp02.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp02.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp02 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp02.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp03:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp03.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp03.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp03 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp03.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp04:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp04.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp04.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp04 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp04.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp05:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp05.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp05.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp05 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp05.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp06:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp06.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp06.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp06 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp06.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp07:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp07.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp07.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp07 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp07.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp08:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp08.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp08.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp08 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp08.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp09:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp09.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp09.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp09 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp09.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp10:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp10.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp10.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp10 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp10.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp11:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp11.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp11.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp11 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp11.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp12:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp12.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp12.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp12 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp12.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp13:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp13.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp13.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp13 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp13.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp14:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp14.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp14.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp14 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp14.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp15:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp15.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp15.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp15 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp15.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp16:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp16.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp16.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp16 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp16.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp17:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp17.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp17.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp17 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp17.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp18:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp18.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp18.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp18 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp18.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp19:not([class*="byog-os-wall-"]) .byog-os-desktop,
+body.byog-os.byog-preload-on.byog-preload-wp19.byog-os-themed:not([class*="byog-os-wall-"]) .byog-os-desktop {
+  background: #000 url(../img/wallpapers/wp19.jpg) center / cover no-repeat;
+}
+body.byog-os.byog-preload-on.byog-preload-wp19 .byog-w10-lock {
+  background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp19.jpg) center / cover no-repeat;
+}
