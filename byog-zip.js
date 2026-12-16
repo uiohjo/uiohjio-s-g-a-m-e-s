@@ -241,8 +241,192 @@
       st.textContent = rewriteCss(st.textContent, baseDir, files, 0);
     });
 
+    // Batch 6: give the game runtime access to its own files (fetch/XHR/src from code).
+    var runtime = buildRuntimeShim(files, baseDir);
+    if (runtime) {
+      var head = doc.head || doc.documentElement;
+      var rs = doc.createElement('script');
+      rs.textContent = runtime;
+      head.insertBefore(rs, head.firstChild);
+    }
+
     var dt = /<!doctype[^>]*>/i.exec(htmlText);
     return (dt ? dt[0] : '<!DOCTYPE html>') + '\n' + doc.documentElement.outerHTML;
+  }
+
+  /* ---------------------------------------------------------------
+     Batch 6: runtime file access for zip games.
+     This function is stringified and injected (first in <head>) into the
+     unpacked game, so it must be self-contained and must not contain a
+     closing script tag. It maps relative URLs to the zip's own files:
+       - fetch() and XMLHttpRequest
+       - src/href/poster set from code (property setters and setAttribute)
+         on img, audio, video, source, track, script, link, input, embed
+       - elements inserted later with such attributes (MutationObserver)
+       - new Audio(url) and new Worker(url) (the worker itself gets no shim)
+     Anything it does not recognise is passed through unchanged.
+  ---------------------------------------------------------------- */
+  function zipRuntimeShim(cfg) {
+    try {
+      var BASE = 'https://byog-zip.invalid/';
+      var ORIGIN = 'https://byog-zip.invalid';
+      var files = cfg.files;
+      var hasOwn = Object.prototype.hasOwnProperty;
+      var blobUrls = {};
+      var lookup = function (u) {
+        if (u == null) return null;
+        try {
+          if (typeof Request !== 'undefined' && u instanceof Request) u = u.url;
+        } catch (e) {}
+        u = String(u);
+        if (!u || /^(blob|data|javascript|about|mailto):/i.test(u)) return null;
+        var url;
+        try { url = new URL(u, BASE + cfg.base); } catch (e) { return null; }
+        if (url.origin !== ORIGIN) return null;
+        var p = url.pathname.slice(1);
+        try { p = decodeURIComponent(p); } catch (e) {}
+        return hasOwn.call(files, p) ? p : null;
+      };
+      var bytes = function (p) {
+        var b = atob(files[p][1]);
+        var out = new Uint8Array(b.length);
+        for (var i = 0; i < b.length; i++) out[i] = b.charCodeAt(i);
+        return out;
+      };
+      var blobUrl = function (p) {
+        if (!blobUrls[p]) blobUrls[p] = URL.createObjectURL(new Blob([bytes(p)], { type: files[p][0] }));
+        return blobUrls[p];
+      };
+      var mapUrl = function (u) { var p = lookup(u); return p ? blobUrl(p) : null; };
+
+      // fetch
+      var nativeFetch = window.fetch;
+      if (typeof nativeFetch === 'function') {
+        window.fetch = function (input) {
+          var p = lookup(input);
+          if (p) {
+            try {
+              return Promise.resolve(new Response(new Blob([bytes(p)], { type: files[p][0] }), {
+                status: 200, statusText: 'OK', headers: { 'Content-Type': files[p][0] }
+              }));
+            } catch (e) { return Promise.reject(e); }
+          }
+          return nativeFetch.apply(this, arguments);
+        };
+      }
+
+      // XMLHttpRequest
+      if (window.XMLHttpRequest) {
+        var nativeOpen = XMLHttpRequest.prototype.open;
+        XMLHttpRequest.prototype.open = function (method, url) {
+          var m = mapUrl(url);
+          if (m) {
+            var args = Array.prototype.slice.call(arguments);
+            args[1] = m;
+            return nativeOpen.apply(this, args);
+          }
+          return nativeOpen.apply(this, arguments);
+        };
+      }
+
+      // property setters
+      var patchProp = function (ctor, prop) {
+        if (!ctor || !ctor.prototype) return;
+        var d = Object.getOwnPropertyDescriptor(ctor.prototype, prop);
+        if (!d || !d.set || !d.configurable) return;
+        Object.defineProperty(ctor.prototype, prop, {
+          configurable: true,
+          enumerable: d.enumerable,
+          get: d.get,
+          set: function (v) { var m = mapUrl(v); return d.set.call(this, m || v); }
+        });
+      };
+      patchProp(window.HTMLImageElement, 'src');
+      patchProp(window.HTMLMediaElement, 'src');
+      patchProp(window.HTMLSourceElement, 'src');
+      patchProp(window.HTMLTrackElement, 'src');
+      patchProp(window.HTMLScriptElement, 'src');
+      patchProp(window.HTMLLinkElement, 'href');
+      patchProp(window.HTMLVideoElement, 'poster');
+      patchProp(window.HTMLInputElement, 'src');
+      patchProp(window.HTMLEmbedElement, 'src');
+
+      // setAttribute
+      var TAGS = { img: 1, audio: 1, video: 1, source: 1, track: 1, script: 1, link: 1, input: 1, embed: 1 };
+      var ATTRS = { src: 1, href: 1, poster: 1 };
+      var nativeSetAttribute = Element.prototype.setAttribute;
+      Element.prototype.setAttribute = function (name, value) {
+        var n = String(name).toLowerCase();
+        if (ATTRS[n] === 1 && TAGS[this.localName] === 1) {
+          var m = mapUrl(value);
+          if (m) return nativeSetAttribute.call(this, name, m);
+        }
+        return nativeSetAttribute.apply(this, arguments);
+      };
+
+      // elements inserted later (innerHTML, insertAdjacentHTML, ...)
+      var fixTree = function (node) {
+        if (!node || node.nodeType !== 1) return;
+        var list = [node];
+        if (node.querySelectorAll) list = list.concat(Array.prototype.slice.call(node.querySelectorAll('img,audio,video,source,track,script,link,input,embed')));
+        list.forEach(function (el) {
+          if (TAGS[el.localName] !== 1) return;
+          ['src', 'href', 'poster'].forEach(function (a) {
+            var v = el.getAttribute(a);
+            if (v == null) return;
+            var m = mapUrl(v);
+            if (m) nativeSetAttribute.call(el, a, m);
+          });
+        });
+      };
+      if (window.MutationObserver) {
+        new MutationObserver(function (records) {
+          records.forEach(function (r) { Array.prototype.forEach.call(r.addedNodes, fixTree); });
+        }).observe(document, { childList: true, subtree: true });
+      }
+
+      // new Audio(url)
+      var NativeAudio = window.Audio;
+      if (typeof NativeAudio === 'function') {
+        var Audio2 = function Audio(src) {
+          return arguments.length ? new NativeAudio(mapUrl(src) || src) : new NativeAudio();
+        };
+        Audio2.prototype = NativeAudio.prototype;
+        window.Audio = Audio2;
+      }
+
+      // new Worker(url) (classic workers only; the worker's own requests are not mapped)
+      var NativeWorker = window.Worker;
+      if (typeof NativeWorker === 'function') {
+        var Worker2 = function Worker(url, opts) {
+          var m = mapUrl(url);
+          return opts === undefined ? new NativeWorker(m || url) : new NativeWorker(m || url, opts);
+        };
+        Worker2.prototype = NativeWorker.prototype;
+        window.Worker = Worker2;
+      }
+    } catch (err) { /* the shim must never take the game down */ }
+  }
+
+  function escapeInline(json) {
+    return json
+      .replace(/</g, '\\u003c')
+      .replace(/>/g, '\\u003e')
+      .replace(/&/g, '\\u0026')
+      .replace(/\u2028/g, '\\u2028')
+      .replace(/\u2029/g, '\\u2029');
+  }
+
+  // Runtime map is skipped for very large games (it holds a second copy of every file).
+  var RUNTIME_MAP_MAX_BYTES = 60 * 1024 * 1024;
+
+  function buildRuntimeShim(files, baseDir) {
+    var total = 0;
+    files.forEach(function (b) { total += b.length; });
+    if (total > RUNTIME_MAP_MAX_BYTES) return null;
+    var map = {};
+    files.forEach(function (b, path) { map[path] = [mimeFor(path), toBase64(b)]; });
+    return '(' + zipRuntimeShim.toString() + ')(' + escapeInline(JSON.stringify({ base: baseDir, files: map })) + ');';
   }
 
   async function unpack(buffer) {

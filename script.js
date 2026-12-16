@@ -708,7 +708,7 @@ function wireLocalGamePlayer() {
 
     error.hidden = true;
     if (!/\.(html?|zip)$/i.test(file.name)) {
-      error.textContent = "Choose a self-contained .html game file.";
+      error.textContent = "Choose a self-contained .html game file (.htm and .zip also work).";
       error.hidden = false;
       return;
     }
