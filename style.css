@@ -3060,3 +3060,7 @@ body.byog-theater #byog-storage-panel { display: none !important; }
   line-height: 1.45;
 }
 .byog-error-hint[hidden] { display: none !important; }
+
+/* BYOG batch 21: Install app button in the Play header (additive) */
+.byog-install-btn { margin-left: auto; }
+.byog-install-btn[hidden] { display: none !important; }
