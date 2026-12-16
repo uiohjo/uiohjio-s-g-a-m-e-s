@@ -2729,3 +2729,48 @@ button:focus-visible, input:focus-visible, #music-progress-bar:focus-visible {
 @media (max-width: 600px) {
   .byog-recent-btn { max-width: 44vw; }
 }
+
+/* BYOG batch 4: remove/clear controls for Recent + screen-reader-only live region (additive) */
+.byog-recent-item {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: stretch;
+}
+.byog-recent-item .byog-recent-btn {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.byog-recent-remove {
+  min-height: 36px;
+  padding: 0 9px;
+  border: 1px solid rgba(255,255,255,.2);
+  border-left: 0;
+  border-radius: 0 12px 12px 0;
+  background: rgba(255,255,255,.06);
+  color: rgba(255,255,255,.75);
+  font: inherit;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.byog-recent-remove:hover { background: rgba(255,120,120,.22); color: #fff; }
+.byog-recent-clear {
+  flex: 0 0 auto;
+  border: 0;
+  background: none;
+  color: rgba(235,237,245,.55);
+  font: inherit;
+  font-size: .78rem;
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0 6px;
+}
+.byog-recent-clear:hover { color: rgba(255,255,255,.9); }
+.byog-visually-hidden {
+  position: absolute !important;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

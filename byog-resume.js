@@ -48,10 +48,28 @@
       } catch (e) { resolve(null); }
     });
   }
+  // Serialize remembered-game writes so they commit in order.
+  var queue = Promise.resolve();
+  function enqueue(fn) { queue = queue.then(fn, fn).catch(function () {}); return queue; }
+
+  async function dbDelete() {
+    var db = await openDb();
+    if (!db) return;
+    try { db.transaction(STORE, 'readwrite').objectStore(STORE).delete(KEY); } catch (e) { /* ignore */ }
+  }
+
   async function dbPut(record) {
     var db = await openDb();
     if (!db) return;
-    try { db.transaction(STORE, 'readwrite').objectStore(STORE).put(record, KEY); } catch (e) { /* ignore */ }
+    // Batch 4: resolve only once the write has committed, so the close-race
+    // check below runs after it.
+    return new Promise(function (resolve) {
+      try {
+        var tx = db.transaction(STORE, 'readwrite');
+        tx.objectStore(STORE).put(record, KEY);
+        tx.oncomplete = tx.onerror = tx.onabort = function () { resolve(); };
+      } catch (e) { resolve(); }
+    });
   }
 
   function init() {
@@ -74,13 +92,35 @@
           if (my !== seq) return; // a newer selection superseded this one
           if (!error.hidden) return; // loader rejected it
           if (!iframe.hidden && filename.textContent === name) {
-            dbPut({ name: name, type: file.type || 'text/html', bytes: bytes, saved: Date.now() });
+            // Batch 4: remember which selection this record belongs to, so a
+            // close that happens while the write is in flight can undo it.
+            enqueue(function () {
+              if (my !== seq) return; // superseded or closed before the write started
+              return Promise.resolve(dbPut({ name: name, type: file.type || 'text/html', bytes: bytes, saved: Date.now(), seq: my })).then(function () {
+                // Closed while this write was in flight: undo it.
+                if (my !== seq && iframe.hidden) {
+                  return dbGet().then(function (rec) { if (rec && rec.seq === my && iframe.hidden) return dbDelete(); });
+                }
+              });
+            });
             return;
           }
           if (++tries < 100) setTimeout(check, 100); // up to ~10s for big files
         })();
       }, function () { /* unreadable: don't remember */ });
     }, true);
+
+    // Batch 4 race fix: if the game is closed while a "remember" write is still
+    // pending or in flight, forget it again (unless a newer selection replaced it).
+    window.addEventListener('byog:gameclosed', function () {
+      var closedSeq = seq;
+      seq++; // cancel pending remember checks for the closed game
+      enqueue(function () {
+        return dbGet().then(function (rec) {
+          if (rec && rec.seq === closedSeq && iframe.hidden) return dbDelete();
+        });
+      });
+    });
 
     // Restore on load.
     var userChose = false;

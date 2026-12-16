@@ -48,6 +48,17 @@
       } catch (e) { resolve([]); }
     });
   }
+  async function removeOne(hash) {
+    var db = await openDb();
+    if (!db) return;
+    try { db.transaction(STORE, 'readwrite').objectStore(STORE).delete(hash); } catch (e) { /* ignore */ }
+  }
+  async function clearAll() {
+    var db = await openDb();
+    if (!db) return;
+    try { db.transaction(STORE, 'readwrite').objectStore(STORE).clear(); } catch (e) { /* ignore */ }
+  }
+
   async function remember(rec) {
     var db = await openDb();
     if (!db) return;
@@ -128,20 +139,61 @@
     frame.appendChild(panel);
 
     var currentHash = null;
-    async function renderRecent() {
+    var announce = function () {};
+    async function renderRecent(focusSelector) {
       var list = await getAll();
       listEl.textContent = '';
       list.forEach(function (g) {
+        var item = document.createElement('span');
+        item.className = 'byog-recent-item';
         var b = document.createElement('button');
         b.type = 'button';
         b.className = 'load-game-btn load-game-btn--compact byog-recent-btn';
         b.textContent = g.name;
         b.title = 'Play ' + g.name + ' (with its saves)';
+        b.setAttribute('data-hash', g.hash);
         if (g.hash === currentHash && !iframe.hidden) b.setAttribute('aria-current', 'true');
         b.addEventListener('click', function () { loadFile(g.name, g.type, g.bytes); });
-        listEl.appendChild(b);
+        var x = document.createElement('button');
+        x.type = 'button';
+        x.className = 'byog-recent-remove';
+        x.textContent = '\u00d7';
+        x.title = 'Remove ' + g.name + ' from Recent (its saves are kept)';
+        x.setAttribute('aria-label', 'Remove ' + g.name + ' from Recent (its saves are kept)');
+        x.setAttribute('data-remove', g.hash);
+        x.addEventListener('click', async function () {
+          var idx = list.indexOf(g);
+          await removeOne(g.hash);
+          announce('Removed ' + g.name + ' from Recent. Its saves are kept.');
+          var remaining = await getAll();
+          var next = remaining[Math.min(idx, remaining.length - 1)];
+          renderRecent(next ? '.byog-recent-btn[data-hash="' + next.hash + '"]' : '#byog-recent-clear');
+        });
+        item.appendChild(b);
+        item.appendChild(x);
+        listEl.appendChild(item);
       });
+      if (list.length) {
+        var clr = document.createElement('button');
+        clr.type = 'button';
+        clr.id = 'byog-recent-clear';
+        clr.className = 'byog-recent-clear';
+        clr.textContent = 'Clear Recent';
+        clr.title = 'Remove all games from Recent (saves are kept)';
+        listEl.appendChild(clr);
+        clr.addEventListener('click', async function () {
+          if (!window.confirm('Clear the Recent games list? Your saved progress is kept.')) return;
+          await clearAll();
+          announce('Recent games list cleared. Saves are kept.');
+          renderRecent();
+          try { (iframe.hidden ? document.getElementById('load-game-btn') : document.getElementById('replace-game-btn')).focus(); } catch (e) {}
+        });
+      }
       panel.hidden = list.length === 0;
+      if (focusSelector) {
+        var f = panel.hidden ? null : panel.querySelector(focusSelector);
+        try { (f || (iframe.hidden ? document.getElementById('load-game-btn') : document.getElementById('replace-game-btn'))).focus(); } catch (e) {}
+      }
     }
 
     /* ---------- Track successfully loaded games ---------- */
@@ -179,6 +231,7 @@
 
     closeBtn.addEventListener('click', async function () {
       seq++; // cancel any pending "remember" checks
+      try { window.dispatchEvent(new CustomEvent('byog:gameclosed')); } catch (e) {}
       try {
         var fsEl = document.fullscreenElement || document.webkitFullscreenElement;
         if (fsEl === frame) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
@@ -195,6 +248,37 @@
       renderRecent();
       try { document.getElementById('load-game-btn').focus(); } catch (e) {}
     });
+
+    /* ---------- Screen-reader announcements + labels (batch 4) ---------- */
+    var live = document.createElement('div');
+    live.id = 'byog-live';
+    live.className = 'byog-visually-hidden';
+    live.setAttribute('role', 'status');
+    live.setAttribute('aria-live', 'polite');
+    frame.appendChild(live);
+    announce = function (msg) {
+      live.textContent = '';
+      setTimeout(function () { live.textContent = msg; }, 50);
+    };
+    var setLabel = function (id, text) { var b = document.getElementById(id); if (b && !b.hasAttribute('aria-label')) b.setAttribute('aria-label', text); };
+    setLabel('load-game-btn', 'Load a game from your device');
+    setLabel('replace-game-btn', 'Load another game from your device');
+    setLabel('fullscreen-game-btn', 'Toggle fullscreen for the game');
+    panel.setAttribute('role', 'group');
+
+    var announceSeq = 0;
+    input.addEventListener('change', function () {
+      var file = input.files && input.files[0];
+      if (!file || !GAME_NAME.test(file.name)) return;
+      var my = ++announceSeq, name = file.name, tries = 0;
+      (function check() {
+        if (my !== announceSeq) return;
+        if (!error.hidden) { announce(error.textContent); return; }
+        if (!iframe.hidden && filename.textContent === name) { announce('Loaded ' + name + '.'); return; }
+        if (++tries < 100) setTimeout(check, 100);
+      })();
+    }, true);
+    closeBtn.addEventListener('click', function () { announce('Game closed.'); });
 
     renderRecent();
   }
