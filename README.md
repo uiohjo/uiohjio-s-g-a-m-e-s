@@ -31,10 +31,6 @@ A bring-your-own-game (BYOG) site with a full desktop built into the browser. Yo
 | `worker/` | Cloudflare Worker for the accounts backend |
 | `callback/` | Spotify sign-in callback |
 
-## How it was built
-
-See [DESIGN.md](DESIGN.md) for the design direction, principles, history and architecture.
-
 ## Credits
 
 - Icons: Microsoft Fluent Emoji and Fluent UI icons (MIT). See `img/icons/CREDITS.md`.
