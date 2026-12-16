@@ -2950,3 +2950,27 @@ body.byog-theater #byog-storage-panel { display: none !important; }
   .byog-touch-actions .byog-touch-btn { width: 44px; height: 44px; }
   .byog-touch-controls { padding-top: 4px; }
 }
+
+/* BYOG batch 14: in landscape on phones, put the touch controls beside the game
+   instead of below it, so the game keeps its height (additive). */
+@media (orientation: landscape) and (max-height: 500px) {
+  #game-frame.byog-touch-on {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+  #game-frame.byog-touch-on > * { grid-column: 1 / -1; }
+  #game-frame.byog-touch-on > #game-iframe { grid-column: 2; grid-row: 2; align-self: stretch; min-height: 0 !important; height: 100% !important; }
+  #game-frame.byog-touch-on > .byog-touch-controls { display: contents; }
+  #game-frame.byog-touch-on .byog-touch-dpad { grid-column: 1; grid-row: 2; align-self: center; margin: 0 6px 0 0; }
+  /* outside fit mode the player is sized by its content, so keep the game's usual landscape height */
+  #game-frame.byog-touch-on:not(:fullscreen) > #game-iframe { height: 60vh !important; }
+  body.byog-theater #game-frame.byog-touch-on > #game-iframe { height: 100% !important; }
+  #game-frame.byog-touch-on .byog-touch-actions {
+    grid-column: 3;
+    grid-row: 2;
+    align-self: center;
+    flex-direction: column-reverse;
+    margin: 0 0 0 6px;
+  }
+}
