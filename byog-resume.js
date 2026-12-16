@@ -83,7 +83,7 @@
     var seq = 0;
     input.addEventListener('change', function () {
       var file = input.files && input.files[0];
-      if (!file || !GAME_NAME.test(file.name)) return;
+      if (!file || !(GAME_NAME.test(file.name) || (window.BYOGFolder && BYOGFolder.isFolderFile(file)))) return;
       var my = ++seq;
       var name = file.name;
       var tries = 0;
@@ -127,7 +127,9 @@
     input.addEventListener('change', function () { if (!restoring) userChose = true; }, true);
 
     dbGet().then(function (rec) {
-      if (!rec || !rec.bytes || typeof rec.name !== 'string' || !GAME_NAME.test(rec.name)) return;
+      // Batch 10: optional setting to turn off reopening the last game.
+      try { if (localStorage.getItem('byog-resume-enabled') === 'off') return; } catch (e) {}
+      if (!rec || !rec.bytes || typeof rec.name !== 'string' || !(GAME_NAME.test(rec.name) || rec.type === 'application/x-byog-folder')) return;
       if (userChose || !iframe.hidden) return; // user already loaded something
       try {
         var file = new File([rec.bytes], rec.name, { type: rec.type || 'text/html' });

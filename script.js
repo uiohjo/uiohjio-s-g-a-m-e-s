@@ -707,7 +707,7 @@ function wireLocalGamePlayer() {
     if (!file) return;
 
     error.hidden = true;
-    if (!/\.(html?|zip)$/i.test(file.name)) {
+    if (!/\.(html?|zip)$/i.test(file.name) && !(window.BYOGFolder && BYOGFolder.isFolderFile(file))) {
       error.textContent = "Choose a self-contained .html game file (.htm and .zip also work).";
       error.hidden = false;
       return;
@@ -720,7 +720,7 @@ function wireLocalGamePlayer() {
       if (thisSelection !== selectionVersion) return;
       // Batch 5: unpack a .zip into one self-contained HTML document (see byog-zip.js).
       // Saves stay keyed by the original bytes, i.e. the zip's contents.
-      if (/\.zip$/i.test(file.name) && window.BYOGZip) {
+      if ((/\.zip$/i.test(file.name) || (window.BYOGFolder && BYOGFolder.isFolderFile(file))) && window.BYOGZip) {
         html = await BYOGZip.unpack(bytes);
         if (thisSelection !== selectionVersion) return;
       }

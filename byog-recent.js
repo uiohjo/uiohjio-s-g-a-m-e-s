@@ -200,7 +200,7 @@
     var seq = 0;
     input.addEventListener('change', function () {
       var file = input.files && input.files[0];
-      if (!file || !GAME_NAME.test(file.name)) return;
+      if (!file || !(GAME_NAME.test(file.name) || (window.BYOGFolder && BYOGFolder.isFolderFile(file)))) return;
       var my = ++seq;
       var name = file.name;
       var type = file.type;
@@ -289,7 +289,7 @@
     var announceSeq = 0;
     input.addEventListener('change', function () {
       var file = input.files && input.files[0];
-      if (!file || !GAME_NAME.test(file.name)) return;
+      if (!file || !(GAME_NAME.test(file.name) || (window.BYOGFolder && BYOGFolder.isFolderFile(file)))) return;
       var my = ++announceSeq, name = file.name, tries = 0;
       (function check() {
         if (my !== announceSeq) return;

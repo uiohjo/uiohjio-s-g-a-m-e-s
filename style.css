@@ -2821,3 +2821,15 @@ button:focus-visible, input:focus-visible, #music-progress-bar:focus-visible {
 }
 .byog-import-choice[hidden], .byog-backup-status[hidden] { display: none !important; }
 .byog-backup-status { flex: 1 1 100%; }
+
+/* BYOG batch 10: Open Folder button + reopen setting (additive) */
+.byog-open-folder-btn { margin-left: 10px; }
+.byog-setting {
+  flex: 1 1 100%;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(235,237,245,.7);
+  font-size: .82rem;
+  cursor: pointer;
+}
