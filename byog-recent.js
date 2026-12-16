@@ -249,6 +249,26 @@
       try { document.getElementById('load-game-btn').focus(); } catch (e) {}
     });
 
+    /* ---------- Batch 7: closing while a game is still loading ---------- */
+    // A slow load (e.g. a big .zip) could finish after Close Game and show the
+    // game again. Closing now cancels the in-flight load the same way a new
+    // selection would (an empty "change" makes script.js bump its selection
+    // counter), and any game page that still lands in the hidden frame is unloaded.
+    var closedWhileHidden = false;
+    input.addEventListener('change', function () {
+      if (input.files && input.files[0]) closedWhileHidden = false;
+    }, true);
+    closeBtn.addEventListener('click', function () {
+      closedWhileHidden = true;
+      try {
+        input.value = '';
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+      } catch (e) { /* ignore */ }
+    });
+    iframe.addEventListener('load', function () {
+      if (closedWhileHidden && iframe.hidden && iframe.getAttribute('src')) iframe.removeAttribute('src');
+    });
+
     /* ---------- Screen-reader announcements + labels (batch 4) ---------- */
     var live = document.createElement('div');
     live.id = 'byog-live';

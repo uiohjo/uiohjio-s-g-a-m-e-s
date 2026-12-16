@@ -2774,3 +2774,10 @@ button:focus-visible, input:focus-visible, #music-progress-bar:focus-visible {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* BYOG batch 7: let the game toolbar wrap instead of overflowing on narrow screens (additive) */
+.game-player-toolbar { flex-wrap: wrap; row-gap: 8px; }
+.game-toolbar-actions { flex: 0 1 auto; min-width: 0; }
+@media (max-width: 600px) {
+  .game-toolbar-actions { justify-content: flex-start; gap: 6px; }
+}

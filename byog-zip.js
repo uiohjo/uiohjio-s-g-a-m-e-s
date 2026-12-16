@@ -215,6 +215,40 @@
       }
     });
 
+    // Batch 7: ES module support (needs the runtime shim, see buildRuntimeShim).
+    // Specifiers inside the zip's scripts are rewritten to byogzip:/ URLs that
+    // the shim's import map resolves; files are rewritten in place (in memory).
+    var modules = null;
+    if (runtimeAllowed(files)) {
+      var used = [];
+      var anyModule = false;
+      var enc = new TextEncoder();
+      files.forEach(function (b, path) {
+        if (!/\.m?js$/i.test(path)) return;
+        var text = new TextDecoder('utf-8').decode(b);
+        var next = rewriteSpecifiers(text, dirOf(path), files, used, baseDir);
+        if (next !== text) { files.set(path, enc.encode(next)); anyModule = true; }
+      });
+      Array.from(doc.querySelectorAll('script')).forEach(function (sc) {
+        var isModule = (sc.getAttribute('type') || '').trim().toLowerCase() === 'module';
+        if (isModule) anyModule = true;
+        if (isModule && sc.hasAttribute('src')) {
+          var mpath = resolveRef(baseDir, sc.getAttribute('src'));
+          if (mpath != null && files.has(mpath)) {
+            sc.removeAttribute('src');
+            sc.removeAttribute('integrity');
+            sc.textContent = 'import ' + JSON.stringify(zipModuleUrl(mpath)) + ';';
+            if (used.indexOf(mpath) < 0) used.push(mpath);
+          }
+        } else if (!sc.hasAttribute('src')) {
+          var t = sc.textContent;
+          var n2 = rewriteSpecifiers(t, baseDir, files, used, baseDir);
+          if (n2 !== t) sc.textContent = n2;
+        }
+      });
+      if (anyModule && used.length) modules = used;
+    }
+
     Array.from(doc.querySelectorAll('script[src]')).forEach(function (s) {
       var path = resolveRef(baseDir, s.getAttribute('src'));
       if (path == null || !files.has(path)) return;
@@ -242,7 +276,7 @@
     });
 
     // Batch 6: give the game runtime access to its own files (fetch/XHR/src from code).
-    var runtime = buildRuntimeShim(files, baseDir);
+    var runtime = buildRuntimeShim(files, baseDir, modules);
     if (runtime) {
       var head = doc.head || doc.documentElement;
       var rs = doc.createElement('script');
@@ -405,6 +439,21 @@
         Worker2.prototype = NativeWorker.prototype;
         window.Worker = Worker2;
       }
+
+      // Batch 7: ES modules. Relative specifiers can't resolve against blob:
+      // URLs, so the zip's import/export specifiers were rewritten (in the parent)
+      // to absolute "byogzip:/path" URLs. This import map, inserted before any
+      // module script runs, points each of those at a blob URL of the file.
+      if (cfg.modules) {
+        var imports = {};
+        cfg.modules.forEach(function (p) {
+          if (hasOwn.call(files, p)) imports['byogzip:/' + p.split('/').map(encodeURIComponent).join('/')] = blobUrl(p);
+        });
+        var im = document.createElement('script');
+        im.type = 'importmap';
+        im.textContent = JSON.stringify({ imports: imports });
+        (document.head || document.documentElement).appendChild(im);
+      }
     } catch (err) { /* the shim must never take the game down */ }
   }
 
@@ -420,13 +469,34 @@
   // Runtime map is skipped for very large games (it holds a second copy of every file).
   var RUNTIME_MAP_MAX_BYTES = 60 * 1024 * 1024;
 
-  function buildRuntimeShim(files, baseDir) {
+  // Batch 7: ES module support helpers.
+  // Matches string specifiers in: import ... from "x", export ... from "x",
+  // import "x" and import("x") (literal only). Only relative/root specifiers.
+  var SPEC_RE = /(?<![.\w$])(\bfrom\s*|\bimport\s*\(?\s*)(["'])((?:\.{1,2}\/|\/)[^"'\n]*)\2/g;
+  function zipModuleUrl(path) { return 'byogzip:/' + path.split('/').map(encodeURIComponent).join('/'); }
+  function rewriteSpecifiers(text, dir, files, used, rootDir) {
+    return text.replace(SPEC_RE, function (m, lead, q, spec) {
+      var path = resolveRef(dir, spec);
+      // A root-relative "/x.js" in a zip with one top-level folder means that folder's x.js.
+      if ((path == null || !files.has(path)) && spec.charAt(0) === '/' && rootDir) path = resolveRef(rootDir, spec.slice(1));
+      if (path == null || !files.has(path)) return m;
+      if (used.indexOf(path) < 0) used.push(path);
+      return lead + q + zipModuleUrl(path) + q;
+    });
+  }
+  function runtimeAllowed(files) {
+    var total = 0;
+    files.forEach(function (b) { total += b.length; });
+    return total <= RUNTIME_MAP_MAX_BYTES;
+  }
+
+  function buildRuntimeShim(files, baseDir, modules) {
     var total = 0;
     files.forEach(function (b) { total += b.length; });
     if (total > RUNTIME_MAP_MAX_BYTES) return null;
     var map = {};
     files.forEach(function (b, path) { map[path] = [mimeFor(path), toBase64(b)]; });
-    return '(' + zipRuntimeShim.toString() + ')(' + escapeInline(JSON.stringify({ base: baseDir, files: map })) + ');';
+    return '(' + zipRuntimeShim.toString() + ')(' + escapeInline(JSON.stringify({ base: baseDir, files: map, modules: modules || null })) + ');';
   }
 
   async function unpack(buffer) {
