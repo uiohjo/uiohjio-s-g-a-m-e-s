@@ -2833,3 +2833,6 @@ button:focus-visible, input:focus-visible, #music-progress-bar:focus-visible {
   font-size: .82rem;
   cursor: pointer;
 }
+
+/* BYOG batch 11: Restart button spacing is inherited from existing buttons (additive) */
+#restart-game-btn { white-space: nowrap; }
