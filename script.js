@@ -714,12 +714,21 @@ function wireLocalGamePlayer() {
     }
 
     let nextUrl;
+    let saveJob = null;
     try {
-      const html = await file.text();
+      const [html, bytes] = await Promise.all([file.text(), file.arrayBuffer()]);
       if (thisSelection !== selectionVersion) return;
       const baseUrl = new URL("./", window.location.href).href;
       const gameFile = prepareInlineRuffleGame(file, html, baseUrl);
-      nextUrl = URL.createObjectURL(gameFile);
+      const preparedHtml = gameFile === file ? html : await gameFile.text();
+      if (window.BYOGSaves && savesController) {
+        // Save support: key the saves by the file's content and mount the game
+        // with the storage shim injected (see game-saves.js).
+        saveJob = { hash: await BYOGSaves.hashBytes(bytes), html: preparedHtml };
+      } else {
+        nextUrl = URL.createObjectURL(gameFile);
+      }
+      if (thisSelection !== selectionVersion) return;
     } catch (e) {
       if (thisSelection !== selectionVersion) return;
       error.textContent = "This file could not be opened in the game player.";
@@ -727,17 +736,46 @@ function wireLocalGamePlayer() {
       return;
     }
 
+    if (saveJob) {
+      try {
+        const started = await savesController.start(saveJob.hash, saveJob.html);
+        if (!started || thisSelection !== selectionVersion) return;
+      } catch (e) {
+        // If save support fails, still play the game (without saves).
+        nextUrl = URL.createObjectURL(new Blob([saveJob.html], { type: "text/html;charset=utf-8" }));
+      }
+    }
+
+    if (!saveJob || nextUrl) showGameUrl(nextUrl);
+    else showGameChrome();
+    filename.textContent = file.name;
+    filename.title = file.name;
+  });
+
+  const clearSavesBtn = el("clear-saves-btn");
+  if (clearSavesBtn && savesController) {
+    clearSavesBtn.addEventListener("click", async () => {
+      if (!savesController.hasGame()) return;
+      const name = filename.textContent || "this game";
+      if (!window.confirm(`Clear the saved progress for “${name}”? The game will restart.`)) return;
+      try { await savesController.clearSaves(); } catch (e) { /* ignore */ }
+    });
+  }
+
+  function showGameChrome() {
+    iframe.hidden = false;
+    emptyState.hidden = true;
+    toolbar.hidden = false;
+  }
+
+  function showGameUrl(nextUrl) {
     const previousUrl = activeGameObjectUrl;
     activeGameObjectUrl = nextUrl;
     gameObjectUrls.add(nextUrl);
     iframe.addEventListener("load", () => revokeGameObjectUrl(previousUrl), { once: true });
     iframe.src = nextUrl;
-    iframe.hidden = false;
-    emptyState.hidden = true;
-    toolbar.hidden = false;
-    filename.textContent = file.name;
-    filename.title = file.name;
-  });
+    showGameChrome();
+  }
 
   window.addEventListener("pagehide", () => {
     selectionVersion += 1;
@@ -746,6 +784,20 @@ function wireLocalGamePlayer() {
     activeGameObjectUrl = null;
   }, { once: true });
 }
+
+// Mounts a prepared game document into the sandboxed iframe (used by the save shim controller).
+function mountGameHtml(html) {
+  const iframe = el("game-iframe");
+  if (!iframe) return;
+  const nextUrl = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+  const previousUrl = activeGameObjectUrl;
+  activeGameObjectUrl = nextUrl;
+  gameObjectUrls.add(nextUrl);
+  iframe.addEventListener("load", () => revokeGameObjectUrl(previousUrl), { once: true });
+  iframe.src = nextUrl;
+}
+
+const savesController = window.BYOGSaves ? BYOGSaves.createController(el("game-iframe"), mountGameHtml) : null;
 
 window.addEventListener("DOMContentLoaded", wireLocalGamePlayer, { once: true });
 

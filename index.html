@@ -30,6 +30,7 @@
     @media (prefers-reduced-motion: reduce) { .bg-layer { transform: none; } }
   </style>
 
+  <script src="game-saves.js" defer></script>
   <script src="script.js" defer></script>
 </head>
 <body>
@@ -94,7 +95,10 @@
                   <span class="game-file-label">Local game</span>
                   <span id="game-file-name" class="game-file-name"></span>
                 </div>
-                <button id="replace-game-btn" class="load-game-btn load-game-btn--compact" type="button">Load Another Game</button>
+                <div class="game-toolbar-actions">
+                  <button id="clear-saves-btn" class="load-game-btn load-game-btn--compact" type="button" title="Delete saved progress for this game">Clear Saves</button>
+                  <button id="replace-game-btn" class="load-game-btn load-game-btn--compact" type="button">Load Another Game</button>
+                </div>
               </div>
               <p id="game-load-error" class="game-load-error" role="status" aria-live="polite" hidden></p>
               <iframe id="game-iframe"

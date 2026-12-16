@@ -2625,6 +2625,7 @@ button:focus-visible, input:focus-visible, #music-progress-bar:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.game-toolbar-actions { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
 .load-game-btn--compact { min-height: 36px; padding: 0 13px; border-radius: 12px; font-size: .85rem; }
 .game-load-error { margin: 0; color: #ffb7b7; font-size: .86rem; }
 #game-iframe {
