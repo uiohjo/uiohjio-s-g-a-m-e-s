@@ -1,0 +1,897 @@
+/*
+ * BYOG desktop programs (additive): Files, Terminal, Text Editor, Photos, Calculator,
+ * Settings and About. Loaded before byog-os.js, which turns each entry in
+ * window.__byogOSAppDefs into a normal desktop window (drag, resize, minimize,
+ * maximize, close, dock, Start menu, desktop icon).
+ *
+ * Files live in a small virtual file system kept in this site's IndexedDB
+ * ("byog-os-files"). Games run in the sandboxed iframe (opaque origin), so they
+ * cannot read it. The Terminal only runs the built-in commands below against that
+ * file system; it is not a real shell. No network calls, no AI, no generated media.
+ * Plain JS, no build step.
+ */
+(function () {
+  'use strict';
+  if (window.__byogOSAppDefs && window.__byogOSAppDefs.__done) return;
+  var defs = window.__byogOSAppDefs = window.__byogOSAppDefs || [];
+  defs.__done = true;
+  var A = null; // the desktop API, handed over by byog-os.js when the first program is built
+
+  var D = '#11131e';
+  var IC = {
+    files: '<path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    folder: '<path d="M3 6a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    file: '<path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/>',
+    terminal: '<rect x="2" y="4" width="20" height="16" rx="2.5"/><path d="M6 9l3.5 3L6 15M12 15.5h6" fill="none" stroke="' + D + '" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    editor: '<path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><path d="M8 12h8M8 15.5h8M8 19h5" stroke="' + D + '" stroke-width="1.8" stroke-linecap="round"/>',
+    photos: '<rect x="2" y="4" width="20" height="16" rx="2.5"/><circle cx="8" cy="9.5" r="2" fill="' + D + '"/><path d="M4 18l5-5 3 3 4-4 4 4v2z" fill="' + D + '"/>',
+    calc: '<rect x="4" y="2" width="16" height="20" rx="2.5"/><rect x="7" y="5" width="10" height="4" rx="1" fill="' + D + '"/><g fill="' + D + '"><circle cx="8.5" cy="13" r="1.2"/><circle cx="12" cy="13" r="1.2"/><circle cx="15.5" cy="13" r="1.2"/><circle cx="8.5" cy="17" r="1.2"/><circle cx="12" cy="17" r="1.2"/><circle cx="15.5" cy="17" r="1.2"/></g>',
+    settings: '<path d="M10.3 2h3.4l.5 2.6a8 8 0 0 1 1.9 1.1l2.5-.9 1.7 2.9-2 1.7a8 8 0 0 1 0 2.2l2 1.7-1.7 2.9-2.5-.9a8 8 0 0 1-1.9 1.1l-.5 2.6h-3.4l-.5-2.6a8 8 0 0 1-1.9-1.1l-2.5.9-1.7-2.9 2-1.7a8 8 0 0 1 0-2.2l-2-1.7 1.7-2.9 2.5.9a8 8 0 0 1 1.9-1.1z"/><circle cx="12" cy="12" r="3" fill="' + D + '"/>',
+    about: '<circle cx="12" cy="12" r="10"/><path d="M12 10.5v6" stroke="' + D + '" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.3" r="1.4" fill="' + D + '"/>',
+    game: '<path d="M7 7h10a5 5 0 0 1 5 5v1.5a3.5 3.5 0 0 1-6.3 2.1L14.6 14H9.4l-1.1 1.6A3.5 3.5 0 0 1 2 13.5V12a5 5 0 0 1 5-5z"/>'
+  };
+
+  // ======================= Virtual file system =======================
+  var fs = {}, fsReady = false, fsWaiters = [], fsWatch = [], idb = null, fsPersist = true;
+  var MAX_FILE = 8 * 1024 * 1024;
+  function now() { return Date.now(); }
+  function norm(p, cwd) {
+    p = String(p == null ? '' : p).trim();
+    if (p === '~' || p === '') p = '/';
+    else if (p.indexOf('~/') === 0) p = p.slice(1);
+    if (p.charAt(0) !== '/') p = (cwd || '/') + '/' + p;
+    var out = [];
+    p.split('/').forEach(function (part) {
+      if (!part || part === '.') return;
+      if (part === '..') out.pop(); else out.push(part);
+    });
+    return '/' + out.join('/');
+  }
+  function parent(p) { var i = p.lastIndexOf('/'); return i <= 0 ? '/' : p.slice(0, i); }
+  function base(p) { return p === '/' ? '/' : p.slice(p.lastIndexOf('/') + 1); }
+  function ext(p) { var b = base(p), i = b.lastIndexOf('.'); return i > 0 ? b.slice(i + 1).toLowerCase() : ''; }
+  var TEXT_EXT = { txt: 1, md: 1, json: 1, csv: 1, log: 1, css: 1, js: 1, xml: 1, svgtxt: 1, ini: 1, cfg: 1, html: 1, htm: 1 };
+  var IMG_EXT = { png: 1, jpg: 1, jpeg: 1, gif: 1, webp: 1, svg: 1, bmp: 1, avif: 1 };
+  function kind(n) {
+    if (!n) return '';
+    if (n.type === 'dir') return 'dir';
+    var e = ext(n.path);
+    if (e === 'html' || e === 'htm') return 'game';
+    if (IMG_EXT[e] || /^image\//.test(n.mime || '')) return 'image';
+    if (TEXT_EXT[e] || /^text\//.test(n.mime || '') || n.text) return 'text';
+    return 'other';
+  }
+  function sizeOf(n) { return n.type === 'dir' ? 0 : (n.data ? n.data.length : 0); }
+  function fmtSize(b) { return b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(1) + ' MB'; }
+  function children(dir) {
+    var pre = dir === '/' ? '/' : dir + '/';
+    return Object.keys(fs).filter(function (k) { return k !== dir && k.indexOf(pre) === 0 && k.slice(pre.length).indexOf('/') === -1; })
+      .map(function (k) { return fs[k]; })
+      .sort(function (a, b) { return (a.type === b.type ? 0 : a.type === 'dir' ? -1 : 1) || base(a.path).localeCompare(base(b.path), undefined, { numeric: true, sensitivity: 'base' }); });
+  }
+  function under(p) { var pre = p + '/'; return Object.keys(fs).filter(function (k) { return k === p || k.indexOf(pre) === 0; }); }
+  function emit() { fsWatch.forEach(function (f) { try { f(); } catch (e) {} }); }
+  function dbPut(n) { if (!idb) return; try { idb.transaction('nodes', 'readwrite').objectStore('nodes').put(n); } catch (e) {} }
+  function dbDel(p) { if (!idb) return; try { idb.transaction('nodes', 'readwrite').objectStore('nodes').delete(p); } catch (e) {} }
+  var badName = /[\/\\\x00-\x1f]/;
+  function checkName(name) {
+    name = String(name || '').trim();
+    if (!name || name === '.' || name === '..' || badName.test(name) || name.length > 120) throw new Error('That name can\u2019t be used. Avoid slashes and keep it short.');
+    return name;
+  }
+  var FS = {
+    get: function (p) { return fs[p] || null; },
+    list: children,
+    exists: function (p) { return !!fs[p]; },
+    mkdir: function (p) {
+      if (p === '/') return fs['/'];
+      checkName(base(p));
+      if (fs[p]) throw new Error(base(p) + ' already exists.');
+      var par = fs[parent(p)];
+      if (!par || par.type !== 'dir') throw new Error('No such folder: ' + parent(p));
+      var n = fs[p] = { path: p, type: 'dir', mtime: now() };
+      dbPut(n); emit(); return n;
+    },
+    write: function (p, data, mime) {
+      checkName(base(p));
+      var par = fs[parent(p)];
+      if (!par || par.type !== 'dir') throw new Error('No such folder: ' + parent(p));
+      if (fs[p] && fs[p].type === 'dir') throw new Error(base(p) + ' is a folder.');
+      data = String(data == null ? '' : data);
+      if (data.length > MAX_FILE) throw new Error('That file is too big (the limit is 8 MB).');
+      var n = fs[p] = { path: p, type: 'file', mime: mime || (fs[p] && fs[p].mime) || (/^data:/.test(data) ? data.slice(5, data.indexOf(';')) : 'text/plain'), data: data, mtime: now() };
+      dbPut(n); emit(); return n;
+    },
+    remove: function (p, recursive) {
+      if (p === '/') throw new Error('The top folder can\u2019t be removed.');
+      var n = fs[p];
+      if (!n) throw new Error('No such file or folder: ' + p);
+      if (n.type === 'dir' && children(p).length && !recursive) throw new Error(base(p) + ' is not empty.');
+      under(p).forEach(function (k) { delete fs[k]; dbDel(k); });
+      emit();
+    },
+    move: function (src, dst, keep) {
+      var n = fs[src];
+      if (!n) throw new Error('No such file or folder: ' + src);
+      if (fs[dst] && fs[dst].type === 'dir') dst = norm(base(src), dst);
+      if (dst === src) return;
+      if (fs[dst]) throw new Error(base(dst) + ' already exists.');
+      if (dst.indexOf(src + '/') === 0) throw new Error('A folder can\u2019t go inside itself.');
+      checkName(base(dst));
+      if (!fs[parent(dst)] || fs[parent(dst)].type !== 'dir') throw new Error('No such folder: ' + parent(dst));
+      under(src).forEach(function (k) {
+        var m = {}, o = fs[k]; for (var x in o) m[x] = o[x];
+        m.path = dst + k.slice(src.length); m.mtime = now();
+        fs[m.path] = m; dbPut(m);
+        if (!keep) { delete fs[k]; dbDel(k); }
+      });
+      emit();
+      return dst;
+    },
+    total: function () { var t = 0; for (var k in fs) t += sizeOf(fs[k]); return t; },
+    all: function () { return Object.keys(fs).map(function (k) { return fs[k]; }); },
+    ready: function (f) { if (fsReady) f(); else fsWaiters.push(f); },
+    watch: function (f) { fsWatch.push(f); },
+    reset: function () { Object.keys(fs).forEach(function (k) { dbDel(k); }); fs = {}; seed(); emit(); },
+    persistent: function () { return fsPersist; }
+  };
+  function uniqueName(dir, name) {
+    var p = norm(name, dir); if (!fs[p]) return p;
+    var e = name.lastIndexOf('.'), stem = e > 0 ? name.slice(0, e) : name, x = e > 0 ? name.slice(e) : '';
+    for (var i = 2; i < 999; i++) { p = norm(stem + ' (' + i + ')' + x, dir); if (!fs[p]) return p; }
+    return p;
+  }
+  function svgData(s) { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s); }
+  function seed() {
+    var t = now();
+    function put(n) { n.mtime = t; fs[n.path] = n; dbPut(n); }
+    put({ path: '/', type: 'dir' });
+    ['/Documents', '/Pictures', '/Games'].forEach(function (p) { put({ path: p, type: 'dir' }); });
+    put({ path: '/Documents/Welcome.txt', type: 'file', mime: 'text/plain', data:
+      'Welcome to your desktop files.\n\nEverything here is saved in this browser only. Games can\u2019t see it.\n\n' +
+      '- Files: make folders, import files from your device, rename, delete and download.\n' +
+      '- Text Editor: write notes and save them here.\n- Photos: view the pictures in Pictures.\n' +
+      '- Terminal: type "help" for the commands.\n- Put .html games in Games and open one to play it in Game Portal.\n' });
+    put({ path: '/Pictures/Sunset.svg', type: 'file', mime: 'image/svg+xml', data: svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b1055"/><stop offset=".62" stop-color="#d53369"/><stop offset="1" stop-color="#ffb25f"/></linearGradient></defs><rect width="640" height="400" fill="url(#s)"/><circle cx="320" cy="262" r="84" fill="#ffd27f"/><path d="M0 292 Q160 250 320 292 T640 292V400H0z" fill="#1b1035"/><path d="M0 330 Q200 300 400 336 T640 330V400H0z" fill="#120a26"/></svg>') });
+    put({ path: '/Pictures/Shapes.svg', type: 'file', mime: 'image/svg+xml', data: svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#141826"/><circle cx="190" cy="180" r="120" fill="#c33764" opacity=".85"/><circle cx="380" cy="230" r="140" fill="#6a3093" opacity=".75"/><rect x="420" y="60" width="140" height="140" rx="28" fill="#ff8fb8" opacity=".8"/><circle cx="120" cy="330" r="40" fill="#5fe0b0" opacity=".8"/></svg>') });
+  }
+  function fsLoaded() { fsReady = true; var w = fsWaiters; fsWaiters = []; w.forEach(function (f) { try { f(); } catch (e) {} }); emit(); }
+  (function openFs() {
+    var fallback = function () { fsPersist = false; idb = null; if (!fs['/']) seed(); fsLoaded(); };
+    if (!window.indexedDB) { fallback(); return; }
+    try {
+      var req = indexedDB.open('byog-os-files', 1);
+      req.onupgradeneeded = function () { req.result.createObjectStore('nodes', { keyPath: 'path' }); };
+      req.onerror = fallback;
+      req.onsuccess = function () {
+        idb = req.result;
+        try {
+          var g = idb.transaction('nodes', 'readonly').objectStore('nodes').getAll();
+          g.onsuccess = function () { (g.result || []).forEach(function (n) { if (n && n.path) fs[n.path] = n; }); if (!fs['/']) seed(); fsLoaded(); };
+          g.onerror = fallback;
+        } catch (e) { fallback(); }
+      };
+    } catch (e) { fallback(); }
+  })();
+
+  // ======================= Small shared helpers =======================
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function button(cls, text, label) { var b = el('button', cls, text); b.type = 'button'; if (label) b.setAttribute('aria-label', label); return b; }
+  function icon(markup) { return A.svg(markup); }
+  function nodeIcon(n) { var k = kind(n); return k === 'dir' ? IC.folder : k === 'image' ? IC.photos : k === 'game' ? IC.game : k === 'text' ? IC.editor : IC.file; }
+  // A small dialog inside a program window: a question with a text box, or a yes/no.
+  function dialog(app, opts) {
+    return new Promise(function (resolve) {
+      var back = el('div', 'byog-os-dlg');
+      var card = el('form', 'byog-os-dlg-card');
+      card.setAttribute('role', 'dialog');
+      card.setAttribute('aria-modal', 'true');
+      card.appendChild(el('h3', '', opts.title));
+      if (opts.text) card.appendChild(el('p', '', opts.text));
+      var inp = null;
+      if (opts.value !== undefined) {
+        inp = el('input', 'byog-os-input'); inp.type = 'text'; inp.value = opts.value; inp.setAttribute('aria-label', opts.title);
+        card.appendChild(inp);
+      }
+      var acts = el('div', 'byog-os-dlg-actions');
+      var choices = opts.choices || [{ id: 'ok', label: opts.ok || 'OK', primary: true }, { id: 'cancel', label: 'Cancel' }];
+      choices.forEach(function (c) {
+        var b = button('byog-os-btn ' + (c.primary ? '' : c.danger ? 'byog-os-btn--danger' : 'byog-os-btn--ghost'), c.label);
+        b.setAttribute('data-choice', c.id);
+        if (c.primary) b.type = 'submit';
+        b.addEventListener('click', function (e) { e.preventDefault(); done(c.id); });
+        acts.appendChild(b);
+      });
+      card.appendChild(acts);
+      card.addEventListener('submit', function (e) { e.preventDefault(); done(choices[0].id); });
+      card.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done('cancel'); } });
+      back.appendChild(card);
+      app.body.appendChild(back);
+      setTimeout(function () { if (inp) { inp.focus(); var d = inp.value.lastIndexOf('.'); inp.setSelectionRange(0, d > 0 ? d : inp.value.length); } else card.querySelector('button').focus(); }, 0);
+      function done(id) { back.remove(); resolve(opts.value !== undefined ? (id === 'cancel' ? null : inp.value) : id); }
+    });
+  }
+  function fail(app, err) { dialog(app, { title: 'Something went wrong', text: err && err.message ? err.message : String(err), choices: [{ id: 'ok', label: 'OK', primary: true }] }); }
+  function readFile(file) {
+    return new Promise(function (resolve, reject) {
+      var r = new FileReader();
+      var e = ext(file.name), asText = TEXT_EXT[e] || /^text\//.test(file.type);
+      r.onload = function () { resolve(String(r.result)); };
+      r.onerror = function () { reject(new Error('Couldn\u2019t read ' + file.name)); };
+      if (asText) r.readAsText(file); else r.readAsDataURL(file);
+    });
+  }
+  function toBlob(n) {
+    if (/^data:/.test(n.data || '')) {
+      var i = n.data.indexOf(','), meta = n.data.slice(5, i), raw = n.data.slice(i + 1);
+      var bin = /;base64/.test(meta) ? atob(raw) : decodeURIComponent(raw), arr = new Uint8Array(bin.length);
+      for (var j = 0; j < bin.length; j++) arr[j] = bin.charCodeAt(j) & 255;
+      return new Blob([/;base64/.test(meta) ? arr : bin], { type: meta.split(';')[0] });
+    }
+    return new Blob([n.data || ''], { type: n.mime || 'text/plain' });
+  }
+  function download(n) {
+    var url = URL.createObjectURL(toBlob(n)), a = el('a');
+    a.href = url; a.download = base(n.path); document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+  function openNode(n, how) {
+    if (!n) return;
+    var k = kind(n);
+    if (k === 'dir') A.open('files', { path: n.path });
+    else if (k === 'image') A.open('photos', { path: n.path });
+    else if (k === 'game' && how !== 'edit') playNode(n);
+    else if (k === 'text' || k === 'game') A.open('editor', { path: n.path });
+    else download(n);
+  }
+  function playNode(n) {
+    var f = new File([toBlob(n)], base(n.path), { type: 'text/html' });
+    if (!A.playFile(f)) A.notify('Couldn\u2019t start the game', 'Open it from Game Portal with Load Game instead.', IC.game);
+  }
+  function setWallpaper(n) {
+    A.setWallImage(n.data);
+    A.set('wallPath', n.path);
+    A.set('wall', 'photo');
+    A.notify('Wallpaper changed', base(n.path), IC.photos);
+  }
+
+  // ======================= Files =======================
+  defs.push({
+    id: 'files', title: 'Files', icon: IC.files, w: 760, h: 500, keywords: 'file manager explorer folders documents finder',
+    ready: function (app, api) {
+      A = api;
+      FS.ready(function () {
+        var p = api.get('wallPath', ''), n = p && FS.get(p);
+        if (api.get('wall', 'glow') === 'photo' && n) api.setWallImage(n.data);
+      });
+    },
+    build: function (app, api) {
+      A = api; app.minW = 340;
+      var cwd = '/Documents', sel = null, hist = [];
+      var root = el('div', 'byog-os-app byog-os-files');
+      var tb = el('div', 'byog-os-toolbar');
+      var bUp = button('byog-os-tool', '\u2191', 'Up one folder');
+      var path = el('div', 'byog-os-path'); path.setAttribute('aria-live', 'polite');
+      var bNewF = button('byog-os-tool', 'New folder'), bNew = button('byog-os-tool', 'New file'), bImp = button('byog-os-tool', 'Import');
+      var bRen = button('byog-os-tool', 'Rename'), bDel = button('byog-os-tool', 'Delete'), bDl = button('byog-os-tool', 'Download');
+      bNewF.id = 'byog-os-files-newfolder'; bNew.id = 'byog-os-files-newfile'; bImp.id = 'byog-os-files-import'; bRen.id = 'byog-os-files-rename'; bDel.id = 'byog-os-files-delete';
+      var imp = el('input'); imp.type = 'file'; imp.multiple = true; imp.hidden = true; imp.id = 'byog-os-files-input';
+      [bUp, path, bNewF, bNew, bImp, bRen, bDel, bDl, imp].forEach(function (x) { tb.appendChild(x); });
+      var main = el('div', 'byog-os-files-main');
+      var side = el('nav', 'byog-os-files-side'); side.setAttribute('aria-label', 'Places');
+      var grid = el('div', 'byog-os-files-grid'); grid.setAttribute('role', 'listbox'); grid.setAttribute('aria-label', 'Files'); grid.tabIndex = 0;
+      main.appendChild(side); main.appendChild(grid);
+      var status = el('div', 'byog-os-statusbar');
+      root.appendChild(tb); root.appendChild(main); root.appendChild(status);
+      app.body.appendChild(root);
+      [['/', 'Home'], ['/Documents', 'Documents'], ['/Pictures', 'Pictures'], ['/Games', 'Games']].forEach(function (pl) {
+        var b = button('byog-os-place', pl[1]); b.setAttribute('data-path', pl[0]);
+        b.insertBefore(icon(IC.folder), b.firstChild);
+        b.addEventListener('click', function () { go(pl[0]); });
+        side.appendChild(b);
+      });
+      function go(p) { if (!FS.get(p) || FS.get(p).type !== 'dir') p = '/'; cwd = p; sel = null; render(); }
+      function render() {
+        if (!FS.get(cwd)) cwd = '/';
+        path.textContent = cwd === '/' ? 'Home' : 'Home' + cwd.replace(/\//g, ' \u203a ');
+        bUp.disabled = cwd === '/';
+        Array.prototype.forEach.call(side.children, function (b) { b.classList.toggle('is-current', b.getAttribute('data-path') === cwd); });
+        grid.textContent = '';
+        var list = FS.list(cwd);
+        if (!list.length) grid.appendChild(el('p', 'byog-os-empty', cwd === '/Games' ? 'No games yet. Import an .html game here, then open it to play in Game Portal.' : 'This folder is empty.'));
+        list.forEach(function (n) {
+          var it = button('byog-os-fitem' + (n.path === sel ? ' is-selected' : ''));
+          it.setAttribute('role', 'option');
+          it.setAttribute('aria-selected', String(n.path === sel));
+          it.setAttribute('data-path', n.path);
+          it.title = base(n.path) + (n.type === 'dir' ? '' : ' \u00b7 ' + fmtSize(sizeOf(n)));
+          if (kind(n) === 'image') { var im = el('img', 'byog-os-fthumb'); im.alt = ''; im.src = n.data; im.loading = 'lazy'; it.appendChild(im); }
+          else it.appendChild(icon(nodeIcon(n)));
+          it.appendChild(el('span', 'byog-os-fname', base(n.path)));
+          it.addEventListener('click', function (e) {
+            if (api.narrow() || e.detail === 0) { openNode(n); return; }
+            sel = n.path; paintSel();
+          });
+          it.addEventListener('dblclick', function () { openNode(n); });
+          it.addEventListener('contextmenu', function (e) { e.preventDefault(); sel = n.path; paintSel(); itemMenu(n, e.clientX, e.clientY); });
+          grid.appendChild(it);
+        });
+        paintSel();
+      }
+      function paintSel() {
+        Array.prototype.forEach.call(grid.querySelectorAll('.byog-os-fitem'), function (x) { var on = x.getAttribute('data-path') === sel; x.classList.toggle('is-selected', on); x.setAttribute('aria-selected', String(on)); });
+        var n = sel && FS.get(sel);
+        bRen.disabled = bDel.disabled = !n; bDl.disabled = !n || n.type === 'dir';
+        var list = FS.list(cwd);
+        status.textContent = list.length + (list.length === 1 ? ' item' : ' items') + (n ? ' \u00b7 ' + base(n.path) + (n.type === 'dir' ? '' : ', ' + fmtSize(sizeOf(n))) : '') + (FS.persistent() ? '' : ' \u00b7 not saved (storage unavailable)');
+      }
+      function itemMenu(n, x, y) {
+        var k = kind(n);
+        api.showMenu(x, y, [
+          { label: k === 'game' ? 'Play in Game Portal' : 'Open', fn: function () { openNode(n); } },
+          k === 'game' && { label: 'Edit as text', fn: function () { openNode(n, 'edit'); } },
+          k === 'image' && { label: 'Set as wallpaper', fn: function () { setWallpaper(n); } },
+          '-',
+          { label: 'Rename', fn: rename },
+          { label: 'Duplicate', fn: function () { try { FS.move(n.path, uniqueName(cwd, base(n.path)), true); } catch (e) { fail(app, e); } } },
+          n.type !== 'dir' && { label: 'Download', fn: function () { download(n); } },
+          { label: 'Delete', fn: del }
+        ], base(n.path));
+      }
+      function newFolder() {
+        dialog(app, { title: 'New folder', value: base(uniqueName(cwd, 'New folder')), ok: 'Create' }).then(function (v) {
+          if (v == null) return;
+          try { var n = FS.mkdir(norm(checkName(v), cwd)); sel = n.path; render(); } catch (e) { fail(app, e); }
+        });
+      }
+      function newFile() {
+        dialog(app, { title: 'New text file', value: base(uniqueName(cwd, 'Untitled.txt')), ok: 'Create' }).then(function (v) {
+          if (v == null) return;
+          try { var p = norm(checkName(v), cwd); if (FS.get(p)) throw new Error(base(p) + ' already exists.'); var n = FS.write(p, '', 'text/plain'); sel = n.path; render(); api.open('editor', { path: n.path }); } catch (e) { fail(app, e); }
+        });
+      }
+      function rename() {
+        var n = sel && FS.get(sel); if (!n) return;
+        dialog(app, { title: 'Rename', value: base(n.path), ok: 'Rename' }).then(function (v) {
+          if (v == null || v.trim() === base(n.path)) return;
+          try { sel = FS.move(n.path, norm(checkName(v), parent(n.path))); render(); } catch (e) { fail(app, e); }
+        });
+      }
+      function del() {
+        var n = sel && FS.get(sel); if (!n) return;
+        var many = n.type === 'dir' && FS.list(n.path).length;
+        dialog(app, { title: 'Delete ' + base(n.path) + '?', text: many ? 'The folder and everything in it will be deleted from this browser.' : 'It will be deleted from this browser.', choices: [{ id: 'del', label: 'Delete', primary: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (c) {
+          if (c !== 'del') return;
+          try { FS.remove(n.path, true); sel = null; render(); api.notify('Deleted', base(n.path), IC.files); } catch (e) { fail(app, e); }
+        });
+      }
+      bUp.addEventListener('click', function () { go(parent(cwd)); });
+      bNewF.addEventListener('click', newFolder);
+      bNew.addEventListener('click', newFile);
+      bRen.addEventListener('click', rename);
+      bDel.addEventListener('click', del);
+      bDl.addEventListener('click', function () { var n = sel && FS.get(sel); if (n && n.type !== 'dir') download(n); });
+      bImp.addEventListener('click', function () { imp.click(); });
+      imp.addEventListener('change', function () {
+        var files = Array.prototype.slice.call(imp.files || []), dir = cwd, done = 0;
+        files.forEach(function (f) {
+          if (f.size > MAX_FILE) { fail(app, new Error(f.name + ' is too big (the limit is 8 MB).')); return; }
+          readFile(f).then(function (data) {
+            FS.write(uniqueName(dir, f.name), data, f.type || undefined);
+            done++;
+            if (done === 1) api.notify('Imported', f.name + ' was added to ' + (dir === '/' ? 'Home' : base(dir)) + '.', IC.files);
+          }).catch(function (e) { fail(app, e); });
+        });
+        imp.value = '';
+      });
+      grid.addEventListener('keydown', function (e) {
+        var list = FS.list(cwd), i = list.findIndex(function (n) { return n.path === sel; });
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); sel = (list[Math.min(list.length - 1, i + 1)] || {}).path || null; paintSel(); focusSel(); }
+        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); sel = (list[Math.max(0, i - 1)] || {}).path || null; paintSel(); focusSel(); }
+        else if (e.key === 'Delete') { e.preventDefault(); del(); }
+        else if (e.key === 'F2') { e.preventDefault(); rename(); }
+        else if (e.key === 'Backspace' && cwd !== '/') { e.preventDefault(); go(parent(cwd)); }
+      });
+      function focusSel() { var x = sel && grid.querySelector('[data-path="' + sel.replace(/"/g, '\\"') + '"]'); if (x) x.focus(); }
+      grid.addEventListener('contextmenu', function (e) {
+        if (e.target.closest('.byog-os-fitem')) return;
+        e.preventDefault();
+        api.showMenu(e.clientX, e.clientY, [{ label: 'New folder', fn: newFolder }, { label: 'New text file', fn: newFile }, { label: 'Import files', fn: function () { imp.click(); } }], 'Folder');
+      });
+      grid.addEventListener('click', function (e) { if (!e.target.closest('.byog-os-fitem')) { sel = null; paintSel(); } });
+      app.onArg = function (arg) {
+        if (arg && arg.path) go(arg.path);
+        if (arg && arg.action === 'newfolder') FS.ready(newFolder);
+      };
+      FS.watch(function () { if (app.open) render(); });
+      FS.ready(render);
+    }
+  });
+
+  // ======================= Text Editor =======================
+  defs.push({
+    id: 'editor', title: 'Text Editor', icon: IC.editor, w: 680, h: 480, keywords: 'notepad notes write text document txt',
+    build: function (app, api) {
+      A = api;
+      var file = null, dirty = false;
+      var root = el('div', 'byog-os-app byog-os-editor');
+      var tb = el('div', 'byog-os-toolbar');
+      var bNew = button('byog-os-tool', 'New'), bOpen = button('byog-os-tool', 'Open'), bSave = button('byog-os-tool', 'Save'), bAs = button('byog-os-tool', 'Save as');
+      bNew.id = 'byog-os-editor-new'; bOpen.id = 'byog-os-editor-open'; bSave.id = 'byog-os-editor-save'; bAs.id = 'byog-os-editor-saveas';
+      var name = el('div', 'byog-os-path');
+      [bNew, bOpen, bSave, bAs, name].forEach(function (x) { tb.appendChild(x); });
+      var ta = el('textarea', 'byog-os-textarea'); ta.id = 'byog-os-editor-text'; ta.spellcheck = true; ta.setAttribute('aria-label', 'Text');
+      var status = el('div', 'byog-os-statusbar');
+      root.appendChild(tb); root.appendChild(ta); root.appendChild(status);
+      app.body.appendChild(root);
+      function paint() {
+        name.textContent = (file ? base(file) : 'Untitled') + (dirty ? ' \u2022 edited' : '');
+        app.frame.querySelector('.byog-os-titletext').textContent = (dirty ? '\u2022 ' : '') + (file ? base(file) : 'Untitled') + ' \u2013 Text Editor';
+        var t = ta.value, words = (t.match(/\S+/g) || []).length;
+        status.textContent = words + (words === 1 ? ' word' : ' words') + ' \u00b7 ' + t.length + ' characters' + (file ? ' \u00b7 ' + file : '');
+      }
+      function load(p) { var n = FS.get(p); if (!n) return fail(app, new Error('That file no longer exists.')); file = p; ta.value = /^data:/.test(n.data || '') ? '' : (n.data || ''); dirty = false; paint(); ta.focus(); }
+      function guard() { return dirty ? dialog(app, { title: 'Save changes?', text: (file ? base(file) : 'This document') + ' has changes that aren\u2019t saved.', choices: [{ id: 'save', label: 'Save', primary: true }, { id: 'discard', label: 'Don\u2019t save', danger: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (c) { return c === 'save' ? save().then(function (ok) { return ok; }) : c === 'discard'; }) : Promise.resolve(true); }
+      function save(as) {
+        if (file && !as) {
+          try { FS.write(file, ta.value, 'text/plain'); dirty = false; paint(); api.notify('Saved', base(file), IC.editor); return Promise.resolve(true); } catch (e) { fail(app, e); return Promise.resolve(false); }
+        }
+        return dialog(app, { title: 'Save as', text: 'Name it, or type a path such as /Documents/notes.txt.', value: file || base(uniqueName('/Documents', 'Untitled.txt')), ok: 'Save' }).then(function (v) {
+          if (v == null) return false;
+          var p = norm(v, '/Documents');
+          try {
+            if (FS.get(p) && p !== file && FS.get(p).type === 'dir') throw new Error(base(p) + ' is a folder.');
+            FS.write(p, ta.value, 'text/plain'); file = p; dirty = false; paint(); api.notify('Saved', base(p), IC.editor); return true;
+          } catch (e) { fail(app, e); return false; }
+        });
+      }
+      function pick() {
+        var texts = FS.all().filter(function (n) { var k = kind(n); return k === 'text' || k === 'game'; }).sort(function (a, b) { return a.path.localeCompare(b.path); });
+        var choices = texts.slice(0, 30).map(function (n, i) { return { id: n.path, label: n.path, primary: i === 0 }; });
+        choices.push({ id: 'cancel', label: 'Cancel' });
+        dialog(app, { title: 'Open a file', text: texts.length ? 'Text files in your desktop files:' : 'There are no text files yet.', choices: choices }).then(function (c) { if (c && c !== 'cancel') guard().then(function (ok) { if (ok) load(c); }); });
+      }
+      ta.addEventListener('input', function () { if (!dirty) { dirty = true; } paint(); });
+      ta.addEventListener('keydown', function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(e.shiftKey); }
+        else if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey) { e.preventDefault(); var s0 = ta.selectionStart; ta.setRangeText('  ', s0, ta.selectionEnd, 'end'); dirty = true; paint(); }
+      });
+      bNew.addEventListener('click', function () { guard().then(function (ok) { if (ok) { file = null; ta.value = ''; dirty = false; paint(); ta.focus(); } }); });
+      bOpen.addEventListener('click', pick);
+      bSave.addEventListener('click', function () { save(); });
+      bAs.addEventListener('click', function () { save(true); });
+      app.beforeClose = function () {
+        if (!dirty) return true;
+        guard().then(function (ok) { if (ok) { dirty = false; api.close('editor', true); } });
+        return false;
+      };
+      app.onClose = function () { file = null; ta.value = ''; dirty = false; paint(); };
+      app.onArg = function (arg) {
+        FS.ready(function () {
+          if (arg && arg.path && arg.path !== file) guard().then(function (ok) { if (ok) load(arg.path); });
+          else if (arg && arg.action === 'new') guard().then(function (ok) { if (ok) { file = null; ta.value = ''; dirty = false; paint(); ta.focus(); } });
+        });
+      };
+      paint();
+    }
+  });
+
+  // ======================= Photos =======================
+  defs.push({
+    id: 'photos', title: 'Photos', icon: IC.photos, w: 760, h: 520, keywords: 'pictures images gallery viewer wallpaper',
+    build: function (app, api) {
+      A = api;
+      var list = [], cur = -1;
+      var root = el('div', 'byog-os-app byog-os-photos');
+      var tb = el('div', 'byog-os-toolbar');
+      var bBack = button('byog-os-tool', 'All photos'), bPrev = button('byog-os-tool', '\u2039', 'Previous photo'), bNext = button('byog-os-tool', '\u203a', 'Next photo');
+      var title = el('div', 'byog-os-path'), bWall = button('byog-os-tool', 'Set as wallpaper'), bImp = button('byog-os-tool', 'Import');
+      bBack.id = 'byog-os-photos-back'; bWall.id = 'byog-os-photos-wall'; bNext.id = 'byog-os-photos-next';
+      var imp = el('input'); imp.type = 'file'; imp.accept = 'image/*'; imp.multiple = true; imp.hidden = true;
+      [bBack, bPrev, bNext, title, bWall, bImp, imp].forEach(function (x) { tb.appendChild(x); });
+      var grid = el('div', 'byog-os-photos-grid');
+      var view = el('div', 'byog-os-photos-view'); view.hidden = true;
+      var big = el('img', 'byog-os-photos-img'); big.alt = '';
+      view.appendChild(big);
+      big.title = 'Click to zoom';
+      big.addEventListener('click', function () { var z = !view.classList.contains('is-zoom'); view.classList.toggle('is-zoom', z); big.title = z ? 'Click to fit' : 'Click to zoom'; });
+      root.appendChild(tb); root.appendChild(grid); root.appendChild(view);
+      app.body.appendChild(root);
+      function collect() { list = FS.all().filter(function (n) { return kind(n) === 'image'; }).sort(function (a, b) { return a.path.localeCompare(b.path); }); }
+      function render() {
+        collect();
+        var viewing = cur >= 0 && list[cur];
+        grid.hidden = !!viewing; view.hidden = !viewing;
+        bBack.hidden = bPrev.hidden = bNext.hidden = bWall.hidden = !viewing;
+        if (viewing) {
+          view.classList.remove('is-zoom');
+          big.src = list[cur].data; big.alt = base(list[cur].path); title.textContent = base(list[cur].path) + ' (' + (cur + 1) + ' of ' + list.length + ')';
+          return;
+        }
+        title.textContent = list.length + (list.length === 1 ? ' photo' : ' photos');
+        grid.textContent = '';
+        if (!list.length) grid.appendChild(el('p', 'byog-os-empty', 'No pictures yet. Use Import to add some from your device.'));
+        list.forEach(function (n, i) {
+          var b = button('byog-os-photo', null, base(n.path));
+          var im = el('img'); im.src = n.data; im.alt = ''; im.loading = 'lazy';
+          b.appendChild(im); b.appendChild(el('span', '', base(n.path)));
+          b.addEventListener('click', function () { cur = i; render(); });
+          b.addEventListener('contextmenu', function (e) { e.preventDefault(); api.showMenu(e.clientX, e.clientY, [{ label: 'View', fn: function () { cur = i; render(); } }, { label: 'Set as wallpaper', fn: function () { setWallpaper(n); } }, { label: 'Show in Files', fn: function () { api.open('files', { path: parent(n.path) }); } }], base(n.path)); });
+          grid.appendChild(b);
+        });
+      }
+      function step(d) { if (!list.length) return; cur = (cur + d + list.length) % list.length; render(); }
+      bBack.addEventListener('click', function () { cur = -1; render(); });
+      bPrev.addEventListener('click', function () { step(-1); });
+      bNext.addEventListener('click', function () { step(1); });
+      bWall.addEventListener('click', function () { if (list[cur]) setWallpaper(list[cur]); });
+      bImp.addEventListener('click', function () { imp.click(); });
+      imp.addEventListener('change', function () {
+        Array.prototype.slice.call(imp.files || []).forEach(function (f) {
+          if (f.size > MAX_FILE) { fail(app, new Error(f.name + ' is too big (the limit is 8 MB).')); return; }
+          readFile(f).then(function (d) { FS.write(uniqueName('/Pictures', f.name), d, f.type); }).catch(function (e) { fail(app, e); });
+        });
+        imp.value = '';
+      });
+      root.tabIndex = -1;
+      root.addEventListener('keydown', function (e) {
+        if (cur < 0) return;
+        if (e.key === 'ArrowRight') { e.preventDefault(); step(1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cur = -1; render(); }
+      });
+      app.onArg = function (arg) {
+        FS.ready(function () { collect(); if (arg && arg.path) { cur = list.findIndex(function (n) { return n.path === arg.path; }); render(); root.focus({ preventScroll: true }); } });
+      };
+      app.onClose = function () { cur = -1; };
+      FS.watch(function () { if (app.open) { var p = list[cur] && list[cur].path; collect(); cur = p ? list.findIndex(function (n) { return n.path === p; }) : -1; render(); } });
+      FS.ready(render);
+    }
+  });
+
+  // ======================= Terminal =======================
+  defs.push({
+    id: 'terminal', title: 'Terminal', icon: IC.terminal, w: 680, h: 420, keywords: 'command line shell console prompt cli',
+    build: function (app, api) {
+      A = api;
+      var cwd = '/', hist = [], hi = 0;
+      var root = el('div', 'byog-os-app byog-os-term');
+      var out = el('div', 'byog-os-term-out'); out.setAttribute('role', 'log'); out.setAttribute('aria-live', 'polite');
+      var line = el('form', 'byog-os-term-line');
+      var ps = el('span', 'byog-os-term-ps');
+      var inp = el('input', 'byog-os-term-in'); inp.id = 'byog-os-term-input'; inp.autocomplete = 'off'; inp.spellcheck = false; inp.setAttribute('aria-label', 'Command'); inp.setAttribute('autocapitalize', 'off');
+      line.appendChild(ps); line.appendChild(inp);
+      root.appendChild(out); root.appendChild(line);
+      app.body.appendChild(root);
+      root.addEventListener('click', function () { if (!window.getSelection || !String(window.getSelection())) inp.focus(); });
+      function who() { var u = api.user(); return u && u.username ? String(u.username) : 'guest'; }
+      function prompt() { return who() + '@uiohjo:' + (cwd === '/' ? '~' : '~' + cwd) + '$'; }
+      function print(t, cls) { var d = el('div', 'byog-os-term-row' + (cls ? ' ' + cls : ''), t); out.appendChild(d); out.scrollTop = out.scrollHeight; }
+      function paintPs() { ps.textContent = prompt() + ' '; }
+      function need(a, n, usage) { if (a.length < n) throw new Error('usage: ' + usage); }
+      function dir(p) { var n = FS.get(p); if (!n) throw new Error(base(p) + ': no such file or folder'); return n; }
+      var CMDS = {
+        help: ['help', 'list the commands', function () {
+          Object.keys(CMDS).forEach(function (k) { print('  ' + (CMDS[k][0] + '                    ').slice(0, 22) + CMDS[k][1]); });
+          print('Files are the same ones the Files program shows. This is a pretend shell; nothing runs on your computer.');
+        }],
+        ls: ['ls [folder]', 'list a folder', function (a) {
+          var p = norm(a[0] || '.', cwd), n = dir(p);
+          if (n.type !== 'dir') { print(base(p)); return; }
+          var l = FS.list(p);
+          if (!l.length) return;
+          print(l.map(function (x) { return base(x.path) + (x.type === 'dir' ? '/' : ''); }).join('   '));
+        }],
+        cd: ['cd [folder]', 'change folder', function (a) { var p = norm(a[0] || '~', cwd), n = dir(p); if (n.type !== 'dir') throw new Error(base(p) + ': not a folder'); cwd = p; }],
+        pwd: ['pwd', 'show the current folder', function () { print(cwd); }],
+        cat: ['cat <file>', 'show a text file', function (a) {
+          need(a, 1, 'cat <file>'); var n = dir(norm(a[0], cwd));
+          if (n.type === 'dir') throw new Error(a[0] + ': is a folder');
+          if (/^data:/.test(n.data || '')) throw new Error(a[0] + ': not a text file (try: open ' + a[0] + ')');
+          String(n.data || '').split('\n').forEach(function (l) { print(l); });
+        }],
+        echo: ['echo <text> [> file]', 'print text, or write it to a file', function (a, raw) {
+          var m = raw.match(/^(.*?)(>>?)\s*(\S+)\s*$/);
+          if (!m) { print(raw); return; }
+          var p = norm(m[3], cwd), prev = FS.get(p), text = m[1].replace(/^\s*["']?|["']?\s*$/g, '');
+          FS.write(p, (m[2] === '>>' && prev && prev.data && !/^data:/.test(prev.data) ? prev.data + '\n' : '') + text, 'text/plain');
+        }],
+        touch: ['touch <file>', 'make an empty file', function (a) { need(a, 1, 'touch <file>'); a.forEach(function (x) { var p = norm(x, cwd); if (!FS.get(p)) FS.write(p, '', 'text/plain'); }); }],
+        mkdir: ['mkdir <folder>', 'make a folder', function (a) { need(a, 1, 'mkdir <folder>'); a.forEach(function (x) { FS.mkdir(norm(x, cwd)); }); }],
+        rm: ['rm [-r] <path>', 'delete a file (-r for folders)', function (a) {
+          var r = a[0] === '-r' || a[0] === '-rf'; if (r) a = a.slice(1);
+          need(a, 1, 'rm [-r] <path>');
+          a.forEach(function (x) { var p = norm(x, cwd), n = dir(p); if (n.type === 'dir' && !r) throw new Error(x + ': is a folder (use rm -r)'); FS.remove(p, true); if (cwd === p || cwd.indexOf(p + '/') === 0) cwd = parent(p); });
+        }],
+        mv: ['mv <from> <to>', 'move or rename', function (a) { need(a, 2, 'mv <from> <to>'); FS.move(norm(a[0], cwd), norm(a[1], cwd)); }],
+        cp: ['cp <from> <to>', 'copy', function (a) { need(a, 2, 'cp <from> <to>'); FS.move(norm(a[0], cwd), norm(a[1], cwd), true); }],
+        tree: ['tree', 'show folders and files below here', function () {
+          (function walk(p, pad) { FS.list(p).forEach(function (n) { print(pad + base(n.path) + (n.type === 'dir' ? '/' : '')); if (n.type === 'dir') walk(n.path, pad + '  '); }); })(cwd, '');
+        }],
+        open: ['open <file|program>', 'open a file or a program', function (a) {
+          need(a, 1, 'open <file|program>');
+          var p = norm(a[0], cwd), n = FS.get(p);
+          if (n) { openNode(n); return; }
+          var q = a.join(' ').toLowerCase(), hit = api.programs().filter(function (x) { return x.id === q || x.title.toLowerCase() === q || x.title.toLowerCase().split(' ')[0] === q; })[0];
+          if (!hit) throw new Error(a[0] + ': no such file or program');
+          api.open(hit.id);
+        }],
+        edit: ['edit <file>', 'open a file in Text Editor', function (a) { need(a, 1, 'edit <file>'); var p = norm(a[0], cwd); if (!FS.get(p)) FS.write(p, '', 'text/plain'); api.open('editor', { path: p }); }],
+        date: ['date', 'show the date and time', function () { print(new Date().toString()); }],
+        whoami: ['whoami', 'show who is signed in', function () { print(who()); }],
+        uname: ['uname', 'show the system name', function () { print('Uiohjo OS (browser desktop) on ' + (navigator.platform || 'the web')); }],
+        history: ['history', 'show earlier commands', function () { hist.forEach(function (c, i) { print('  ' + (i + 1) + '  ' + c); }); }],
+        clear: ['clear', 'clear the screen', function () { out.textContent = ''; }]
+      };
+      function run(raw) {
+        raw = raw.trim();
+        print(prompt() + ' ' + raw, 'is-cmd');
+        if (!raw) return;
+        hist.push(raw); if (hist.length > 100) hist.shift(); hi = hist.length;
+        var sp = raw.indexOf(' '), cmd = (sp < 0 ? raw : raw.slice(0, sp)).toLowerCase(), rest = sp < 0 ? '' : raw.slice(sp + 1).trim();
+        var args = (rest.match(/"[^"]*"|'[^']*'|\S+/g) || []).map(function (x) { return x.replace(/^["']|["']$/g, ''); });
+        var c = CMDS[cmd];
+        if (!c) { print(cmd + ': command not found. Type help for the list.', 'is-err'); return; }
+        try { c[2](args, rest); } catch (e) { print(cmd + ': ' + (e && e.message ? e.message : e), 'is-err'); }
+        paintPs();
+      }
+      line.addEventListener('submit', function (e) { e.preventDefault(); var v = inp.value; inp.value = ''; run(v); paintPs(); });
+      inp.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowUp') { e.preventDefault(); if (hi > 0) { hi--; inp.value = hist[hi]; } }
+        else if (e.key === 'ArrowDown') { e.preventDefault(); if (hi < hist.length) { hi++; inp.value = hist[hi] || ''; } }
+        else if (e.key === 'Tab') {
+          e.preventDefault();
+          var parts = inp.value.split(' '), last = parts[parts.length - 1];
+          if (parts.length === 1) { var cm = Object.keys(CMDS).filter(function (k) { return k.indexOf(last) === 0; }); if (cm.length === 1) inp.value = cm[0] + ' '; else if (cm.length) print(cm.join('   ')); return; }
+          var d = last.lastIndexOf('/'), dirp = norm(d >= 0 ? last.slice(0, d + 1) || '/' : '.', cwd), pre = d >= 0 ? last.slice(d + 1) : last;
+          var m = FS.get(dirp) ? FS.list(dirp).filter(function (n) { return base(n.path).toLowerCase().indexOf(pre.toLowerCase()) === 0; }) : [];
+          if (m.length === 1) { parts[parts.length - 1] = (d >= 0 ? last.slice(0, d + 1) : '') + base(m[0].path) + (m[0].type === 'dir' ? '/' : ''); inp.value = parts.join(' '); }
+          else if (m.length) print(m.map(function (n) { return base(n.path); }).join('   '));
+        }
+        else if (e.key.toLowerCase() === 'l' && e.ctrlKey) { e.preventDefault(); out.textContent = ''; }
+      });
+      app.onArg = function () {};
+      var greeted = false;
+      var oldLaunch = app.launch;
+      app.onOpen = function () {
+        if (!greeted) { greeted = true; print('Uiohjo OS terminal. Type help to see the commands.'); }
+        paintPs(); setTimeout(function () { inp.focus({ preventScroll: true }); }, 0);
+      };
+      paintPs();
+      app._run = run; // used by the local tests only
+    }
+  });
+
+  // ======================= Calculator =======================
+  defs.push({
+    id: 'calculator', title: 'Calculator', icon: IC.calc, w: 320, h: 470, keywords: 'calc math numbers add sum',
+    build: function (app, api) {
+      A = api; app.minW = 260; app.minH = 380;
+      var cur = '0', acc = null, op = null, fresh = true, expr = '';
+      var root = el('div', 'byog-os-app byog-os-calc');
+      root.tabIndex = 0;
+      var ex = el('div', 'byog-os-calc-expr'); ex.setAttribute('aria-hidden', 'true');
+      var disp = el('output', 'byog-os-calc-disp', '0'); disp.id = 'byog-os-calc-display'; disp.setAttribute('aria-live', 'polite');
+      var pad = el('div', 'byog-os-calc-pad');
+      root.appendChild(ex); root.appendChild(disp); root.appendChild(pad);
+      app.body.appendChild(root);
+      var SYM = { '+': '+', '-': '\u2212', '*': '\u00d7', '/': '\u00f7' };
+      function fmt(n) {
+        if (!isFinite(n)) return 'Error';
+        var s = String(Number(n.toPrecision(12)));
+        if (s.length > 14) s = n.toExponential(8).replace(/\.?0+e/, 'e');
+        return s;
+      }
+      function calc(a, o, b) { return o === '+' ? a + b : o === '-' ? a - b : o === '*' ? a * b : b === 0 ? NaN : a / b; }
+      function paint() { disp.textContent = cur; ex.textContent = expr; }
+      function press(k) {
+        if (cur === 'Error' && k !== 'C') { cur = '0'; acc = null; op = null; fresh = true; expr = ''; }
+        if (/^[0-9]$/.test(k)) { if (fresh) { cur = k; fresh = false; } else if (cur.replace(/[-.]/g, '').length < 15) cur = cur === '0' ? k : cur === '-0' ? '-' + k : cur + k; }
+        else if (k === '.') { if (fresh) { cur = '0.'; fresh = false; } else if (cur.indexOf('.') < 0) cur += '.'; }
+        else if (SYM[k]) {
+          if (op && !fresh) { cur = fmt(calc(acc, op, parseFloat(cur))); }
+          acc = parseFloat(cur); op = k; fresh = true; expr = cur === 'Error' ? '' : cur + ' ' + SYM[k];
+          if (cur === 'Error') { acc = null; op = null; }
+        }
+        else if (k === '=') {
+          if (op) { var b = parseFloat(cur); expr = fmt(acc) + ' ' + SYM[op] + ' ' + fmt(b) + ' ='; cur = fmt(calc(acc, op, b)); acc = null; op = null; fresh = true; }
+        }
+        else if (k === 'C') { cur = '0'; acc = null; op = null; fresh = true; expr = ''; }
+        else if (k === 'back') { if (!fresh) { cur = cur.length > 1 && cur !== '-0' ? cur.slice(0, -1) : '0'; if (cur === '-') cur = '0'; } }
+        else if (k === 'neg') { cur = cur.charAt(0) === '-' ? cur.slice(1) : (cur === '0' ? cur : '-' + cur); }
+        else if (k === '%') { cur = fmt(parseFloat(cur) / 100); fresh = true; }
+        paint();
+      }
+      [['C', 'C', 'fn'], ['neg', '\u00b1', 'fn'], ['%', '%', 'fn'], ['/', '\u00f7', 'op'],
+       ['7', '7'], ['8', '8'], ['9', '9'], ['*', '\u00d7', 'op'],
+       ['4', '4'], ['5', '5'], ['6', '6'], ['-', '\u2212', 'op'],
+       ['1', '1'], ['2', '2'], ['3', '3'], ['+', '+', 'op'],
+       ['back', '\u232b', 'fn'], ['0', '0'], ['.', '.'], ['=', '=', 'eq']].forEach(function (k) {
+        var b = button('byog-os-calc-key' + (k[2] ? ' is-' + k[2] : ''), k[1], k[0] === 'back' ? 'Backspace' : k[0] === 'neg' ? 'Change sign' : k[0] === 'C' ? 'Clear' : null);
+        b.setAttribute('data-key', k[0]);
+        b.addEventListener('click', function () { press(k[0]); });
+        pad.appendChild(b);
+      });
+      root.addEventListener('keydown', function (e) {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+        var k = e.key, map = { Enter: '=', '=': '=', Backspace: 'back', Escape: 'C', Delete: 'C', ',': '.', x: '*', X: '*' };
+        k = map[k] || k;
+        if (/^[0-9]$/.test(k) || SYM[k] || k === '.' || k === '=' || k === 'C' || k === 'back' || k === '%') {
+          e.preventDefault(); if (e.key === 'Escape') e.stopPropagation(); press(k);
+        }
+      });
+      app.onOpen = function () { setTimeout(function () { root.focus({ preventScroll: true }); }, 0); };
+      paint();
+    }
+  });
+
+  // ======================= Settings =======================
+  defs.push({
+    id: 'settings', title: 'Settings', icon: IC.settings, w: 560, h: 560, group: 'system', keywords: 'preferences options theme wallpaper sound clock notifications personalize control panel dark light',
+    build: function (app, api) {
+      A = api;
+      var root = el('div', 'byog-os-app byog-os-settings');
+      app.body.appendChild(root);
+      function section(t) { var s = el('section', 'byog-os-set-sec'); s.appendChild(el('h3', '', t)); root.appendChild(s); return s; }
+      function check(sec, id, label, get, set) {
+        var l = el('label', 'byog-os-check'), i = el('input'); i.type = 'checkbox'; i.id = id;
+        l.appendChild(i); l.appendChild(el('span', '', label)); sec.appendChild(l);
+        i.addEventListener('change', function () { set(i.checked); });
+        syncers.push(function () { i.checked = !!get(); });
+        return i;
+      }
+      function radios(sec, name, label, opts, get, set) {
+        var g = el('div', 'byog-os-radios'); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', label);
+        opts.forEach(function (o) {
+          var l = el('label', 'byog-os-radio'), i = el('input'); i.type = 'radio'; i.name = name; i.value = o.id; i.id = 'byog-os-set-' + name + '-' + o.id;
+          l.appendChild(i); l.appendChild(el('span', '', o.label)); g.appendChild(l);
+          i.addEventListener('change', function () { if (i.checked) set(o.id); });
+        });
+        sec.appendChild(el('p', 'byog-os-set-label', label)); sec.appendChild(g);
+        syncers.push(function () { var v = get(); Array.prototype.forEach.call(g.querySelectorAll('input'), function (i) { i.checked = i.value === v; }); });
+      }
+      var syncers = [];
+      var s1 = section('Appearance');
+      radios(s1, 'mode', 'Site theme (also changes the Game Portal page)', [{ id: 'dark', label: 'Dark' }, { id: 'light', label: 'Light' }],
+        function () { return api.siteLight() ? 'light' : 'dark'; }, function (v) { api.setSiteLight(v === 'light'); sync(); });
+      s1.appendChild(el('p', 'byog-os-set-label', 'Desktop color'));
+      var sw = el('div', 'byog-os-swatches'); sw.setAttribute('role', 'radiogroup'); sw.setAttribute('aria-label', 'Desktop color');
+      api.themes.forEach(function (t) {
+        var b = button('byog-os-swatch byog-os-swatch--lg', null, t.label);
+        b.style.setProperty('--sw', t.accent); b.title = t.label; b.setAttribute('role', 'radio'); b.setAttribute('data-theme', t.id);
+        b.appendChild(el('span', '', t.label));
+        b.addEventListener('click', function () { api.set('theme', t.id); });
+        sw.appendChild(b);
+      });
+      s1.appendChild(sw);
+      syncers.push(function () { var cur = api.get('theme', 'pink'); Array.prototype.forEach.call(sw.children, function (b) { b.setAttribute('aria-checked', String(b.getAttribute('data-theme') === cur)); }); });
+      var wallOpts = api.walls.slice();
+      wallOpts.push({ id: 'photo', label: 'Photo' });
+      radios(s1, 'wall', 'Wallpaper', wallOpts, function () { return api.get('wall', 'glow'); }, function (v) {
+        if (v === 'photo') {
+          var n = FS.get(api.get('wallPath', ''));
+          if (!n) { sync(); api.open('photos'); api.notify('Pick a photo', 'Open a picture in Photos and choose Set as wallpaper.', IC.photos); return; }
+          api.setWallImage(n.data);
+        }
+        api.set('wall', v);
+      });
+      var up = button('byog-os-btn byog-os-btn--ghost', 'Upload a wallpaper picture');
+      up.id = 'byog-os-set-wallupload';
+      var upIn = el('input'); upIn.type = 'file'; upIn.accept = 'image/*'; upIn.hidden = true;
+      up.addEventListener('click', function () { upIn.click(); });
+      upIn.addEventListener('change', function () {
+        var f = upIn.files && upIn.files[0]; upIn.value = '';
+        if (!f) return;
+        if (f.size > MAX_FILE) { fail(app, new Error(f.name + ' is too big (the limit is 8 MB).')); return; }
+        readFile(f).then(function (d) { FS.ready(function () { try { setWallpaper(FS.write(uniqueName('/Pictures', f.name), d, f.type)); } catch (e) { fail(app, e); } }); }).catch(function (e) { fail(app, e); });
+      });
+      s1.appendChild(up); s1.appendChild(upIn);
+      var s2 = section('Sound');
+      check(s2, 'byog-os-set-sfx', 'Sound effects for windows and menus', api.sfxOn, function (v) { api.setSfx(v); });
+      var s3 = section('Clock');
+      check(s3, 'byog-os-set-clock24', 'Use 24-hour time', function () { return api.get('clock24', false); }, function (v) { api.set('clock24', v); });
+      check(s3, 'byog-os-set-widget', 'Show the clock and welcome card on the desktop', function () { return api.get('widget', true) !== false; }, function (v) { api.set('widget', v); });
+      var s4 = section('Notifications');
+      check(s4, 'byog-os-set-dnd', 'Do not disturb (keep them in the notification center, no pop-ups)', function () { return api.get('dnd', false); }, function (v) { api.set('dnd', v); });
+      var test = button('byog-os-btn byog-os-btn--ghost', 'Send a test notification');
+      test.addEventListener('click', function () { api.notify('Test notification', 'Notifications show here and in the bell menu.', IC.settings); });
+      s4.appendChild(test);
+      var s5 = section('Desktop');
+      var arr = button('byog-os-btn byog-os-btn--ghost', 'Arrange desktop icons');
+      arr.addEventListener('click', function () { api.resetIcons(); });
+      s5.appendChild(arr);
+      var sk = section('Keyboard shortcuts');
+      var kl = el('dl', 'byog-os-about-list');
+      [['Alt + \u0060', 'Switch windows (hold Alt, press again to move)'], ['Right-click', 'Menus on the desktop, icons, title bars and the dock'],
+       ['Shift + F10', 'Desktop menu from the keyboard'], ['Type in Start', 'Search programs and settings'], ['Esc', 'Close menus, task view and dialogs'],
+       ['Ctrl + S', 'Save in Text Editor'], ['Tab', 'Complete names in Terminal'], ['F2 / Delete', 'Rename or delete in Files']].forEach(function (r) {
+        kl.appendChild(el('dt', '', r[0])); kl.appendChild(el('dd', '', r[1]));
+      });
+      sk.appendChild(kl);
+      var sb = section('Back up desktop settings');
+      sb.appendChild(el('p', 'byog-os-set-note', 'Save your desktop look and preferences to a file, or load them on another browser. Files and game saves are not included.'));
+      var bEx = button('byog-os-btn byog-os-btn--ghost', 'Export settings'), bIm = button('byog-os-btn byog-os-btn--ghost', 'Import settings');
+      bEx.id = 'byog-os-set-export'; bIm.id = 'byog-os-set-import';
+      var imIn = el('input'); imIn.type = 'file'; imIn.accept = '.json,application/json'; imIn.hidden = true;
+      var KEYS = ['theme', 'wall', 'clock24', 'widget', 'dnd'];
+      bEx.addEventListener('click', function () {
+        var o = { app: 'uiohjo-os-desktop', version: 1, sfx: api.sfxOn() };
+        KEYS.forEach(function (k) { var v = api.get(k); if (v !== undefined) o[k] = v; });
+        download({ path: '/desktop-settings.json', mime: 'application/json', data: JSON.stringify(o, null, 2) });
+      });
+      bIm.addEventListener('click', function () { imIn.click(); });
+      imIn.addEventListener('change', function () {
+        var f = imIn.files && imIn.files[0]; imIn.value = '';
+        if (!f) return;
+        f.text().then(function (t) {
+          var o = JSON.parse(t);
+          if (!o || o.app !== 'uiohjo-os-desktop') throw new Error('That isn’t a desktop settings file.');
+          if (typeof o.theme === 'string' && api.themes.some(function (x) { return x.id === o.theme; })) api.set('theme', o.theme);
+          if (typeof o.wall === 'string' && (o.wall !== 'photo' || FS.get(api.get('wallPath', ''))) && (o.wall === 'photo' || api.walls.some(function (x) { return x.id === o.wall; }))) api.set('wall', o.wall);
+          ['clock24', 'widget', 'dnd'].forEach(function (k) { if (typeof o[k] === 'boolean') api.set(k, o[k]); });
+          if (typeof o.sfx === 'boolean') api.setSfx(o.sfx);
+          api.notify('Settings imported', f.name, IC.settings);
+        }).catch(function (e) { fail(app, e instanceof SyntaxError ? new Error('That file couldn’t be read.') : e); });
+      });
+      sb.appendChild(bEx); sb.appendChild(bIm); sb.appendChild(imIn);
+      var s6 = section('Storage');
+      var used = el('p', 'byog-os-set-note');
+      s6.appendChild(used);
+      var reset = button('byog-os-btn byog-os-btn--danger', 'Reset Files');
+      reset.id = 'byog-os-set-resetfiles';
+      reset.addEventListener('click', function () {
+        dialog(app, { title: 'Reset Files?', text: 'All files and folders you made in Files will be deleted from this browser, and the starting folders come back. Game saves are not affected.', choices: [{ id: 'reset', label: 'Reset', primary: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (c) {
+          if (c !== 'reset') return;
+          FS.reset();
+          if (api.get('wall', 'glow') === 'photo') { api.setWallImage(null); api.set('wall', 'glow'); }
+          api.notify('Files reset', 'The starting folders are back.', IC.files);
+        });
+      });
+      s6.appendChild(reset);
+      function sync() {
+        syncers.forEach(function (f) { f(); });
+        used.textContent = 'Your desktop files use ' + fmtSize(FS.total()) + ' in this browser' + (FS.persistent() ? '.' : ' (not saved: browser storage is unavailable).') + ' Games can\u2019t read them.';
+      }
+      api.watch(sync); FS.watch(sync);
+      new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+      var sfxBtn = document.getElementById('byog-os-sound-btn');
+      if (sfxBtn) new MutationObserver(sync).observe(sfxBtn, { attributes: true, attributeFilter: ['aria-pressed'] });
+      app.onOpen = sync;
+      FS.ready(sync);
+    }
+  });
+
+  // ======================= About =======================
+  defs.push({
+    id: 'about', title: 'About', icon: IC.about, w: 460, h: 470, group: 'system', keywords: 'info version system credits',
+    build: function (app, api) {
+      A = api;
+      var root = el('div', 'byog-os-app byog-os-about');
+      app.body.appendChild(root);
+      function paint() {
+        root.textContent = '';
+        var logo = api.svg(api.ICON.logo, 'byog-os-about-logo');
+        root.appendChild(logo);
+        root.appendChild(el('h2', '', 'Uiohjo OS'));
+        root.appendChild(el('p', 'byog-os-about-sub', 'A desktop for bring-your-own-game. Version 2.0 (desktop programs).'));
+        var dl = el('dl', 'byog-os-about-list');
+        function row(k, v) { dl.appendChild(el('dt', '', k)); dl.appendChild(el('dd', '', v)); }
+        var u = api.user();
+        row('Signed in', u && u.username ? u.username : (api.account() === 'ready' ? 'Guest' : 'Accounts offline'));
+        row('Programs', api.programs().map(function (p) { return p.title; }).join(', '));
+        row('Screen', window.innerWidth + ' \u00d7 ' + window.innerHeight + (api.narrow() ? ' (phone layout)' : ''));
+        row('Your files', fmtSize(FS.total()) + ', saved in this browser only');
+        var est = el('dd', '', '\u2026'); dl.appendChild(el('dt', '', 'Site storage')); dl.appendChild(est);
+        if (navigator.storage && navigator.storage.estimate) navigator.storage.estimate().then(function (e) { est.textContent = fmtSize(e.usage || 0) + ' used'; }).catch(function () { est.textContent = 'Unknown'; });
+        else est.textContent = 'Unknown';
+        row('Games', 'Run in a sandboxed frame. They can\u2019t see your files, settings or account.');
+        row('Sounds', 'Interface Sounds by Kenney (kenney.nl), CC0. See sfx/CREDITS.txt.');
+        root.appendChild(dl);
+      }
+      app.onOpen = paint;
+      FS.watch(function () { if (app.open) paint(); });
+    }
+  });
+
+  // for local tests
+  window.__byogOSFS = FS;
+})();
