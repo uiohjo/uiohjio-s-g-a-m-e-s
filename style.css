@@ -2656,3 +2656,37 @@ button:focus-visible, input:focus-visible, #music-progress-bar:focus-visible {
   #game-iframe { min-height: 58vh; border-radius: 13px; }
 }
 
+
+/* BYOG batch 1: drag-and-drop overlay + fullscreen (additive) */
+#game-frame { position: relative; }
+.byog-drop-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed rgba(190,202,255,.85);
+  border-radius: inherit;
+  background: rgba(8,9,13,.72);
+  color: #fff;
+  font-weight: 650;
+  font-size: clamp(1rem, 2vw, 1.4rem);
+  pointer-events: auto; /* catches drops over the game iframe, which the page cannot see */
+}
+#game-frame.byog-drop-active .byog-drop-overlay { display: flex; }
+#game-frame:fullscreen,
+#game-frame:-webkit-full-screen {
+  width: 100vw;
+  height: 100vh;
+  min-height: 0;
+  border-radius: 0;
+  background: #08090d;
+}
+#game-frame:fullscreen #game-iframe,
+#game-frame:-webkit-full-screen #game-iframe {
+  min-height: 0;
+  height: auto;
+  flex: 1 1 auto;
+}
+.game-toolbar-actions { flex-wrap: wrap; justify-content: flex-end; }
