@@ -880,6 +880,17 @@
       paintSync();
       window.addEventListener('byog:desktop-sync', paintSync);
       s6.appendChild(syncNote);
+      // Offline copy of the site (built by /workspace/byog-offline/build.py). Hidden when opened from disk.
+      if (location.protocol !== 'file:') {
+        var offBox = el('div', 'byog-os-set-offline');
+        var offA = el('a', 'byog-os-btn byog-os-set-offline-link', 'Download offline version');
+        offA.href = 'offline/uiohjio-games-offline.html';
+        offA.setAttribute('download', 'uiohjio-games-offline.html');
+        offA.id = 'byog-os-set-offline';
+        offBox.appendChild(offA);
+        offBox.appendChild(el('p', 'byog-os-set-note', 'The offline version is one file that runs from your computer. Sign-in, sync and Spotify need the internet.'));
+        s6.appendChild(offBox);
+      }
       var reset = button('byog-os-btn byog-os-btn--danger', 'Reset Files');
       reset.id = 'byog-os-set-resetfiles';
       reset.addEventListener('click', function () {
