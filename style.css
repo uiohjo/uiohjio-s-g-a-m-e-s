@@ -2998,3 +2998,25 @@ body.byog-theater #byog-storage-panel { display: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .byog-loading-spinner { animation: none; }
 }
+
+/* BYOG batch 16: skip link, visible only while keyboard-focused (additive) */
+.byog-skip-link {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 10000;
+  padding: 10px 16px;
+  border: 1px solid rgba(190,202,255,.7);
+  border-radius: 12px;
+  background: #0d0f16;
+  color: #fff;
+  font-weight: 650;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+.byog-skip-link:focus,
+.byog-skip-link:focus-visible {
+  transform: none;
+  outline: 2px solid rgba(190,202,255,.9);
+  outline-offset: 3px;
+}
