@@ -2974,3 +2974,27 @@ body.byog-theater #byog-storage-panel { display: none !important; }
     margin: 0 0 0 6px;
   }
 }
+
+/* BYOG batch 15: loading status line (additive) */
+.byog-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  color: rgba(235,237,245,.75);
+  font-size: .84rem;
+}
+.byog-loading[hidden] { display: none !important; }
+.byog-loading-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(190,202,255,.25);
+  border-top-color: rgba(190,202,255,.9);
+  border-radius: 50%;
+  animation: byog-loading-spin .8s linear infinite;
+}
+@keyframes byog-loading-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .byog-loading-spinner { animation: none; }
+}
