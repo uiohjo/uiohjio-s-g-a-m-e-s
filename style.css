@@ -3195,3 +3195,6 @@ html.byog-light .byog-leavewarn { color: #4f5468; }
 
 /* BYOG batch 24: pause the decorative background animation while a game is open (additive) */
 html.byog-game-open body { animation-play-state: paused; }
+
+/* BYOG batch 25: Copy site link button in the Play header (additive) */
+.byog-share-btn { max-width: 100%; }
