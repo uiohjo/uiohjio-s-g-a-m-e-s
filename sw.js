@@ -18,7 +18,7 @@
  */
 'use strict';
 
-var VERSION = 'v1';
+var VERSION = 'v2';
 var CACHE = 'byog-offline-' + VERSION;
 var PREFIX = 'byog-offline-';
 
@@ -243,3 +243,4 @@ self.addEventListener('fetch', function (event) {
     return new Response('Offline and not cached.', { status: 503, statusText: 'Offline' });
   })());
 });
+
