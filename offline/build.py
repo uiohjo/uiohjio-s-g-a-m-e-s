@@ -64,6 +64,8 @@ def safe_js(js):
 def js_rep(m):
     src = m.group(1)
     js = rd(src)
+    if src == 'js/byog-os-browser.js':
+        js = js.replace('img/icons/laptop.svg', data_uri('img/icons/laptop.svg'))
     if src == 'js/byog-offline.js':
         js = "/* offline build: service worker not used from file:// */\n"
     if src == 'js/script.js':
@@ -122,3 +124,4 @@ left += [u for u in re.findall(r'url\(\s*[\'"]?([^\'")]+)', html) if not re.matc
 print('wrote', OUT, os.path.getsize(OUT), 'bytes')
 print('remaining local refs:', sorted(set(left)))
 print('network refs:', sorted(set(u for u in re.findall(r'(?:src|href)="(https?://[^"]+)"', html))))
+
