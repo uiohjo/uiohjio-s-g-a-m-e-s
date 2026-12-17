@@ -72,8 +72,41 @@
   }
   function under(p) { var pre = p + '/'; return Object.keys(fs).filter(function (k) { return k === p || k.indexOf(pre) === 0; }); }
   function emit() { fsWatch.forEach(function (f) { try { f(); } catch (e) {} }); }
-  function dbPut(n) { if (!idb) return; try { idb.transaction('nodes', 'readwrite').objectStore('nodes').put(n); } catch (e) {} }
-  function dbDel(p) { if (!idb) return; try { idb.transaction('nodes', 'readwrite').objectStore('nodes').delete(p); } catch (e) {} }
+  function entryId() {
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+    return 'fs-' + now().toString(36) + '-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  }
+  function storageError(e) {
+    var name = e && (e.name || e.message) || '';
+    if (/constraint/i.test(name)) return new Error('That name already exists.');
+    if (/quota/i.test(name)) return new Error('Browser storage is full. Free some space and try again.');
+    return new Error('The file could not be saved to browser storage. ' + (name ? '(' + name + ')' : 'Please try again.'));
+  }
+  // Apply a complete set of node changes in one IndexedDB transaction. Memory is
+  // updated only after transaction completion, so an abort cannot leave two views.
+  function commitNodes(puts, dels, exclusive) {
+    puts = puts || []; dels = dels || []; exclusive = exclusive || [];
+    if (!idb) {
+      dels.forEach(function (p) { delete fs[p]; });
+      puts.forEach(function (n) { fs[n.path] = n; });
+      emit(); return Promise.resolve();
+    }
+    return new Promise(function (resolve, reject) {
+      var tx, failed = false;
+      try {
+        tx = idb.transaction('nodes', 'readwrite');
+        var store = tx.objectStore('nodes');
+        dels.forEach(function (p) { store.delete(p); });
+        puts.forEach(function (n) { if (exclusive.indexOf(n.path) >= 0) store.add(n); else store.put(n); });
+        tx.oncomplete = function () {
+          dels.forEach(function (p) { delete fs[p]; });
+          puts.forEach(function (n) { fs[n.path] = n; });
+          emit(); resolve();
+        };
+        tx.onerror = tx.onabort = function () { if (!failed) { failed = true; reject(storageError(tx.error)); } };
+      } catch (e) { reject(storageError(e)); }
+    });
+  }
   var badName = /[\/\\\x00-\x1f]/;
   function checkName(name) {
     name = String(name || '').trim();
@@ -85,13 +118,13 @@
     list: children,
     exists: function (p) { return !!fs[p]; },
     mkdir: function (p) {
-      if (p === '/') return fs['/'];
+      if (p === '/') return Promise.resolve(fs['/']);
       checkName(base(p));
       if (fs[p]) throw new Error(base(p) + ' already exists.');
       var par = fs[parent(p)];
       if (!par || par.type !== 'dir') throw new Error('No such folder: ' + parent(p));
-      var n = fs[p] = { path: p, type: 'dir', mtime: now() };
-      dbPut(n); emit(); return n;
+      var n = { id: entryId(), path: p, type: 'dir', mtime: now() };
+      return commitNodes([n], [], [p]).then(function () { return n; });
     },
     write: function (p, data, mime) {
       checkName(base(p));
@@ -100,40 +133,55 @@
       if (fs[p] && fs[p].type === 'dir') throw new Error(base(p) + ' is a folder.');
       data = String(data == null ? '' : data);
       if (data.length > MAX_STORED) throw new Error('That file is too big (the limit is about 64 MB).');
-      var n = fs[p] = { path: p, type: 'file', mime: mime || (fs[p] && fs[p].mime) || (/^data:/.test(data) ? data.slice(5, data.indexOf(';')) : 'text/plain'), data: data, mtime: now() };
-      dbPut(n); emit(); return n;
+      var n = { id: fs[p] && fs[p].id || entryId(), path: p, type: 'file', mime: mime || (fs[p] && fs[p].mime) || (/^data:/.test(data) ? data.slice(5, data.indexOf(';')) : 'text/plain'), data: data, mtime: now() };
+      return commitNodes([n], []).then(function () { return n; });
+    },
+    create: function (p, data, mime) {
+      checkName(base(p));
+      var par = fs[parent(p)];
+      if (!par || par.type !== 'dir') throw new Error('No such folder: ' + parent(p));
+      if (fs[p]) throw new Error(base(p) + ' already exists.');
+      data = String(data == null ? '' : data);
+      if (data.length > MAX_STORED) throw new Error('That file is too big (the limit is about 64 MB).');
+      var n = { id: entryId(), path: p, type: 'file', mime: mime || (/^data:/.test(data) ? data.slice(5, data.indexOf(';')) : 'text/plain'), data: data, mtime: now() };
+      return commitNodes([n], [], [p]).then(function () { return n; });
     },
     remove: function (p, recursive) {
       if (p === '/') throw new Error('The top folder can\u2019t be removed.');
+      if (p === '/Desktop') throw new Error('The Desktop location can’t be removed.');
       var n = fs[p];
       if (!n) throw new Error('No such file or folder: ' + p);
       if (n.type === 'dir' && children(p).length && !recursive) throw new Error(base(p) + ' is not empty.');
-      under(p).forEach(function (k) { delete fs[k]; dbDel(k); });
-      emit();
+      return commitNodes([], under(p));
     },
     move: function (src, dst, keep) {
+      if (!keep && src === '/Desktop') throw new Error('The Desktop location can’t be moved.');
       var n = fs[src];
       if (!n) throw new Error('No such file or folder: ' + src);
       if (fs[dst] && fs[dst].type === 'dir') dst = norm(base(src), dst);
-      if (dst === src) return;
+      if (dst === src) return Promise.resolve(src);
       if (fs[dst]) throw new Error(base(dst) + ' already exists.');
       if (dst.indexOf(src + '/') === 0) throw new Error('A folder can\u2019t go inside itself.');
       checkName(base(dst));
       if (!fs[parent(dst)] || fs[parent(dst)].type !== 'dir') throw new Error('No such folder: ' + parent(dst));
-      under(src).forEach(function (k) {
+      var puts = under(src).map(function (k) {
         var m = {}, o = fs[k]; for (var x in o) m[x] = o[x];
         m.path = dst + k.slice(src.length); m.mtime = now();
-        fs[m.path] = m; dbPut(m);
-        if (!keep) { delete fs[k]; dbDel(k); }
+        if (keep) m.id = entryId();
+        return m;
       });
-      emit();
-      return dst;
+      if (puts.some(function (m) { return fs[m.path] && (keep || under(src).indexOf(m.path) < 0); })) throw new Error(base(dst) + ' or an item inside it already exists.');
+      return commitNodes(puts, keep ? [] : under(src), puts.map(function (m) { return m.path; })).then(function () { return dst; });
     },
     total: function () { var t = 0; for (var k in fs) t += sizeOf(fs[k]); return t; },
     all: function () { return Object.keys(fs).map(function (k) { return fs[k]; }); },
     ready: function (f) { if (fsReady) f(); else fsWaiters.push(f); },
     watch: function (f) { fsWatch.push(f); },
-    reset: function () { Object.keys(fs).forEach(function (k) { dbDel(k); }); fs = {}; seed(); emit(); },
+    reset: function () {
+      var t = now(), nodes = [];
+      seedList(function (n) { n.mtime = t; nodes.push(n); });
+      return commitNodes(nodes, Object.keys(fs).filter(function (p) { return !nodes.some(function (n) { return n.path === p; }); }));
+    },
     persistent: function () { return fsPersist; }
   };
   function uniqueName(dir, name) {
@@ -145,19 +193,21 @@
   function svgData(s) { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s); }
   function seed() {
     var t = now();
-    seedList(function (n) { n.mtime = t; fs[n.path] = n; dbPut(n); });
+    var nodes = [];
+    seedList(function (n) { if (!fs[n.path]) { n.mtime = t; nodes.push(n); } });
+    return commitNodes(nodes, []);
   }
   // The starting folders and files. Account sync uses the same list to tell untouched starting files apart.
   function seedList(put) {
-    put({ path: '/', type: 'dir' });
-    ['/Documents', '/Pictures', '/Games'].forEach(function (p) { put({ path: p, type: 'dir' }); });
-    put({ path: '/Documents/Welcome.txt', type: 'file', mime: 'text/plain', data:
+    put({ id: entryId(), path: '/', type: 'dir' });
+    ['/Desktop', '/Documents', '/Pictures', '/Games'].forEach(function (p) { put({ id: entryId(), path: p, type: 'dir' }); });
+    put({ id: entryId(), path: '/Documents/Welcome.txt', type: 'file', mime: 'text/plain', data:
       'Welcome to your desktop files.\n\nEverything here is saved in this browser only. Games can\u2019t see it.\n\n' +
       '- Files: make folders, import files from your device, rename, delete and download.\n' +
       '- Text Editor: write notes and save them here.\n- Photos: view the pictures in Pictures.\n' +
       '- Terminal: type "help" for the commands.\n- Put .html games in Games and open one to play it in Game Portal.\n' });
-    put({ path: '/Pictures/Sunset.svg', type: 'file', mime: 'image/svg+xml', data: svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b1055"/><stop offset=".62" stop-color="#d53369"/><stop offset="1" stop-color="#ffb25f"/></linearGradient></defs><rect width="640" height="400" fill="url(#s)"/><circle cx="320" cy="262" r="84" fill="#ffd27f"/><path d="M0 292 Q160 250 320 292 T640 292V400H0z" fill="#1b1035"/><path d="M0 330 Q200 300 400 336 T640 330V400H0z" fill="#120a26"/></svg>') });
-    put({ path: '/Pictures/Shapes.svg', type: 'file', mime: 'image/svg+xml', data: svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#141826"/><circle cx="190" cy="180" r="120" fill="#c33764" opacity=".85"/><circle cx="380" cy="230" r="140" fill="#6a3093" opacity=".75"/><rect x="420" y="60" width="140" height="140" rx="28" fill="#ff8fb8" opacity=".8"/><circle cx="120" cy="330" r="40" fill="#5fe0b0" opacity=".8"/></svg>') });
+    put({ id: entryId(), path: '/Pictures/Sunset.svg', type: 'file', mime: 'image/svg+xml', data: svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b1055"/><stop offset=".62" stop-color="#d53369"/><stop offset="1" stop-color="#ffb25f"/></linearGradient></defs><rect width="640" height="400" fill="url(#s)"/><circle cx="320" cy="262" r="84" fill="#ffd27f"/><path d="M0 292 Q160 250 320 292 T640 292V400H0z" fill="#1b1035"/><path d="M0 330 Q200 300 400 336 T640 330V400H0z" fill="#120a26"/></svg>') });
+    put({ id: entryId(), path: '/Pictures/Shapes.svg', type: 'file', mime: 'image/svg+xml', data: svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#141826"/><circle cx="190" cy="180" r="120" fill="#c33764" opacity=".85"/><circle cx="380" cy="230" r="140" fill="#6a3093" opacity=".75"/><rect x="420" y="60" width="140" height="140" rx="28" fill="#ff8fb8" opacity=".8"/><circle cx="120" cy="330" r="40" fill="#5fe0b0" opacity=".8"/></svg>') });
   }
   // ----- Account sync (byog-os-sync.js): put nodes exactly as another device saved them, or remove them -----
   var seedMap = null;
@@ -166,26 +216,35 @@
     var s = n && seedMap[n.path];
     return !!s && s.type === n.type && (s.type === 'dir' || (s.data === n.data && s.mime === n.mime));
   };
+  FS.uniqueName = uniqueName;
+  FS.kind = kind;
+  FS.iconFor = function (n) { return nodeIcon(n); };
+  FS.openNode = function (p) { var n = fs[p]; if (n) { A = A || window.__byogOSDesk || null; openNode(n); } };
   FS.syncApply = function (puts, dels) {
     var depth = function (p) { return p.split('/').length; };
+    var staged = {}, removed = {};
+    Object.keys(fs).forEach(function (p) { staged[p] = fs[p]; });
     (dels || []).slice().sort(function (a, b) { return depth(b) - depth(a); }).forEach(function (p) {
-      var x = fs[p];
-      if (p === '/' || !x || (x.type === 'dir' && children(p).length)) return;
-      delete fs[p]; dbDel(p);
+      var x = staged[p];
+      if (p === '/' || p === '/Desktop' || !x || (x.type === 'dir' && Object.keys(staged).some(function (q) { return q !== p && q.indexOf(p + '/') === 0; }))) return;
+      delete staged[p]; removed[p] = 1;
     });
     (puts || []).slice().sort(function (a, b) { return depth(a.path) - depth(b.path); }).forEach(function (n) {
       if (!n || typeof n.path !== 'string' || n.path === '/' || norm(n.path) !== n.path) return;
       var p = n.path, t = Number(n.mtime) || now(), chain = [], q = parent(p);
-      while (q !== '/' && !fs[q]) { chain.unshift(q); q = parent(q); }
-      if (fs[q] && fs[q].type !== 'dir') return;
-      for (var i = 0; i < chain.length; i++) { var d = { path: chain[i], type: 'dir', mtime: t }; fs[d.path] = d; dbPut(d); }
-      if (fs[parent(p)] && fs[parent(p)].type !== 'dir') return;
-      var m = n.type === 'dir' ? { path: p, type: 'dir', mtime: t }
-        : { path: p, type: 'file', mime: String(n.mime || 'text/plain'), data: String(n.data == null ? '' : n.data), mtime: t };
-      if (fs[p] && fs[p].type === 'dir' && m.type !== 'dir' && children(p).length) return;
-      fs[p] = m; dbPut(m);
+      while (q !== '/' && !staged[q]) { chain.unshift(q); q = parent(q); }
+      if (staged[q] && staged[q].type !== 'dir') return;
+      for (var i = 0; i < chain.length; i++) { var d = { id: entryId(), path: chain[i], type: 'dir', mtime: t }; staged[d.path] = d; }
+      if (staged[parent(p)] && staged[parent(p)].type !== 'dir') return;
+      var old = staged[p];
+      var m = n.type === 'dir' ? { id: n.id || old && old.id || entryId(), path: p, type: 'dir', mtime: t }
+        : { id: n.id || old && old.id || entryId(), path: p, type: 'file', mime: String(n.mime || 'text/plain'), data: String(n.data == null ? '' : n.data), mtime: t };
+      if (p === '/Desktop' && m.type !== 'dir') return;
+      if (old && old.type === 'dir' && m.type !== 'dir' && Object.keys(staged).some(function (x) { return x !== p && x.indexOf(p + '/') === 0; })) return;
+      staged[p] = m; delete removed[p];
     });
-    emit();
+    var putsNow = Object.keys(staged).filter(function (p) { return fs[p] !== staged[p]; }).map(function (p) { return staged[p]; });
+    return commitNodes(putsNow, Object.keys(removed));
   };
   function fsLoaded() { fsReady = true; var w = fsWaiters; fsWaiters = []; w.forEach(function (f) { try { f(); } catch (e) {} }); emit(); }
   (function openFs() {
@@ -199,7 +258,19 @@
         idb = req.result;
         try {
           var g = idb.transaction('nodes', 'readonly').objectStore('nodes').getAll();
-          g.onsuccess = function () { (g.result || []).forEach(function (n) { if (n && n.path) fs[n.path] = n; }); if (!fs['/']) seed(); fsLoaded(); };
+          g.onsuccess = function () {
+            var all = g.result || [], changed = [], hasDesktop = false;
+            all.forEach(function (n) {
+              if (!n || !n.path) return;
+              fs[n.path] = n;
+              if (n.path === '/Desktop' && n.type === 'dir') hasDesktop = true;
+              if (!n.id) { var migrated = {}; for (var k in n) migrated[k] = n[k]; migrated.id = entryId(); changed.push(migrated); }
+            });
+            if (!fs['/']) seedList(function (n) { if (!fs[n.path]) { n.mtime = now(); changed.push(n); } });
+            if (!hasDesktop) changed.push({ id: entryId(), path: '/Desktop', type: 'dir', mtime: now() });
+            if (!changed.length) { fsLoaded(); return; }
+            commitNodes(changed, []).then(fsLoaded).catch(function () { fsPersist = false; fsLoaded(); });
+          };
           g.onerror = fallback;
         } catch (e) { fallback(); }
       };
@@ -316,7 +387,7 @@
       var status = el('div', 'byog-os-statusbar');
       root.appendChild(tb); root.appendChild(main); root.appendChild(status);
       app.body.appendChild(root);
-      [['/', 'Home'], ['/Documents', 'Documents'], ['/Pictures', 'Pictures'], ['/Games', 'Games']].forEach(function (pl) {
+      [['/', 'Home'], ['/Desktop', 'Desktop'], ['/Documents', 'Documents'], ['/Pictures', 'Pictures'], ['/Games', 'Games']].forEach(function (pl) {
         var b = button('byog-os-place', pl[1]); b.setAttribute('data-path', pl[0]);
         b.insertBefore(icon(IC.folder), b.firstChild);
         b.addEventListener('click', function () { go(pl[0]); });
@@ -366,7 +437,7 @@
           k === 'image' && { label: 'Set as wallpaper', fn: function () { setWallpaper(n); } },
           '-',
           { label: 'Rename', fn: rename },
-          { label: 'Duplicate', fn: function () { try { FS.move(n.path, uniqueName(cwd, base(n.path)), true); } catch (e) { fail(app, e); } } },
+          { label: 'Duplicate', fn: function () { try { FS.move(n.path, uniqueName(cwd, base(n.path)), true).catch(function (e) { fail(app, e); }); } catch (e) { fail(app, e); } } },
           n.type !== 'dir' && { label: 'Download', fn: function () { download(n); } },
           { label: 'Delete', fn: del }
         ], base(n.path));
@@ -374,20 +445,20 @@
       function newFolder() {
         dialog(app, { title: 'New folder', value: base(uniqueName(cwd, 'New folder')), ok: 'Create' }).then(function (v) {
           if (v == null) return;
-          try { var n = FS.mkdir(norm(checkName(v), cwd)); sel = n.path; render(); } catch (e) { fail(app, e); }
+          try { FS.mkdir(norm(checkName(v), cwd)).then(function (n) { sel = n.path; render(); }).catch(function (e) { fail(app, e); }); } catch (e) { fail(app, e); }
         });
       }
       function newFile() {
         dialog(app, { title: 'New text file', value: base(uniqueName(cwd, 'Untitled.txt')), ok: 'Create' }).then(function (v) {
           if (v == null) return;
-          try { var p = norm(checkName(v), cwd); if (FS.get(p)) throw new Error(base(p) + ' already exists.'); var n = FS.write(p, '', 'text/plain'); sel = n.path; render(); api.open('editor', { path: n.path }); } catch (e) { fail(app, e); }
+          try { var p = norm(checkName(v), cwd); FS.create(p, '', 'text/plain').then(function (n) { sel = n.path; render(); api.open('editor', { path: n.path }); }).catch(function (e) { fail(app, e); }); } catch (e) { fail(app, e); }
         });
       }
       function rename() {
         var n = sel && FS.get(sel); if (!n) return;
         dialog(app, { title: 'Rename', value: base(n.path), ok: 'Rename' }).then(function (v) {
           if (v == null || v.trim() === base(n.path)) return;
-          try { sel = FS.move(n.path, norm(checkName(v), parent(n.path))); render(); } catch (e) { fail(app, e); }
+          try { FS.move(n.path, norm(checkName(v), parent(n.path))).then(function (p) { sel = p; render(); }).catch(function (e) { fail(app, e); }); } catch (e) { fail(app, e); }
         });
       }
       function del() {
@@ -395,7 +466,7 @@
         var many = n.type === 'dir' && FS.list(n.path).length;
         dialog(app, { title: 'Delete ' + base(n.path) + '?', text: many ? 'The folder and everything in it will be deleted from this browser.' : 'It will be deleted from this browser.', choices: [{ id: 'del', label: 'Delete', primary: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (c) {
           if (c !== 'del') return;
-          try { FS.remove(n.path, true); sel = null; render(); api.notify('Deleted', base(n.path), IC.files); } catch (e) { fail(app, e); }
+          try { FS.remove(n.path, true).then(function () { sel = null; render(); api.notify('Deleted', base(n.path), IC.files); }).catch(function (e) { fail(app, e); }); } catch (e) { fail(app, e); }
         });
       }
       bUp.addEventListener('click', function () { go(parent(cwd)); });
@@ -410,9 +481,10 @@
         files.forEach(function (f) {
           if (f.size > MAX_FILE) { fail(app, new Error(f.name + ' is too big (the limit is 64 MB).')); return; }
           readFile(f).then(function (data) {
-            FS.write(uniqueName(dir, f.name), data, f.type || undefined);
-            done++;
-            if (done === 1) api.notify('Imported', f.name + ' was added to ' + (dir === '/' ? 'Home' : base(dir)) + '.', IC.files);
+            FS.create(uniqueName(dir, f.name), data, f.type || undefined).then(function () {
+              done++;
+              if (done === 1) api.notify('Imported', f.name + ' was added to ' + (dir === '/' ? 'Home' : base(dir)) + '.', IC.files);
+            }).catch(function (e) { fail(app, e); });
           }).catch(function (e) { fail(app, e); });
         });
         imp.value = '';
@@ -467,14 +539,14 @@
       function guard() { return dirty ? dialog(app, { title: 'Save changes?', text: (file ? base(file) : 'This document') + ' has changes that aren\u2019t saved.', choices: [{ id: 'save', label: 'Save', primary: true }, { id: 'discard', label: 'Don\u2019t save', danger: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (c) { return c === 'save' ? save().then(function (ok) { return ok; }) : c === 'discard'; }) : Promise.resolve(true); }
       function save(as) {
         if (file && !as) {
-          try { FS.write(file, ta.value, 'text/plain'); dirty = false; paint(); api.notify('Saved', base(file), IC.editor); return Promise.resolve(true); } catch (e) { fail(app, e); return Promise.resolve(false); }
+          try { return FS.write(file, ta.value, 'text/plain').then(function () { dirty = false; paint(); api.notify('Saved', base(file), IC.editor); return true; }).catch(function (e) { fail(app, e); return false; }); } catch (e) { fail(app, e); return Promise.resolve(false); }
         }
         return dialog(app, { title: 'Save as', text: 'Name it, or type a path such as /Documents/notes.txt.', value: file || base(uniqueName('/Documents', 'Untitled.txt')), ok: 'Save' }).then(function (v) {
           if (v == null) return false;
           var p = norm(v, '/Documents');
           try {
             if (FS.get(p) && p !== file && FS.get(p).type === 'dir') throw new Error(base(p) + ' is a folder.');
-            FS.write(p, ta.value, 'text/plain'); file = p; dirty = false; paint(); api.notify('Saved', base(p), IC.editor); return true;
+            return FS.write(p, ta.value, 'text/plain').then(function () { file = p; dirty = false; paint(); api.notify('Saved', base(p), IC.editor); return true; }).catch(function (e) { fail(app, e); return false; });
           } catch (e) { fail(app, e); return false; }
         });
       }
@@ -562,7 +634,7 @@
       imp.addEventListener('change', function () {
         Array.prototype.slice.call(imp.files || []).forEach(function (f) {
           if (f.size > MAX_FILE) { fail(app, new Error(f.name + ' is too big (the limit is 64 MB).')); return; }
-          readFile(f).then(function (d) { FS.write(uniqueName('/Pictures', f.name), d, f.type); }).catch(function (e) { fail(app, e); });
+          readFile(f).then(function (d) { return FS.create(uniqueName('/Pictures', f.name), d, f.type); }).catch(function (e) { fail(app, e); });
         });
         imp.value = '';
       });
@@ -626,17 +698,17 @@
           var m = raw.match(/^(.*?)(>>?)\s*(\S+)\s*$/);
           if (!m) { print(raw); return; }
           var p = norm(m[3], cwd), prev = FS.get(p), text = m[1].replace(/^\s*["']?|["']?\s*$/g, '');
-          FS.write(p, (m[2] === '>>' && prev && prev.data && !/^data:/.test(prev.data) ? prev.data + '\n' : '') + text, 'text/plain');
+          return FS.write(p, (m[2] === '>>' && prev && prev.data && !/^data:/.test(prev.data) ? prev.data + '\n' : '') + text, 'text/plain');
         }],
-        touch: ['touch <file>', 'make an empty file', function (a) { need(a, 1, 'touch <file>'); a.forEach(function (x) { var p = norm(x, cwd); if (!FS.get(p)) FS.write(p, '', 'text/plain'); }); }],
-        mkdir: ['mkdir <folder>', 'make a folder', function (a) { need(a, 1, 'mkdir <folder>'); a.forEach(function (x) { FS.mkdir(norm(x, cwd)); }); }],
+        touch: ['touch <file>', 'make an empty file', function (a) { need(a, 1, 'touch <file>'); return Promise.all(a.map(function (x) { var p = norm(x, cwd); return !FS.get(p) ? FS.create(p, '', 'text/plain') : Promise.resolve(); })); }],
+        mkdir: ['mkdir <folder>', 'make a folder', function (a) { need(a, 1, 'mkdir <folder>'); return Promise.all(a.map(function (x) { return FS.mkdir(norm(x, cwd)); })); }],
         rm: ['rm [-r] <path>', 'delete a file (-r for folders)', function (a) {
           var r = a[0] === '-r' || a[0] === '-rf'; if (r) a = a.slice(1);
           need(a, 1, 'rm [-r] <path>');
-          a.forEach(function (x) { var p = norm(x, cwd), n = dir(p); if (n.type === 'dir' && !r) throw new Error(x + ': is a folder (use rm -r)'); FS.remove(p, true); if (cwd === p || cwd.indexOf(p + '/') === 0) cwd = parent(p); });
+          return Promise.all(a.map(function (x) { var p = norm(x, cwd), n = dir(p); if (n.type === 'dir' && !r) throw new Error(x + ': is a folder (use rm -r)'); return FS.remove(p, true).then(function () { if (cwd === p || cwd.indexOf(p + '/') === 0) cwd = parent(p); }); }));
         }],
-        mv: ['mv <from> <to>', 'move or rename', function (a) { need(a, 2, 'mv <from> <to>'); FS.move(norm(a[0], cwd), norm(a[1], cwd)); }],
-        cp: ['cp <from> <to>', 'copy', function (a) { need(a, 2, 'cp <from> <to>'); FS.move(norm(a[0], cwd), norm(a[1], cwd), true); }],
+        mv: ['mv <from> <to>', 'move or rename', function (a) { need(a, 2, 'mv <from> <to>'); return FS.move(norm(a[0], cwd), norm(a[1], cwd)); }],
+        cp: ['cp <from> <to>', 'copy', function (a) { need(a, 2, 'cp <from> <to>'); return FS.move(norm(a[0], cwd), norm(a[1], cwd), true); }],
         tree: ['tree', 'show folders and files below here', function () {
           (function walk(p, pad) { FS.list(p).forEach(function (n) { print(pad + base(n.path) + (n.type === 'dir' ? '/' : '')); if (n.type === 'dir') walk(n.path, pad + '  '); }); })(cwd, '');
         }],
@@ -648,7 +720,7 @@
           if (!hit) throw new Error(a[0] + ': no such file or program');
           api.open(hit.id);
         }],
-        edit: ['edit <file>', 'open a file in Text Editor', function (a) { need(a, 1, 'edit <file>'); var p = norm(a[0], cwd); if (!FS.get(p)) FS.write(p, '', 'text/plain'); api.open('editor', { path: p }); }],
+        edit: ['edit <file>', 'open a file in Text Editor', function (a) { need(a, 1, 'edit <file>'); var p = norm(a[0], cwd); return (!FS.get(p) ? FS.create(p, '', 'text/plain') : Promise.resolve()).then(function () { api.open('editor', { path: p }); }); }],
         date: ['date', 'show the date and time', function () { print(new Date().toString()); }],
         whoami: ['whoami', 'show who is signed in', function () { print(who()); }],
         uname: ['uname', 'show the system name', function () { print('Uiohjo OS (browser desktop) on ' + (navigator.platform || 'the web')); }],
@@ -664,8 +736,8 @@
         var args = (rest.match(/"[^"]*"|'[^']*'|\S+/g) || []).map(function (x) { return x.replace(/^["']|["']$/g, ''); });
         var c = CMDS[cmd];
         if (!c) { print(cmd + ': command not found. Type help for the list.', 'is-err'); return; }
-        try { c[2](args, rest); } catch (e) { print(cmd + ': ' + (e && e.message ? e.message : e), 'is-err'); }
-        paintPs();
+        try { Promise.resolve(c[2](args, rest)).then(paintPs).catch(function (e) { print(cmd + ': ' + (e && e.message ? e.message : e), 'is-err'); paintPs(); }); }
+        catch (e) { print(cmd + ': ' + (e && e.message ? e.message : e), 'is-err'); paintPs(); }
       }
       line.addEventListener('submit', function (e) { e.preventDefault(); var v = inp.value; inp.value = ''; run(v); paintPs(); });
       inp.addEventListener('keydown', function (e) {
@@ -815,7 +887,7 @@
         var f = upIn.files && upIn.files[0]; upIn.value = '';
         if (!f) return;
         if (f.size > MAX_FILE) { fail(app, new Error(f.name + ' is too big (the limit is 64 MB).')); return; }
-        readFile(f).then(function (d) { FS.ready(function () { try { setWallpaper(FS.write(uniqueName('/Pictures', f.name), d, f.type)); } catch (e) { fail(app, e); } }); }).catch(function (e) { fail(app, e); });
+        readFile(f).then(function (d) { return new Promise(function (resolve) { FS.ready(function () { resolve(FS.create(uniqueName('/Pictures', f.name), d, f.type)); }); }); }).then(function (n) { setWallpaper(n); }).catch(function (e) { fail(app, e); });
       });
       s1.appendChild(up); s1.appendChild(upIn);
       var s2 = section('Sound');
@@ -896,9 +968,10 @@
       reset.addEventListener('click', function () {
         dialog(app, { title: 'Reset Files?', text: 'All files and folders you made in Files will be deleted from this browser, and the starting folders come back. Game saves are not affected.' + (window.__byogOSSync && window.__byogOSSync.on() ? ' You\u2019re signed in, so your account\u2019s desktop files are reset too.' : ''), choices: [{ id: 'reset', label: 'Reset', primary: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (c) {
           if (c !== 'reset') return;
-          FS.reset();
-          if (api.get('wall', 'glow') === 'photo') { api.setWallImage(null); api.set('wall', 'glow'); }
-          api.notify('Files reset', 'The starting folders are back.', IC.files);
+          FS.reset().then(function () {
+            if (api.get('wall', 'glow') === 'photo') { api.setWallImage(null); api.set('wall', 'glow'); }
+            api.notify('Files reset', 'The starting folders are back.', IC.files);
+          }).catch(function (e) { fail(app, e); });
         });
       });
       s6.appendChild(reset);
@@ -950,3 +1023,4 @@
   // for local tests
   window.__byogOSFS = FS;
 })();
+

@@ -102,7 +102,7 @@
     if (fs) fs.all().forEach(function (n) {
       if (!n || n.path === '/') return;
       out['file:' + n.path] = { kind: 'file', key: n.path, fp: fileFp(n), ts: Number(n.mtime) || 0, node: n,
-        data: function () { return JSON.stringify(n.type === 'dir' ? { type: 'dir', mtime: n.mtime } : { type: 'file', mime: n.mime, data: n.data, mtime: n.mtime }); } };
+      data: function () { return JSON.stringify(n.type === 'dir' ? { id: n.id, type: 'dir', mtime: n.mtime } : { id: n.id, type: 'file', mime: n.mime, data: n.data, mtime: n.mtime }); } };
     });
     var sc = SC();
     return (sc ? sc.all() : Promise.resolve([])).then(function (list) {
@@ -216,7 +216,7 @@
           if (k === 'file') {
             if (l && l.node.type === 'file' && l.node.data && !(o && sameFile(l, it)) && !FS().isSeed(l.node) && items[id] && items[id].fp != null && l.fp !== items[id].fp) copies.push(l.node);
             if (R.deleted) dels.push(R.key);
-            else puts.push({ path: R.key, type: o.type === 'dir' ? 'dir' : 'file', mime: o.mime, data: o.data, mtime: o.mtime });
+            else puts.push({ id: o.id, path: R.key, type: o.type === 'dir' ? 'dir' : 'file', mime: o.mime, data: o.data, mtime: o.mtime });
           } else if (k === 'settings') {
             if (R.key === 'desktop') settings = R.deleted ? null : (o || null);
             else { iconsSet = true; icons = R.deleted ? null : o; }
@@ -236,21 +236,21 @@
           apply(id);
         });
         applying = true;
-        try {
-          var fs = FS();
-          if (fs && (puts.length || dels.length)) fs.syncApply(puts, dels);
+        var fs = FS();
+        return (fs && (puts.length || dels.length) ? fs.syncApply(puts, dels) : Promise.resolve()).then(function () {
           copied = copies.length;
-          copies.forEach(function (n) { var p = copyName(n.path); if (p) { try { fs.write(p, n.data, n.mime); } catch (e) {} } });
+          return Promise.all(copies.map(function (n) { var p = copyName(n.path); return p ? fs.write(p, n.data, n.mime).catch(function () {}) : Promise.resolve(); }));
+        }).then(function () {
           if (settings) {
             D.sync.applySettings(settings.os || {});
             if (typeof settings.sfx === 'boolean') D.sync.setSfx(settings.sfx);
             if (settings.theme === 'light' || settings.theme === 'dark') D.sync.setSiteLight(settings.theme === 'light');
           }
           if (iconsSet) D.sync.applyIcons(icons);
-        } finally { applying = false; }
-        var sc = SC(), waits = [];
-        if (sc) { scPut.forEach(function (s) { waits.push(sc.put(s)); }); scDel.forEach(function (id) { waits.push(sc.del(id)); }); }
-        return Promise.all(waits).then(local);
+          var sc = SC(), waits = [];
+          if (sc) { scPut.forEach(function (s) { waits.push(sc.put(s)); }); scDel.forEach(function (id) { waits.push(sc.del(id)); }); }
+          return Promise.all(waits);
+        }).then(function () { applying = false; return local(); }, function (e) { applying = false; throw e; });
       }).then(function (now) {
         // Record what this browser has after applying, so applied items do not count as local changes.
         Object.keys(items).forEach(function (id) { if (items[id].fp === '?') items[id].fp = now[id] ? now[id].fp : null; });
@@ -375,3 +375,4 @@
     else if (Date.now() - lastPull > 15000) schedule(100);
   });
 })();
+

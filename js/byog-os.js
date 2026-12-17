@@ -426,7 +426,7 @@
   ICON.search = '<circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>';
 
   // Desktop settings live in this site's localStorage (sandboxed games run in an opaque origin and cannot read it).
-  var SET_KEY = 'byog-os-settings', ICONPOS_KEY = 'byog-os-icons';
+  var SET_KEY = 'byog-os-settings', ICONPOS_KEY = 'byog-os-icons', DESKPOS_KEY = 'byog-os-desktop-items';
   function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   var settings = lsGet(SET_KEY) || {};
@@ -779,13 +779,13 @@
   }
   function layoutIcons() {
     if (!iconsEl) return;
-    var pos = lsGet(ICONPOS_KEY), free = !!pos && !isNarrow();
+    var pos = lsGet(ICONPOS_KEY) || {}, deskPos = lsGet(DESKPOS_KEY) || {}, free = (!!Object.keys(pos).length || !!Object.keys(deskPos).length) && !isNarrow();
     iconsEl.classList.toggle('is-free', free);
     var list = Array.prototype.slice.call(iconsEl.querySelectorAll('.byog-os-icon'));
     if (!free) { list.forEach(function (b) { b.style.left = ''; b.style.top = ''; }); return; }
     var rows = iconRows(), cols = iconCols(), taken = {}, fixed = {};
     list.forEach(function (b) {
-      var p = pos[b.getAttribute('data-app')];
+      var p = b.getAttribute('data-entry-id') ? deskPos[b.getAttribute('data-entry-id')] : pos[b.getAttribute('data-app')];
       if (p && p[1] < rows && p[0] < cols && !taken[p[0] + ',' + p[1]]) { taken[p[0] + ',' + p[1]] = b; fixed[b.id] = p; }
     });
     list.forEach(function (b) {
@@ -795,13 +795,15 @@
     });
   }
   function saveIcons() {
-    var pos = {};
+    var pos = {}, deskPos = {};
     Array.prototype.forEach.call(iconsEl.querySelectorAll('.byog-os-icon'), function (b) {
-      pos[b.getAttribute('data-app')] = [Math.round(b.offsetLeft / ICW), Math.round(b.offsetTop / ICH)];
+      var id = b.getAttribute('data-entry-id'), app = b.getAttribute('data-app'), cell = [Math.round(b.offsetLeft / ICW), Math.round(b.offsetTop / ICH)];
+      if (id) deskPos[id] = cell; else if (app) pos[app] = cell;
     });
     lsSet(ICONPOS_KEY, pos);
+    lsSet(DESKPOS_KEY, deskPos);
   }
-  function resetIcons() { lsSet(ICONPOS_KEY, null); layoutIcons(); }
+  function resetIcons() { lsSet(ICONPOS_KEY, null); lsSet(DESKPOS_KEY, null); layoutIcons(); }
   function iconDrag(b, e) {
     if (e.pointerType !== 'mouse' || e.button !== 0 || isNarrow()) return;
     var sx = e.clientX, sy = e.clientY, dragging = false, ox = 0, oy = 0, cr, from;
@@ -866,11 +868,11 @@
         { label: 'Name', fn: function () { deskSort('name'); } },
         { label: 'Item type', fn: function () { deskSort('type'); } }
       ]); } },
-      { label: 'Refresh', fn: function () { layoutIcons(); if (iconsEl) { iconsEl.style.opacity = '0'; setTimeout(function () { iconsEl.style.opacity = ''; }, 120); } } },
+      { label: 'Refresh', fn: function () { renderDesktopEntries(); if (iconsEl) { iconsEl.style.opacity = '0'; setTimeout(function () { iconsEl.style.opacity = ''; }, 120); } } },
       '-',
       { label: 'New ›', fn: function () { deskSub(x, y, 'New', [
-        apps.files && { label: 'Folder', fn: function () { openApp('files', { action: 'newfolder' }); } },
-        apps.editor && { label: 'Text Document', fn: function () { openApp('editor', { action: 'new' }); } },
+        apps.files && { label: 'Folder', fn: createDesktopFolder },
+        apps.editor && { label: 'Text Document', fn: createDesktopTextFile },
         window.__byogOSGameShortcuts ? window.__byogOSGameShortcuts.deskMenuItems()[0] : null
       ]); } },
       '-',
@@ -878,8 +880,8 @@
       apps.settings && { label: 'Personalize', fn: function () { deskSettings('personalization'); } },
       '-',
       apps.files && { label: 'Open Files', fn: function () { apps.files.launch(); } },
-      apps.editor && { label: 'New text document', fn: function () { openApp('editor', { action: 'new' }); } },
-      apps.files && { label: 'New folder', fn: function () { openApp('files', { action: 'newfolder' }); } },
+      apps.editor && { label: 'New text document', fn: createDesktopTextFile },
+      apps.files && { label: 'New folder', fn: createDesktopFolder },
       window.__byogOSGameShortcuts ? window.__byogOSGameShortcuts.deskMenuItems()[0] : null,
       '-',
       { label: 'Arrange icons', fn: resetIcons },
@@ -889,6 +891,48 @@
       { label: siteLight() ? 'Use dark theme' : 'Use light theme', fn: function () { setSiteLight(!siteLight()); } },
       apps.settings && { label: 'Settings', fn: function () { apps.settings.launch(); } }
     ], 'Desktop');
+  }
+  function createDesktopFolder() {
+    var fs = window.__byogOSFS; if (!fs) return;
+    var suggested = fs.uniqueName('/Desktop', 'New folder').slice('/Desktop/'.length);
+    desktopDialog({ title: 'New folder', value: suggested, action: 'Create' }).then(function (value) {
+      var name = desktopName(value); if (name == null) return;
+      try { fs.mkdir('/Desktop/' + name).then(function () { notify('Folder created', name + ' was added to Desktop.', ICON.files); }).catch(function (e) { notify('Could not create folder', e.message || String(e), ICON.files); }); }
+      catch (e) { notify('Could not create folder', e.message || String(e), ICON.files); }
+    });
+  }
+  function createDesktopTextFile() {
+    var fs = window.__byogOSFS; if (!fs) return;
+    var suggested = fs.uniqueName('/Desktop', 'Untitled.txt').slice('/Desktop/'.length);
+    desktopDialog({ title: 'New text document', value: suggested, action: 'Create' }).then(function (value) {
+      var name = desktopName(value); if (name == null) return;
+      if (fs.exists('/Desktop/' + name)) { notify('Name already used', 'Choose a different name for the text document.', ICON.files); return; }
+      try { fs.create('/Desktop/' + name, '', 'text/plain').then(function (n) { if (apps.editor) openApp('editor', { path: n.path }); }).catch(function (e) { notify('Could not create document', e.message || String(e), ICON.files); }); }
+      catch (e) { notify('Could not create document', e.message || String(e), ICON.files); }
+    });
+  }
+  function desktopDialog(opts) {
+    return new Promise(function (resolve) {
+      var back = h('div', 'byog-os-dlg'), card = h('form', 'byog-os-dlg-card');
+      card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true');
+      card.appendChild(h('h3', '', opts.title));
+      if (opts.text) card.appendChild(h('p', '', opts.text));
+      var input = null;
+      if (opts.value !== undefined) { input = h('input', 'byog-os-input'); input.value = opts.value; input.setAttribute('aria-label', opts.title); card.appendChild(input); }
+      var actions = h('div', 'byog-os-dlg-actions'), cancel = btn('byog-os-btn byog-os-btn--ghost', 'Cancel'), yes = btn('byog-os-btn', opts.action || 'OK');
+      cancel.type = 'button'; yes.type = 'submit'; actions.appendChild(cancel); actions.appendChild(yes); card.appendChild(actions); back.appendChild(card); deskEl.appendChild(back);
+      function done(ok) { back.remove(); resolve(ok ? (input ? input.value : true) : null); }
+      cancel.addEventListener('click', function () { done(false); });
+      card.addEventListener('submit', function (e) { e.preventDefault(); done(true); });
+      card.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } });
+      setTimeout(function () { if (input) { input.focus(); input.select(); } else yes.focus(); }, 0);
+    });
+  }
+  function desktopName(value) {
+    if (value == null) return null;
+    var name = String(value).trim();
+    if (!name || name === '.' || name === '..' || name.length > 120 || /[\/\\\x00-\x1f]/.test(name)) { notify('Invalid name', 'Use a name without slashes and keep it under 120 characters.', ICON.files); return null; }
+    return name;
   }
   // Game shortcuts: the Game Portal window fills the screen above the dock.
   function fitPortal() {
@@ -974,6 +1018,7 @@
 
     appList().forEach(function (app) {
       var b = btn('byog-os-icon');
+      b.classList.add('byog-os-app-icon');
       b.setAttribute('data-app', app.id);
       b.id = 'byog-os-icon-' + app.id;
       b.setAttribute('role', 'listitem');
@@ -994,7 +1039,11 @@
       b.addEventListener('dblclick', function () { if (b._dragEnd && Date.now() - b._dragEnd < 400) return; selectIcon(null); app.launch(); });
       icons.appendChild(b);
     });
-
+    renderDesktopEntries();
+    if (window.__byogOSFS) {
+      window.__byogOSFS.ready(renderDesktopEntries);
+      window.__byogOSFS.watch(renderDesktopEntries);
+    }
     // Dock
     dockEl = add(h('nav', 'byog-os-dock'));
     dockEl.id = 'byog-os-dock';
@@ -1190,6 +1239,50 @@
     ORDER.forEach(function (id) { if (SPECS[id] && SPECS[id].ready) { try { SPECS[id].ready(apps[id], api); } catch (e) {} } });
     // Game shortcuts (byog-os-shortcuts.js) put their icons next to the program icons.
     attachShortcuts();
+  }
+  function renderDesktopEntries() {
+    if (!iconsEl || !window.__byogOSFS) return;
+    var fs = window.__byogOSFS;
+    Array.prototype.forEach.call(iconsEl.querySelectorAll('.byog-os-file-icon'), function (b) { b.remove(); });
+    fs.list('/Desktop').forEach(function (node) {
+      var name = node.path.slice('/Desktop/'.length), b = btn('byog-os-icon byog-os-file-icon');
+      b.setAttribute('data-entry-id', node.id || node.path);
+      b.setAttribute('data-path', node.path);
+      b.setAttribute('role', 'listitem');
+      b.setAttribute('aria-label', 'Open ' + name);
+      b.title = name;
+      b.appendChild(svg(fs.iconFor(node)));
+      b.appendChild(h('span', 'byog-os-icon-label', name));
+      b.addEventListener('pointerdown', function (e) { lastPointer = e.pointerType || 'mouse'; iconDrag(b, e); });
+      b.addEventListener('click', function (e) {
+        if (b._dragEnd && Date.now() - b._dragEnd < 400) return;
+        if (lastPointer !== 'mouse' || e.detail === 0 || isNarrow()) { selectIcon(null); fs.openNode(node.path); }
+        else if (e.detail === 1) selectIcon(b);
+      });
+      b.addEventListener('dblclick', function () { if (!(b._dragEnd && Date.now() - b._dragEnd < 400)) { selectIcon(null); fs.openNode(node.path); } });
+      b.addEventListener('contextmenu', function (e) {
+        e.preventDefault(); selectIcon(b);
+        showMenu(e.clientX, e.clientY, [
+          { label: 'Open', fn: function () { fs.openNode(node.path); } }, '-',
+          { label: 'Rename', fn: function () {
+            desktopDialog({ title: 'Rename item', value: name, action: 'Rename' }).then(function (value) {
+              var renamed = desktopName(value); if (renamed == null) return;
+              try { fs.move(node.path, '/Desktop/' + renamed).catch(function (err) { notify('Could not rename item', err.message || String(err), ICON.files); }); }
+              catch (err) { notify('Could not rename item', err.message || String(err), ICON.files); }
+            });
+          } },
+          { label: 'Delete', fn: function () {
+            desktopDialog({ title: 'Delete item?', text: '“' + name + '” will be removed from this browser.', action: 'Delete' }).then(function (ok) {
+              if (!ok) return;
+              try { fs.remove(node.path, true).then(function () { notify('Deleted', name + ' was removed.', ICON.files); }).catch(function (err) { notify('Could not delete item', err.message || String(err), ICON.files); }); }
+              catch (err) { notify('Could not delete item', err.message || String(err), ICON.files); }
+            });
+          } }
+        ], name);
+      });
+      iconsEl.appendChild(b);
+    });
+    layoutIcons();
   }
   // A reload in the same tab goes straight to the desktop while byog-os.js runs, before
   // byog-os-shortcuts.js (loaded after it) exists, so that script calls this again itself.
@@ -1673,3 +1766,4 @@
     })
   });
 })();
+
