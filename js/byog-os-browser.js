@@ -3,6 +3,7 @@
   'use strict';
   var defs = window.__byogOSAppDefs = window.__byogOSAppDefs || [];
   var STORAGE_KEY = 'byog-os-browser-bookmarks-v1';
+  var HISTORY_KEY = 'byog-os-browser-history-v1';
   // Use the repository's credited Fluent Emoji laptop asset in the app registry icon.
   var icon = '<image href="img/icons/laptop.svg" x="0" y="0" width="24" height="24"/>';
   var examples = [
@@ -21,6 +22,10 @@
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); return true; }
     catch (e) { return false; }
   }
+  function readHistory() {
+    try { var v = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); return Array.isArray(v) ? v.filter(function (x) { return x && typeof x.url === 'string' && typeof x.time === 'number'; }).slice(0, 50) : []; } catch (e) { return []; }
+  }
+  function saveHistory(items) { try { localStorage.setItem(HISTORY_KEY, JSON.stringify(items)); return true; } catch (e) { return false; } }
   function parseAddress(value) {
     var input = String(value || '').trim();
     if (!input) throw new Error('Enter a web address to continue.');
@@ -74,15 +79,18 @@
       var exampleList = document.createElement('div'); exampleList.className = 'byog-os-browser-links';
       var bookmarksTitle = document.createElement('h3'); bookmarksTitle.textContent = 'Bookmarks';
       var bookmarksList = document.createElement('div'); bookmarksList.className = 'byog-os-browser-links';
+      var historyTitle = document.createElement('h3'); historyTitle.textContent = 'Recently visited';
+      var historyList = document.createElement('div'); historyList.className = 'byog-os-browser-history';
+      var clearHistory = button('Clear history', 'Clear local browsing history');
       var clearWrap = document.createElement('div'); clearWrap.className = 'byog-os-browser-clearwrap';
       var clearBookmarks = button('Clear bookmarks', 'Remove all locally saved bookmarks'); clearWrap.appendChild(clearBookmarks);
       var note = document.createElement('p'); note.className = 'byog-os-browser-note'; note.textContent = 'This is an iframe web viewer, not a full browser. Uiohjo does not pass your sign-in token or local bookmarks to embedded pages.';
-      homeCard.appendChild(mark); homeCard.appendChild(heading); homeCard.appendChild(intro); homeCard.appendChild(homeForm); homeCard.appendChild(message); homeCard.appendChild(examplesTitle); homeCard.appendChild(exampleList); homeCard.appendChild(bookmarksTitle); homeCard.appendChild(bookmarksList); homeCard.appendChild(clearWrap); homeCard.appendChild(note); homePage.appendChild(homeCard);
+      homeCard.appendChild(mark); homeCard.appendChild(heading); homeCard.appendChild(intro); homeCard.appendChild(homeForm); homeCard.appendChild(message); homeCard.appendChild(examplesTitle); homeCard.appendChild(exampleList); homeCard.appendChild(bookmarksTitle); homeCard.appendChild(bookmarksList); homeCard.appendChild(clearWrap); homeCard.appendChild(historyTitle); homeCard.appendChild(historyList); homeCard.appendChild(clearHistory); homeCard.appendChild(note); homePage.appendChild(homeCard);
       var frame = document.createElement('iframe'); frame.className = 'byog-os-browser-frame'; frame.title = 'Web page'; frame.setAttribute('sandbox', 'allow-scripts allow-forms'); frame.setAttribute('referrerpolicy', 'no-referrer'); frame.setAttribute('loading', 'eager'); frame.hidden = true;
       stage.appendChild(homePage); stage.appendChild(frame);
       root.appendChild(toolbar); root.appendChild(status); root.appendChild(stage); app.body.appendChild(root);
 
-      var bookmarks = readBookmarks(), current = '', entries = [null], cursor = 0, loadTimer = null, offline = !navigator.onLine;
+      var bookmarks = readBookmarks(), historyItems = readHistory(), current = '', entries = [null], cursor = 0, loadTimer = null, offline = !navigator.onLine;
       function say(text, kind) { status.textContent = text; status.setAttribute('data-kind', kind || 'info'); }
       function syncControls() { back.disabled = cursor <= 0; forward.disabled = cursor >= entries.length - 1; reload.disabled = !current; bookmark.disabled = !current; external.disabled = !current && !address.value.trim(); }
       function updateHomeMessage(text, isError) { message.textContent = text || ''; message.hidden = !text; message.setAttribute('data-error', isError ? 'true' : 'false'); }
@@ -99,16 +107,17 @@
           if (current) say('Still waiting. The page may be loading or may prohibit embedding; its status cannot be confirmed here.', 'warning');
         }, 12000);
       }
-      function navigate(value, addEntry) {
+      function navigate(value, addEntry, recordHistory) {
         var target;
         try { target = parseAddress(value); }
         catch (e) { updateHomeMessage(e.message, true); say(e.message, 'error'); address.focus(); syncControls(); return false; }
         updateHomeMessage('', false);
         if (addEntry) { entries = entries.slice(0, cursor + 1); entries.push(target); cursor++; }
         current = target; address.value = target; homeAddress.value = target; homePage.hidden = true; frame.hidden = false;
+        if (recordHistory) { historyItems = historyItems.filter(function (x) { return x.url !== target; }); historyItems.unshift({ url: target, time: Date.now() }); historyItems = historyItems.slice(0, 50); saveHistory(historyItems); renderHistory(); }
         frame.src = target; setBusy(); syncControls(); return true;
       }
-      function visitInput(input) { var v = input.value; address.value = v; if (navigate(v, true)) { input.value = ''; } }
+      function visitInput(input) { var v = input.value; address.value = v; if (navigate(v, true, true)) { input.value = ''; } }
       function goHome() { window.clearTimeout(loadTimer); showHome(true); }
       function openExternal() {
         var target;
@@ -125,13 +134,27 @@
         bookmarks.forEach(function (item, index) {
           var row = document.createElement('div'); row.className = 'byog-os-browser-bookmark-row';
           var link = document.createElement('button'); link.type = 'button'; link.className = 'byog-os-browser-link'; link.textContent = item.label; link.title = item.url; link.addEventListener('click', function () { navigate(item.url, true); });
+          var edit = button('Edit', 'Edit bookmark name', 'byog-os-browser-edit'); edit.addEventListener('click', function () { var name = window.prompt('Bookmark name', item.label); if (name == null) return; name = name.trim().slice(0, 80); if (!name) { say('Name cannot be empty.', 'error'); return; } item.label = name; saveBookmarks(bookmarks); renderBookmarks(); });
           var remove = document.createElement('button'); remove.type = 'button'; remove.className = 'byog-os-browser-remove'; remove.textContent = '×'; remove.title = 'Remove ' + item.label; remove.setAttribute('aria-label', 'Remove bookmark ' + item.label); remove.addEventListener('click', function () { bookmarks.splice(index, 1); saveBookmarks(bookmarks); renderBookmarks(); });
-          row.appendChild(link); row.appendChild(remove); bookmarksList.appendChild(row);
+          row.appendChild(link); row.appendChild(edit); row.appendChild(remove); bookmarksList.appendChild(row);
         });
+      }
+      function renderHistory() {
+        historyList.textContent = ''; historyTitle.hidden = !historyItems.length;
+        if (!historyItems.length) { var empty = document.createElement('p'); empty.className = 'byog-os-browser-empty'; empty.textContent = 'Submitted addresses appear here. Only Browser submissions are recorded.'; historyList.appendChild(empty); return; }
+        historyItems.slice(0, 12).forEach(function (item, index) {
+          var row = document.createElement('div'); row.className = 'byog-os-browser-history-row';
+          var open = button(item.url, 'Open ' + item.url, 'byog-os-browser-history-open'); open.addEventListener('click', function () { navigate(item.url, true); });
+          var time = document.createElement('time'); time.textContent = new Date(item.time).toLocaleString();
+          var remove = button('×', 'Remove from history', 'byog-os-browser-remove'); remove.addEventListener('click', function () { historyItems.splice(index, 1); saveHistory(historyItems); renderHistory(); });
+          row.appendChild(open); row.appendChild(time); row.appendChild(remove); historyList.appendChild(row);
+        });
+        var clear = button('Clear history', 'Clear all local browsing history'); clear.addEventListener('click', function () { historyItems = []; saveHistory(historyItems); renderHistory(); }); historyList.appendChild(clear);
       }
       function addBookmark() {
         if (!current) return;
-        if (bookmarks.some(function (b) { return b.url === current; })) { say('This page is already bookmarked.'); return; }
+        var existing = bookmarks.filter(function (b) { return b.url === current; })[0];
+        if (existing) { var name = window.prompt('Bookmark name', existing.label); if (name == null) return; name = name.trim().slice(0, 80); if (!name) { say('Name cannot be empty.', 'error'); return; } existing.label = name; saveBookmarks(bookmarks); renderBookmarks(); return; }
         var label = new URL(current).hostname;
         bookmarks.unshift({ label: label, url: current }); bookmarks = bookmarks.slice(0, 30);
         if (saveBookmarks(bookmarks)) say('Bookmark saved on this device only.');
@@ -150,6 +173,7 @@
       external.addEventListener('click', openExternal);
       bookmark.addEventListener('click', addBookmark);
       clearBookmarks.addEventListener('click', function () { bookmarks = []; saveBookmarks(bookmarks); renderBookmarks(); say('Bookmarks cleared from this device.'); });
+      clearHistory.addEventListener('click', function () { historyItems = []; saveHistory(historyItems); renderHistory(); say('Local history cleared.'); });
       frame.addEventListener('load', function () {
         if (!current) return;
         window.clearTimeout(loadTimer);
@@ -158,12 +182,16 @@
       window.addEventListener('online', function () { offline = false; if (current) say('Connection restored. Reload the page if needed.', 'info'); else updateHomeMessage('', false); });
       window.addEventListener('offline', function () { offline = true; if (current) say('You are offline. External websites need an internet connection.', 'warning'); else updateHomeMessage('You appear to be offline. The Browser home screen is available; external websites need an internet connection.', false); });
       root.addEventListener('keydown', function (e) {
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'l') { e.preventDefault(); address.focus(); address.select(); }
-        else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'r' && current) { e.preventDefault(); reload.click(); }
+        if (e.defaultPrevented || e.target === frame || frame.contains(e.target)) return;
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); address.focus(); address.select(); }
+        else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'r' && current) { e.preventDefault(); reload.click(); }
+        else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'ArrowLeft' && cursor > 0) { e.preventDefault(); back.click(); }
+        else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'ArrowRight' && cursor < entries.length - 1) { e.preventDefault(); forward.click(); }
+        else if (e.key === 'Escape' && current) { window.clearTimeout(loadTimer); say('Stopped waiting; embedded page status is unavailable.', 'info'); }
       });
       address.addEventListener('input', syncControls);
       app.onClose = function () { window.clearTimeout(loadTimer); frame.removeAttribute('src'); frame.hidden = true; current = ''; entries = [null]; cursor = 0; showHome(false); };
-      renderBookmarks(); showHome(false); syncControls();
+      renderBookmarks(); renderHistory(); showHome(false); syncControls();
     }
   });
 })();
