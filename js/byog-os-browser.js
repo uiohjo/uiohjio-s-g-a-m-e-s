@@ -53,7 +53,7 @@
       var home = button('⌂', 'Home'); var reload = button('↻', 'Reload');
       nav.appendChild(back); nav.appendChild(forward); nav.appendChild(home); nav.appendChild(reload);
       var form = document.createElement('form'); form.className = 'byog-os-browser-form'; form.noValidate = true;
-      var address = document.createElement('input'); address.className = 'byog-os-input byog-os-browser-address'; address.type = 'text'; address.inputMode = 'url'; address.autocomplete = 'url'; address.spellcheck = false; address.placeholder = 'Search or enter a web address'; address.setAttribute('aria-label', 'Search or enter a web address');
+      var address = document.createElement('input'); address.className = 'byog-os-input byog-os-browser-address'; address.type = 'text'; address.inputMode = 'url'; address.autocomplete = 'url'; address.spellcheck = false; address.placeholder = 'Enter a web address'; address.setAttribute('aria-label', 'Web address');
       var go = button('Go', 'Go to address', 'byog-os-browser-go'); form.appendChild(address); form.appendChild(go);
       var external = button('Open externally', 'Open this address in your system browser', 'byog-os-browser-external');
       var bookmark = button('☆', 'Bookmark this address', 'byog-os-browser-bookmark');
@@ -75,7 +75,7 @@
       var bookmarksList = document.createElement('div'); bookmarksList.className = 'byog-os-browser-links';
       var clearWrap = document.createElement('div'); clearWrap.className = 'byog-os-browser-clearwrap';
       var clearBookmarks = button('Clear bookmarks', 'Remove all locally saved bookmarks'); clearWrap.appendChild(clearBookmarks);
-      var note = document.createElement('p'); note.className = 'byog-os-browser-note'; note.textContent = 'This is an iframe web viewer, not a full browser. Your Uiohjo account details are not shared with pages here.';
+      var note = document.createElement('p'); note.className = 'byog-os-browser-note'; note.textContent = 'This is an iframe web viewer, not a full browser. Uiohjo does not pass your sign-in token or local bookmarks to embedded pages.';
       homeCard.appendChild(mark); homeCard.appendChild(heading); homeCard.appendChild(intro); homeCard.appendChild(homeForm); homeCard.appendChild(message); homeCard.appendChild(examplesTitle); homeCard.appendChild(exampleList); homeCard.appendChild(bookmarksTitle); homeCard.appendChild(bookmarksList); homeCard.appendChild(clearWrap); homeCard.appendChild(note); homePage.appendChild(homeCard);
       var frame = document.createElement('iframe'); frame.className = 'byog-os-browser-frame'; frame.title = 'Web page'; frame.setAttribute('sandbox', 'allow-scripts allow-forms'); frame.setAttribute('referrerpolicy', 'no-referrer'); frame.setAttribute('loading', 'eager'); frame.hidden = true;
       stage.appendChild(homePage); stage.appendChild(frame);
