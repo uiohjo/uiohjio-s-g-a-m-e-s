@@ -1,0 +1,11 @@
+.byog-wc { box-sizing: border-box; width: 100%; height: 100%; min-height: 0; padding: 14px; display: flex; flex-direction: column; gap: 12px; color: #e8eefb; background: #111827; font: 14px/1.4 system-ui, sans-serif; }
+.byog-wc * { box-sizing: border-box; }
+.byog-wc-status { display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline; }
+.byog-wc-status strong { color: #9bc4ff; }
+.byog-wc-status span, .byog-wc-screen small { color: #b6c2d6; }
+.byog-wc-actions button { border: 1px solid #6689bd; border-radius: 5px; background: #244a78; color: white; padding: 7px 12px; cursor: pointer; }
+.byog-wc-actions button:disabled { opacity: .6; cursor: default; }
+.byog-wc-viewport { flex: 1; min-height: 180px; overflow: auto; outline: 2px solid transparent; outline-offset: -2px; background: #080c13; display: grid; place-items: center; }
+.byog-wc-viewport:focus, .byog-wc-viewport.is-focused { outline-color: #74aaff; }
+.byog-wc-screen { width: 100%; min-height: 100%; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 110%, #286091, #142a47 55%, #101b2d); text-align: center; }
+.byog-wc-screen span { font-size: clamp(22px, 4vw, 42px); font-weight: 700; }
