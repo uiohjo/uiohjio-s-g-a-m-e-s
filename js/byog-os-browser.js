@@ -3,7 +3,8 @@
   'use strict';
   var defs = window.__byogOSAppDefs = window.__byogOSAppDefs || [];
   var STORAGE_KEY = 'byog-os-browser-bookmarks-v1';
-  var icon = '<path d="M3 5.5A2.5 2.5 0 0 1 5.5 3h13A2.5 2.5 0 0 1 21 5.5v13a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5z"/><path d="M3.5 8h17M7 5.6h.1M10 5.6h.1M8 12.5h8M8 16h5" fill="none" stroke="#11131e" stroke-width="1.7" stroke-linecap="round"/>';
+  // Use the repository's credited Fluent Emoji laptop asset in the app registry icon.
+  var icon = '<image href="img/icons/laptop.svg" x="0" y="0" width="24" height="24"/>';
   var examples = [
     { label: 'Example Domain', url: 'https://example.com' },
     { label: 'Wikipedia', url: 'https://www.wikipedia.org' },
