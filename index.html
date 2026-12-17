@@ -23,6 +23,8 @@
   <!-- BYOG desktop (additive): boot, sign-in, desktop, windows, dock -->
   <link rel="stylesheet" href="css/byog-os.css" />
   <link rel="stylesheet" href="css/byog-os-win10.css" />
+  <link rel="stylesheet" href="css/byog-os-browser.css" />
+  <link rel="stylesheet" href="css/byog-os-windows-cloud.css" />
   <!-- BYOG desktop: cover the page until the boot screen is up, so it does not flash first (skipped for ?classic). -->
   <script>(function(){try{if(/(^|[?&])classic(=|&|$)/.test(location.search.slice(1))||sessionStorage.getItem('byog-os-classic')==='1')return}catch(e){}var d=document.documentElement;d.classList.add('byog-os-pre');setTimeout(function(){d.classList.remove('byog-os-pre')},5000)})();</script>
   <style>
@@ -76,6 +78,8 @@
   <script src="js/byog-accounts.js" defer></script>
   <script src="js/byog-account-cloud.js" defer></script>
   <script src="js/byog-os-apps.js" defer></script>
+  <script src="js/byog-os-browser.js" defer></script>
+  <script src="js/byog-os-windows-cloud.js" defer></script>
   <script src="js/byog-os.js" defer></script>
   <script src="js/byog-os-shortcuts.js" defer></script>
   <script src="js/byog-os-sync.js" defer></script>
@@ -288,4 +292,3 @@
 
 </body>
 </html>
-
