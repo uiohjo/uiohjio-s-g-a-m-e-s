@@ -49,7 +49,7 @@
       function button(text, title, cls) {
         var b = document.createElement('button'); b.type = 'button'; b.className = 'byog-os-tool byog-os-browser-btn' + (cls ? ' ' + cls : ''); b.textContent = text; b.title = title; b.setAttribute('aria-label', title); return b;
       }
-      var back = button('‹', 'Back'); var forward = button('›', 'Forward');
+      var back = button('‹', 'Back to the previous address submitted in Browser'); var forward = button('›', 'Forward to the next address submitted in Browser');
       var home = button('⌂', 'Home'); var reload = button('↻', 'Reload');
       nav.appendChild(back); nav.appendChild(forward); nav.appendChild(home); nav.appendChild(reload);
       var form = document.createElement('form'); form.className = 'byog-os-browser-form'; form.noValidate = true;
@@ -64,7 +64,7 @@
       var homeCard = document.createElement('div'); homeCard.className = 'byog-os-browser-homecard';
       var mark = document.createElement('div'); mark.className = 'byog-os-browser-mark'; mark.setAttribute('aria-hidden', 'true'); mark.textContent = '↗';
       var heading = document.createElement('h2'); heading.textContent = 'Where to?';
-      var intro = document.createElement('p'); intro.className = 'byog-os-browser-intro'; intro.textContent = 'Enter a web address above. Some websites do not allow themselves to be shown inside another site.';
+      var intro = document.createElement('p'); intro.className = 'byog-os-browser-intro'; intro.textContent = 'Enter a web address above. Some websites do not allow themselves to be shown inside another site. Back and Forward track addresses submitted here, not links followed inside a website.';
       var homeForm = document.createElement('form'); homeForm.className = 'byog-os-browser-homeform'; homeForm.noValidate = true;
       var homeAddress = document.createElement('input'); homeAddress.className = 'byog-os-input'; homeAddress.type = 'text'; homeAddress.inputMode = 'url'; homeAddress.autocomplete = 'url'; homeAddress.placeholder = 'example.com'; homeAddress.setAttribute('aria-label', 'Web address');
       var homeGo = button('Visit', 'Visit this address'); homeForm.appendChild(homeAddress); homeForm.appendChild(homeGo);
@@ -113,9 +113,9 @@
         var target;
         try { target = current || parseAddress(address.value); }
         catch (e) { updateHomeMessage(e.message, true); say(e.message, 'error'); return; }
-        var opened = false;
-        try { opened = !!window.open(target, '_blank', 'noopener,noreferrer'); } catch (e) {}
-        say(opened ? 'Requested in your system browser. Check that browser for the page.' : 'The browser request was made. Check for a new tab; popup settings may prevent it from opening.', 'info');
+        try { window.open(target, '_blank', 'noopener,noreferrer'); }
+        catch (e) { say('Could not request the system browser. Check popup settings and try again.', 'warning'); return; }
+        say('Requested in your system browser. If no new tab appears, popup settings may have blocked it.', 'info');
       }
       function renderBookmarks() {
         bookmarksList.textContent = '';
