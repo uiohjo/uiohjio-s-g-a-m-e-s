@@ -18,7 +18,7 @@
  */
 'use strict';
 
-var VERSION = 'v2';
+var VERSION = 'v3';
 var CACHE = 'byog-offline-' + VERSION;
 var PREFIX = 'byog-offline-';
 
@@ -48,12 +48,14 @@ var PRECACHE = [
   'byog.webmanifest',
   // BYOG desktop files, so the desktop also starts offline.
   'js/byog-os.js',
+  'js/byog-os-files-ops.js',
   'js/byog-os-apps.js',
   'js/byog-os-browser.js',
   'js/byog-os-shortcuts.js',
   'js/byog-os-sync.js',
   'css/byog-os.css',
   'css/byog-os-browser.css',
+  'css/byog-os-files.css',
   'css/byog-os-win10.css',
   'js/byog-os-win10.js',
   'js/byog-wallpapers.js',

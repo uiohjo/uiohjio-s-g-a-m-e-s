@@ -1,0 +1,373 @@
+/*
+ * Uiohjo OS — Milestone 2: Core Files Operations styles.
+ * Supports Grid & List/Details views, multi-selection, clipboard indicators,
+ * drag-and-drop drop targets, breadcrumbs, search bar, and sorting headers.
+ */
+
+/* Navigation bar (Back, Forward, Up, Breadcrumbs, Search) */
+.byog-os-files-nav {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
+  background: rgba(255, 255, 255, .02);
+}
+.byog-os-files-nav-btns {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  flex: 0 0 auto;
+}
+.byog-os-files-nav-btns .byog-os-tool {
+  min-width: 28px;
+  padding: 0 8px;
+}
+.byog-os-crumbs {
+  flex: 1 1 auto;
+  min-width: 80px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  white-space: nowrap;
+  padding: 2px 6px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, .12);
+  background: rgba(0, 0, 0, .18);
+  scrollbar-width: none;
+}
+.byog-os-crumbs::-webkit-scrollbar { display: none; }
+.byog-os-crumb {
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: .8rem;
+  padding: 2px 6px;
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.byog-os-crumb:hover,
+.byog-os-crumb:focus-visible {
+  background: rgba(255, 255, 255, .1);
+  outline: none;
+}
+.byog-os-crumb.is-current {
+  font-weight: 600;
+}
+.byog-os-crumb-sep {
+  opacity: .5;
+  font-size: .78rem;
+  user-select: none;
+  flex: 0 0 auto;
+}
+
+/* Search box */
+.byog-os-files-searchwrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 200px;
+  min-width: 110px;
+}
+.byog-os-files-search {
+  width: 100%;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 26px 0 9px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(0, 0, 0, .2);
+  color: inherit;
+  font: inherit;
+  font-size: .8rem;
+}
+.byog-os-files-search:focus {
+  outline: none;
+  border-color: var(--os-accent);
+}
+.byog-os-files-search-clear {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, .12);
+  color: inherit;
+  font-size: .75rem;
+  line-height: 1;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+.byog-os-files-search-clear[hidden] { display: none; }
+.byog-os-files-search-clear:hover { background: rgba(255, 255, 255, .24); }
+
+/* Toolbar view & sort controls */
+.byog-os-files-tb-sep {
+  width: 1px;
+  height: 18px;
+  background: rgba(255, 255, 255, .12);
+  margin: 0 2px;
+  flex: 0 0 auto;
+}
+.byog-os-files-viewgrp {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.byog-os-files-viewgrp .byog-os-tool[aria-pressed="true"] {
+  background: rgba(var(--os-rgb, 255, 143, 184), .24);
+  border-color: rgba(var(--os-rgb, 255, 143, 184), .55);
+}
+.byog-os-files-sort {
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, .14);
+  background: rgba(0, 0, 0, .25);
+  color: inherit;
+  font: inherit;
+  font-size: .78rem;
+  cursor: pointer;
+}
+.byog-os-files-sort option {
+  background: #171a28;
+  color: #f4f5f9;
+}
+
+/* Main content pane & search banner */
+.byog-os-files-content {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.byog-os-files-searchbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: .8rem;
+  background: rgba(var(--os-rgb, 255, 143, 184), .12);
+  border-bottom: 1px solid rgba(255, 255, 255, .08);
+}
+.byog-os-files-searchbar[hidden] { display: none; }
+
+/* List / Details header */
+.byog-os-files-listhead {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 24px minmax(120px, 1.8fr) 110px 80px 140px;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  font-size: .75rem;
+  font-weight: 600;
+  opacity: .8;
+  border-bottom: 1px solid rgba(255, 255, 255, .1);
+  background: rgba(255, 255, 255, .03);
+  user-select: none;
+}
+.byog-os-files-listhead[hidden] { display: none; }
+.byog-os-files-colbtn {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  padding: 2px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.byog-os-files-colbtn:hover { background: rgba(255, 255, 255, .08); }
+.byog-os-files-colbtn[data-col="name"] { grid-column: 2; }
+.byog-os-files-colbtn[data-col="size"] { text-align: right; }
+
+/* List / Details rows */
+.byog-os-files-grid.is-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+}
+.byog-os-files-grid.is-list .byog-os-fitem {
+  display: grid;
+  grid-template-columns: 24px minmax(120px, 1.8fr) 110px 80px 140px;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 5px 6px;
+  text-align: left;
+  border-radius: 7px;
+}
+.byog-os-files-grid.is-list .byog-os-fitem .byog-os-svg {
+  width: 22px;
+  height: 22px;
+}
+.byog-os-files-grid.is-list .byog-os-fitem .byog-os-svg svg {
+  width: 20px;
+  height: 20px;
+}
+.byog-os-files-grid.is-list .byog-os-fthumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+}
+.byog-os-files-grid.is-list .byog-os-fname-wrap {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+.byog-os-files-grid.is-list .byog-os-fname {
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  width: 100%;
+}
+.byog-os-fcol {
+  display: none;
+  font-size: .76rem;
+  opacity: .76;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.byog-os-files-grid.is-list .byog-os-fcol {
+  display: block;
+}
+.byog-os-fcol--size {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.byog-os-floc {
+  font-size: .7rem;
+  opacity: .68;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Multi-selection & cut state */
+.byog-os-fitem.is-selected {
+  background: rgba(var(--os-rgb, 255, 143, 184), .22);
+  border-color: rgba(var(--os-rgb, 255, 143, 184), .55);
+}
+.byog-os-fitem.is-cut,
+.byog-os-icon.is-cut {
+  opacity: .48;
+  border-style: dashed;
+}
+
+/* Clipboard indicator pill in status bar */
+.byog-os-files .byog-os-statusbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.byog-os-clip-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: .74rem;
+  background: rgba(var(--os-rgb, 255, 143, 184), .18);
+  border: 1px solid rgba(var(--os-rgb, 255, 143, 184), .4);
+}
+.byog-os-clip-pill[hidden] { display: none; }
+.byog-os-clip-clear {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: .76rem;
+  cursor: pointer;
+  padding: 0 2px;
+  opacity: .8;
+}
+.byog-os-clip-clear:hover { opacity: 1; }
+
+/* Drag-and-drop visual highlights */
+.is-drop-target {
+  outline: 2px solid var(--os-accent) !important;
+  outline-offset: -2px;
+  background: rgba(var(--os-rgb, 255, 143, 184), .22) !important;
+}
+.is-drop-target.is-drop-copy {
+  outline-style: dashed !important;
+}
+.is-drop-invalid {
+  outline: 2px solid #ff5f6d !important;
+  outline-offset: -2px;
+  background: rgba(255, 95, 109, .18) !important;
+  cursor: not-allowed !important;
+}
+.byog-os-desktop.is-drop-target {
+  outline: 3px dashed var(--os-accent) !important;
+  outline-offset: -6px;
+  background: transparent !important;
+}
+.byog-os-desktop.is-drop-invalid {
+  outline: 3px dashed #ff5f6d !important;
+  outline-offset: -6px;
+  background: transparent !important;
+}
+
+/* Win10 look compatibility overrides */
+body.byog-os .byog-w10-files .byog-os-files-nav {
+  background: transparent;
+  border-bottom-color: rgba(127, 127, 127, .25);
+}
+body.byog-os .byog-w10-files .byog-os-crumbs,
+body.byog-os .byog-w10-files .byog-os-files-search,
+body.byog-os .byog-w10-files .byog-os-files-sort {
+  border-radius: 0;
+  border-color: rgba(127, 127, 127, .45);
+  background: transparent;
+}
+body.byog-os .byog-w10-files .byog-os-files-listhead {
+  border-bottom-color: rgba(127, 127, 127, .25);
+  background: rgba(127, 127, 127, .06);
+}
+body.byog-os .byog-w10-files .byog-os-files-grid.is-list .byog-os-fitem {
+  border-radius: 0;
+}
+
+/* Narrow window / mobile responsiveness */
+@media (max-width: 760px) {
+  .byog-os-files-nav { flex-wrap: wrap; }
+  .byog-os-files-searchwrap { flex: 1 1 140px; }
+  .byog-os-files-listhead {
+    grid-template-columns: 24px minmax(100px, 1fr) 82px;
+  }
+  .byog-os-files-listhead [data-col="type"],
+  .byog-os-files-listhead [data-col="mtime"] {
+    display: none;
+  }
+  .byog-os-files-grid.is-list .byog-os-fitem {
+    grid-template-columns: 24px minmax(100px, 1fr) 82px;
+  }
+  .byog-os-files-grid.is-list .byog-os-fcol--type,
+  .byog-os-files-grid.is-list .byog-os-fcol--mtime {
+    display: none;
+  }
+}

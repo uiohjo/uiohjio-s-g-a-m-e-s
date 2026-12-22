@@ -173,6 +173,102 @@
       if (puts.some(function (m) { return fs[m.path] && (keep || under(src).indexOf(m.path) < 0); })) throw new Error(base(dst) + ' or an item inside it already exists.');
       return commitNodes(puts, keep ? [] : under(src), puts.map(function (m) { return m.path; })).then(function () { return dst; });
     },
+    transfer: function (paths, destDir, opts) {
+      opts = opts || {};
+      var mode = opts.mode === 'copy' ? 'copy' : 'move';
+      var dst = norm(destDir || '/');
+      if (!fs[dst] || fs[dst].type !== 'dir') return Promise.reject(new Error('No such folder: ' + dst));
+      var seen = {}, list = [];
+      (paths || []).forEach(function (p) {
+        if (typeof p !== 'string' || !p) return;
+        var np = norm(p);
+        if (!seen[np]) { seen[np] = 1; list.push(np); }
+      });
+      list.sort(function (a, b) { return a.split('/').length - b.split('/').length || a.localeCompare(b); });
+      var sources = [];
+      list.forEach(function (p) {
+        if (!sources.some(function (anc) { return p !== anc && p.indexOf(anc === '/' ? '/' : anc + '/') === 0; })) sources.push(p);
+      });
+      if (!sources.length) return Promise.reject(new Error('Nothing selected to ' + mode + '.'));
+      var planned = {}, puts = [], dels = [], delSeen = {}, exclusive = [], transferred = [], t = now();
+      function pickTarget(dir, name, isCopy, isDir) {
+        var direct = norm(name, dir);
+        if (!fs[direct] && !planned[direct]) return { path: direct, renamed: false };
+        var dot = isDir ? -1 : name.lastIndexOf('.');
+        var stem = dot > 0 ? name.slice(0, dot) : name;
+        var x = dot > 0 ? name.slice(dot) : '';
+        if (isCopy) {
+          var firstCopy = norm(stem + ' (copy)' + x, dir);
+          if (!fs[firstCopy] && !planned[firstCopy]) return { path: firstCopy, renamed: true };
+          for (var ci = 2; ci < 999; ci++) {
+            var cp = norm(stem + ' (copy ' + ci + ')' + x, dir);
+            if (!fs[cp] && !planned[cp]) return { path: cp, renamed: true };
+          }
+        } else {
+          for (var mi = 2; mi < 999; mi++) {
+            var mp = norm(stem + ' (' + mi + ')' + x, dir);
+            if (!fs[mp] && !planned[mp]) return { path: mp, renamed: true };
+          }
+        }
+        throw new Error('Could not find an available name for ' + name + '.');
+      }
+      for (var i = 0; i < sources.length; i++) {
+        var src = sources[i], n = fs[src];
+        if (!n) return Promise.reject(new Error('No such file or folder: ' + src));
+        if (src === '/') return Promise.reject(new Error('The Home folder can\u2019t be ' + (mode === 'copy' ? 'copied.' : 'moved.')));
+        if (mode === 'move' && src === '/Desktop') return Promise.reject(new Error('The Desktop location can\u2019t be moved.'));
+        if (n.type === 'dir' && (dst === src || dst.indexOf(src + '/') === 0)) {
+          return Promise.reject(new Error('Can\u2019t ' + mode + ' \u201c' + base(src) + '\u201d into itself or one of its subfolders.'));
+        }
+        if (mode === 'move' && parent(src) === dst) continue;
+        var pick;
+        try { pick = pickTarget(dst, base(src), mode === 'copy', n.type === 'dir'); }
+        catch (err) { return Promise.reject(err); }
+        var target = pick.path;
+        checkName(base(target));
+        var sub = under(src);
+        var rootNewId = null;
+        for (var j = 0; j < sub.length; j++) {
+          var k = sub[j], o = fs[k], m = {};
+          for (var prop in o) m[prop] = o[prop];
+          m.path = target + k.slice(src.length);
+          m.mtime = t;
+          m.id = mode === 'copy' ? entryId() : (o.id || entryId());
+          if (k === src) rootNewId = m.id;
+          if (planned[m.path] || (fs[m.path] && (mode === 'copy' || sub.indexOf(m.path) < 0))) {
+            return Promise.reject(new Error(base(target) + ' or an item inside it already exists.'));
+          }
+          planned[m.path] = 1;
+          puts.push(m);
+          exclusive.push(m.path);
+          if (mode === 'move' && !delSeen[k]) { delSeen[k] = 1; dels.push(k); }
+        }
+        transferred.push({ from: src, to: target, id: rootNewId, renamed: pick.renamed });
+      }
+      if (!puts.length) return Promise.resolve({ mode: mode, destDir: dst, transferred: [], noop: true });
+      return commitNodes(puts, dels, exclusive).then(function () {
+        return { mode: mode, destDir: dst, transferred: transferred, noop: false };
+      });
+    },
+    removeMany: function (paths) {
+      var seen = {}, list = [];
+      (paths || []).forEach(function (p) {
+        if (typeof p !== 'string' || !p) return;
+        var np = norm(p);
+        if (!seen[np]) { seen[np] = 1; list.push(np); }
+      });
+      if (!list.length) return Promise.resolve([]);
+      var dels = [], delSeen = {};
+      for (var i = 0; i < list.length; i++) {
+        var p = list[i];
+        if (p === '/') return Promise.reject(new Error('The top folder can\u2019t be removed.'));
+        if (p === '/Desktop') return Promise.reject(new Error('The Desktop location can\u2019t be removed.'));
+        if (!fs[p]) continue;
+        under(p).forEach(function (k) { if (!delSeen[k]) { delSeen[k] = 1; dels.push(k); } });
+      }
+      if (!dels.length) return Promise.resolve([]);
+      return commitNodes([], dels).then(function () { return dels; });
+    },
     total: function () { var t = 0; for (var k in fs) t += sizeOf(fs[k]); return t; },
     all: function () { return Object.keys(fs).map(function (k) { return fs[k]; }); },
     ready: function (f) { if (fsReady) f(); else fsWaiters.push(f); },
@@ -360,7 +456,7 @@
 
   // ======================= Files =======================
   defs.push({
-    id: 'files', title: 'Files', icon: IC.files, w: 760, h: 500, keywords: 'file manager explorer folders documents finder',
+    id: 'files', title: 'Files', icon: IC.files, w: 820, h: 540, keywords: 'file manager explorer folders documents finder',
     ready: function (app, api) {
       A = api;
       FS.ready(function () {
@@ -369,113 +465,582 @@
       });
     },
     build: function (app, api) {
-      A = api; app.minW = 340;
-      var cwd = '/Documents', sel = null, hist = [];
+      A = api; app.minW = 360;
+      var Ops = window.__byogOSFilesOps;
+      var cwd = '/Documents';
+      var hist = Ops ? Ops.createHistory(cwd) : null;
+      var prefs = Ops ? Ops.loadPrefs() : { view: 'grid', sortBy: 'name', sortDir: 'asc' };
+      var selSet = {}, anchorPath = null, focusPath = null;
+      var searchQuery = '';
+      var visibleNodes = [];
+
       var root = el('div', 'byog-os-app byog-os-files');
+
+      // Primary action toolbar
       var tb = el('div', 'byog-os-toolbar');
-      var bUp = button('byog-os-tool', '\u2191', 'Up one folder');
-      var path = el('div', 'byog-os-path'); path.setAttribute('aria-live', 'polite');
       var bNewF = button('byog-os-tool', 'New folder'), bNew = button('byog-os-tool', 'New file'), bImp = button('byog-os-tool', 'Import');
-      var bRen = button('byog-os-tool', 'Rename'), bDel = button('byog-os-tool', 'Delete'), bDl = button('byog-os-tool', 'Download');
-      bNewF.id = 'byog-os-files-newfolder'; bNew.id = 'byog-os-files-newfile'; bImp.id = 'byog-os-files-import'; bRen.id = 'byog-os-files-rename'; bDel.id = 'byog-os-files-delete';
+      var bCopy = button('byog-os-tool', 'Copy', 'Copy selected (Ctrl+C)');
+      var bCut = button('byog-os-tool', 'Cut', 'Cut selected (Ctrl+X)');
+      var bPaste = button('byog-os-tool', 'Paste', 'Paste into current folder (Ctrl+V)');
+      var bRen = button('byog-os-tool', 'Rename', 'Rename selected (F2)');
+      var bDel = button('byog-os-tool', 'Delete', 'Delete selected (Delete)');
+      var bDl = button('byog-os-tool', 'Download');
+      bNewF.id = 'byog-os-files-newfolder'; bNew.id = 'byog-os-files-newfile'; bImp.id = 'byog-os-files-import';
+      bCopy.id = 'byog-os-files-copy'; bCut.id = 'byog-os-files-cut'; bPaste.id = 'byog-os-files-paste';
+      bRen.id = 'byog-os-files-rename'; bDel.id = 'byog-os-files-delete';
+
+      var viewGrp = el('div', 'byog-os-files-viewgrp');
+      var bGrid = button('byog-os-tool', 'Grid', 'Grid view'); bGrid.id = 'byog-os-files-view-grid';
+      var bList = button('byog-os-tool', 'List', 'List / Details view'); bList.id = 'byog-os-files-view-list';
+      viewGrp.appendChild(bGrid); viewGrp.appendChild(bList);
+
+      var sortSel = el('select', 'byog-os-files-sort');
+      sortSel.id = 'byog-os-files-sort';
+      sortSel.setAttribute('aria-label', 'Sort by');
+      [['name', 'Sort: Name'], ['type', 'Sort: Type'], ['size', 'Sort: Size'], ['mtime', 'Sort: Modified']].forEach(function (o) {
+        var op = el('option', '', o[1]); op.value = o[0]; sortSel.appendChild(op);
+      });
+      var bSortDir = button('byog-os-tool', '\u2191', 'Toggle sort direction');
+      bSortDir.id = 'byog-os-files-sortdir';
+
       var imp = el('input'); imp.type = 'file'; imp.multiple = true; imp.hidden = true; imp.id = 'byog-os-files-input';
-      [bUp, path, bNewF, bNew, bImp, bRen, bDel, bDl, imp].forEach(function (x) { tb.appendChild(x); });
+      [bNewF, bNew, bImp, el('span', 'byog-os-files-tb-sep'), bCopy, bCut, bPaste, bRen, bDel, bDl, el('span', 'byog-os-files-tb-sep'), viewGrp, sortSel, bSortDir, imp].forEach(function (x) { tb.appendChild(x); });
+
+      // Navigation bar: Back, Forward, Up, Breadcrumbs, Search
+      var navBar = el('div', 'byog-os-files-nav');
+      var navBtns = el('div', 'byog-os-files-nav-btns');
+      var bBack = button('byog-os-tool', '\u2190', 'Back'); bBack.id = 'byog-os-files-back';
+      var bFwd = button('byog-os-tool', '\u2192', 'Forward'); bFwd.id = 'byog-os-files-forward';
+      var bUp = button('byog-os-tool', '\u2191', 'Parent folder'); bUp.id = 'byog-os-files-up';
+      navBtns.appendChild(bBack); navBtns.appendChild(bFwd); navBtns.appendChild(bUp);
+
+      var crumbs = el('nav', 'byog-os-crumbs');
+      crumbs.id = 'byog-os-files-crumbs';
+      crumbs.setAttribute('aria-label', 'Current location');
+
+      var searchWrap = el('div', 'byog-os-files-searchwrap');
+      var searchIn = el('input', 'byog-os-files-search');
+      searchIn.type = 'search';
+      searchIn.id = 'byog-os-files-search';
+      searchIn.placeholder = 'Search folder…';
+      searchIn.setAttribute('aria-label', 'Search files in current folder and subfolders');
+      var searchClear = button('byog-os-files-search-clear', '\u00d7', 'Clear search');
+      searchClear.id = 'byog-os-files-search-clear';
+      searchClear.hidden = true;
+      searchWrap.appendChild(searchIn); searchWrap.appendChild(searchClear);
+      navBar.appendChild(navBtns); navBar.appendChild(crumbs); navBar.appendChild(searchWrap);
+
+      // Main pane: sidebar + content (search banner + list header + items grid/list)
       var main = el('div', 'byog-os-files-main');
       var side = el('nav', 'byog-os-files-side'); side.setAttribute('aria-label', 'Places');
-      var grid = el('div', 'byog-os-files-grid'); grid.setAttribute('role', 'listbox'); grid.setAttribute('aria-label', 'Files'); grid.tabIndex = 0;
-      main.appendChild(side); main.appendChild(grid);
+      var content = el('div', 'byog-os-files-content');
+
+      var searchBar = el('div', 'byog-os-files-searchbar');
+      searchBar.hidden = true;
+      var searchText = el('span', '');
+      var bExitSearch = button('byog-os-tool', 'Exit search');
+      bExitSearch.id = 'byog-os-files-search-exit';
+      searchBar.appendChild(searchText); searchBar.appendChild(bExitSearch);
+
+      var listHead = el('div', 'byog-os-files-listhead');
+      listHead.setAttribute('role', 'row');
+      listHead.hidden = true;
+      [['name', 'Name'], ['type', 'Type'], ['size', 'Size'], ['mtime', 'Modified']].forEach(function (col) {
+        var cb = button('byog-os-files-colbtn', col[1]);
+        cb.setAttribute('data-col', col[0]);
+        cb.addEventListener('click', function () {
+          if (prefs.sortBy === col[0]) prefs.sortDir = prefs.sortDir === 'asc' ? 'desc' : 'asc';
+          else { prefs.sortBy = col[0]; prefs.sortDir = 'asc'; }
+          if (Ops) Ops.savePrefs(prefs);
+          render();
+        });
+        listHead.appendChild(cb);
+      });
+
+      var grid = el('div', 'byog-os-files-grid');
+      grid.setAttribute('role', 'listbox');
+      grid.setAttribute('aria-multiselectable', 'true');
+      grid.setAttribute('aria-label', 'Files');
+      grid.tabIndex = 0;
+
+      content.appendChild(searchBar);
+      content.appendChild(listHead);
+      content.appendChild(grid);
+      main.appendChild(side);
+      main.appendChild(content);
+
+      // Status bar with selection summary + clipboard indicator pill
       var status = el('div', 'byog-os-statusbar');
-      root.appendChild(tb); root.appendChild(main); root.appendChild(status);
+      var statusText = el('span', 'byog-os-status-text');
+      var clipPill = el('span', 'byog-os-clip-pill');
+      clipPill.id = 'byog-os-files-clip-pill';
+      clipPill.hidden = true;
+      var clipLabel = el('span', '');
+      var clipClearBtn = button('byog-os-clip-clear', '\u00d7', 'Clear clipboard');
+      clipClearBtn.addEventListener('click', function () { if (Ops) Ops.clipboard.clear(); });
+      clipPill.appendChild(clipLabel); clipPill.appendChild(clipClearBtn);
+      status.appendChild(statusText); status.appendChild(clipPill);
+
+      root.appendChild(tb);
+      root.appendChild(navBar);
+      root.appendChild(main);
+      root.appendChild(status);
       app.body.appendChild(root);
+
+      // Helpers for selection state
+      function selectedPaths() {
+        return Object.keys(selSet).filter(function (p) { return !!FS.get(p); });
+      }
+      function selectedNodes() {
+        return selectedPaths().map(function (p) { return FS.get(p); }).filter(Boolean);
+      }
+      function clearSel() {
+        selSet = {}; anchorPath = null; focusPath = null;
+      }
+      function setSingleSel(p) {
+        selSet = {};
+        if (p && FS.get(p)) { selSet[p] = 1; anchorPath = p; focusPath = p; }
+        else { anchorPath = null; focusPath = null; }
+      }
+      function toggleSel(p) {
+        if (!p || !FS.get(p)) return;
+        if (selSet[p]) delete selSet[p]; else selSet[p] = 1;
+        anchorPath = p; focusPath = p;
+      }
+      function rangeSel(p) {
+        var order = visibleNodes.map(function (n) { return n.path; });
+        var endIdx = order.indexOf(p);
+        if (endIdx < 0) return;
+        var startIdx = anchorPath ? order.indexOf(anchorPath) : -1;
+        if (startIdx < 0) { setSingleSel(p); return; }
+        var lo = Math.min(startIdx, endIdx), hi = Math.max(startIdx, endIdx);
+        selSet = {};
+        for (var i = lo; i <= hi; i++) selSet[order[i]] = 1;
+        focusPath = p;
+      }
+      function selectAll() {
+        selSet = {};
+        visibleNodes.forEach(function (n) { selSet[n.path] = 1; });
+        if (visibleNodes.length) {
+          anchorPath = visibleNodes[0].path;
+          focusPath = visibleNodes[visibleNodes.length - 1].path;
+        }
+        paintSel();
+      }
+      function reconcileSel() {
+        var visMap = {};
+        visibleNodes.forEach(function (n) { visMap[n.path] = 1; });
+        Object.keys(selSet).forEach(function (p) { if (!visMap[p] || !FS.get(p)) delete selSet[p]; });
+        if (anchorPath && !visMap[anchorPath]) anchorPath = null;
+        if (focusPath && !visMap[focusPath]) focusPath = null;
+      }
+
+      // Sidebar Places: Home, Desktop, Documents, Pictures, Games
       [['/', 'Home'], ['/Desktop', 'Desktop'], ['/Documents', 'Documents'], ['/Pictures', 'Pictures'], ['/Games', 'Games']].forEach(function (pl) {
-        var b = button('byog-os-place', pl[1]); b.setAttribute('data-path', pl[0]);
+        var b = button('byog-os-place', pl[1]);
+        b.setAttribute('data-path', pl[0]);
+        b.setAttribute('data-byog-drop-dir', pl[0]);
         b.insertBefore(icon(IC.folder), b.firstChild);
         b.addEventListener('click', function () { go(pl[0]); });
+        if (Ops) {
+          Ops.dnd.bindDropTarget(b, pl[0], {
+            stopPropagation: true,
+            onSuccess: handleTransferResult,
+            onError: function (err) { fail(app, err); }
+          });
+        }
         side.appendChild(b);
       });
-      function go(p) { if (!FS.get(p) || FS.get(p).type !== 'dir') p = '/'; cwd = p; sel = null; render(); }
+
+      // Drop target for the current folder area (grid background)
+      if (Ops) {
+        Ops.dnd.bindDropTarget(grid, function () { return cwd; }, {
+          guard: function () { return !searchQuery; },
+          onSuccess: handleTransferResult,
+          onError: function (err) { fail(app, err); }
+        });
+      }
+
+      function handleTransferResult(res) {
+        if (!res || res.noop) return;
+        var count = res.transferred ? res.transferred.length : 0;
+        if (!count) return;
+        var renamedCount = res.transferred.filter(function (x) { return x.renamed; }).length;
+        var destLabel = res.destDir === '/' ? 'Home' : base(res.destDir);
+        var verb = res.mode === 'copy' ? 'Copied' : 'Moved';
+        var msg = count === 1
+          ? base(res.transferred[0].to) + ' ' + verb.toLowerCase() + ' to ' + destLabel + (renamedCount ? ' (renamed to avoid overwrite).' : '.')
+          : count + ' items ' + verb.toLowerCase() + ' to ' + destLabel + (renamedCount ? ' (' + renamedCount + ' renamed to avoid overwrite).' : '.');
+        api.notify(verb, msg, IC.files);
+        if (res.destDir === cwd) {
+          selSet = {};
+          res.transferred.forEach(function (x) { selSet[x.to] = 1; focusPath = x.to; anchorPath = x.to; });
+        }
+        render();
+      }
+
+      function go(p, opts) {
+        opts = opts || {};
+        var target = Ops ? Ops.nearestExistingDir(FS, p) : (FS.get(p) && FS.get(p).type === 'dir' ? p : '/');
+        if (searchQuery && !opts.keepSearch) {
+          searchQuery = '';
+          searchIn.value = '';
+          searchClear.hidden = true;
+        }
+        cwd = target;
+        if (hist && !opts.fromHistory) hist.push(cwd);
+        clearSel();
+        render();
+        if (app.open && !root.querySelector('.byog-os-dlg') && document.activeElement !== searchIn) {
+          try { grid.focus({ preventScroll: true }); } catch (e) { grid.focus(); }
+        }
+      }
+
+      function exitSearch() {
+        if (!searchQuery && !searchIn.value) return;
+        searchQuery = '';
+        searchIn.value = '';
+        searchClear.hidden = true;
+        clearSel();
+        render();
+      }
+
+      function paintCrumbs() {
+        crumbs.textContent = '';
+        var parts = cwd === '/' ? [] : cwd.slice(1).split('/');
+        var chain = [{ label: 'Home', path: '/' }];
+        var acc = '';
+        parts.forEach(function (part) {
+          acc += '/' + part;
+          chain.push({ label: part, path: acc });
+        });
+        chain.forEach(function (seg, idx) {
+          var isLast = idx === chain.length - 1;
+          var cb = button('byog-os-crumb' + (isLast ? ' is-current' : ''), seg.label);
+          cb.setAttribute('data-path', seg.path);
+          cb.setAttribute('data-byog-drop-dir', seg.path);
+          if (isLast) cb.setAttribute('aria-current', 'page');
+          cb.addEventListener('click', function () {
+            if (searchQuery) exitSearch();
+            if (seg.path !== cwd) go(seg.path);
+          });
+          if (Ops) {
+            Ops.dnd.bindDropTarget(cb, seg.path, {
+              stopPropagation: true,
+              onSuccess: handleTransferResult,
+              onError: function (err) { fail(app, err); }
+            });
+          }
+          crumbs.appendChild(cb);
+          if (!isLast) crumbs.appendChild(el('span', 'byog-os-crumb-sep', '\u203a'));
+        });
+      }
+
+      function paintViewControls() {
+        var isList = prefs.view === 'list';
+        grid.classList.toggle('is-list', isList);
+        listHead.hidden = !isList;
+        bGrid.setAttribute('aria-pressed', String(!isList));
+        bList.setAttribute('aria-pressed', String(isList));
+        sortSel.value = prefs.sortBy;
+        bSortDir.textContent = prefs.sortDir === 'asc' ? '\u2191' : '\u2193';
+        bSortDir.title = prefs.sortDir === 'asc' ? 'Ascending (click for descending)' : 'Descending (click for ascending)';
+        Array.prototype.forEach.call(listHead.querySelectorAll('.byog-os-files-colbtn'), function (cb) {
+          var col = cb.getAttribute('data-col');
+          var baseLabel = col === 'name' ? 'Name' : col === 'type' ? 'Type' : col === 'size' ? 'Size' : 'Modified';
+          cb.textContent = baseLabel + (prefs.sortBy === col ? (prefs.sortDir === 'asc' ? ' \u25b2' : ' \u25bc') : '');
+          cb.setAttribute('aria-sort', prefs.sortBy === col ? (prefs.sortDir === 'asc' ? 'ascending' : 'descending') : 'none');
+        });
+      }
+
+      function paintClipboard() {
+        if (!Ops) return;
+        Ops.clipboard.reconcile(FS);
+        var has = Ops.clipboard.hasItems();
+        clipPill.hidden = !has;
+        clipLabel.textContent = has ? Ops.clipboard.label() : '';
+        bPaste.disabled = !has || !!searchQuery;
+        Array.prototype.forEach.call(grid.querySelectorAll('.byog-os-fitem'), function (x) {
+          x.classList.toggle('is-cut', Ops.clipboard.isCut(x.getAttribute('data-path')));
+        });
+      }
+
       function render() {
-        if (!FS.get(cwd)) cwd = '/';
-        path.textContent = cwd === '/' ? 'Home' : 'Home' + cwd.replace(/\//g, ' \u203a ');
+        if (hist) cwd = hist.reconcile(FS);
+        else if (!FS.get(cwd) || FS.get(cwd).type !== 'dir') cwd = '/';
+
+        bBack.disabled = !(hist && hist.canBack(FS));
+        bFwd.disabled = !(hist && hist.canForward(FS));
         bUp.disabled = cwd === '/';
-        Array.prototype.forEach.call(side.children, function (b) { b.classList.toggle('is-current', b.getAttribute('data-path') === cwd); });
+        grid.setAttribute('data-byog-drop-dir', searchQuery ? '' : cwd);
+
+        paintCrumbs();
+        paintViewControls();
+
+        Array.prototype.forEach.call(side.children, function (b) {
+          b.classList.toggle('is-current', b.getAttribute('data-path') === cwd && !searchQuery);
+        });
+
         grid.textContent = '';
-        var list = FS.list(cwd);
-        if (!list.length) grid.appendChild(el('p', 'byog-os-empty', cwd === '/Games' ? 'No games yet. Import an .html game here, then open it to play in Game Portal.' : 'This folder is empty.'));
-        list.forEach(function (n) {
-          var it = button('byog-os-fitem' + (n.path === sel ? ' is-selected' : ''));
+        var rows = [];
+        if (searchQuery && Ops) {
+          var hits = Ops.search(FS, cwd, searchQuery);
+          var sortedHits = Ops.sortNodes(hits.map(function (h) { return h.node; }), prefs.sortBy, prefs.sortDir, FS);
+          rows = sortedHits.map(function (n) { return { node: n, parentPath: parent(n.path) }; });
+          searchBar.hidden = false;
+          searchText.textContent = rows.length + (rows.length === 1 ? ' match' : ' matches') + ' for \u201c' + searchQuery + '\u201d in ' + (cwd === '/' ? 'Home' : base(cwd));
+        } else {
+          searchBar.hidden = true;
+          var rawList = FS.list(cwd);
+          var sortedList = Ops ? Ops.sortNodes(rawList, prefs.sortBy, prefs.sortDir, FS) : rawList;
+          rows = sortedList.map(function (n) { return { node: n, parentPath: cwd }; });
+        }
+
+        visibleNodes = rows.map(function (r) { return r.node; });
+        reconcileSel();
+
+        if (!rows.length) {
+          var emptyMsg = searchQuery
+            ? 'No files or folders match \u201c' + searchQuery + '\u201d.'
+            : (cwd === '/Games' ? 'No games yet. Import an .html game here, then open it to play in Game Portal.' : 'This folder is empty.');
+          grid.appendChild(el('p', 'byog-os-empty', emptyMsg));
+        }
+
+        rows.forEach(function (r) {
+          var n = r.node;
+          var isSel = !!selSet[n.path];
+          var isCut = Ops ? Ops.clipboard.isCut(n.path) : false;
+          var it = button('byog-os-fitem' + (isSel ? ' is-selected' : '') + (isCut ? ' is-cut' : ''));
           it.setAttribute('role', 'option');
-          it.setAttribute('aria-selected', String(n.path === sel));
+          it.setAttribute('aria-selected', String(isSel));
           it.setAttribute('data-path', n.path);
+          it.setAttribute('data-entry-id', n.id || n.path);
+          it.setAttribute('data-kind', kind(n));
           it.title = base(n.path) + (n.type === 'dir' ? '' : ' \u00b7 ' + fmtSize(sizeOf(n)));
+
           if (kind(n) === 'image') { var im = el('img', 'byog-os-fthumb'); im.alt = ''; im.src = n.data; im.loading = 'lazy'; it.appendChild(im); }
           else it.appendChild(icon(nodeIcon(n)));
-          it.appendChild(el('span', 'byog-os-fname', base(n.path)));
-          it.addEventListener('click', function (e) {
-            if (api.narrow() || e.detail === 0) { openNode(n); return; }
-            sel = n.path; paintSel();
+
+          var nameWrap = el('span', 'byog-os-fname-wrap');
+          nameWrap.appendChild(el('span', 'byog-os-fname', base(n.path)));
+          if (searchQuery && Ops) {
+            nameWrap.appendChild(el('span', 'byog-os-floc', Ops.formatLocation(r.parentPath)));
+          }
+          it.appendChild(nameWrap);
+
+          // List/Details columns (hidden in Grid view via CSS)
+          it.appendChild(el('span', 'byog-os-fcol byog-os-fcol--type', Ops ? Ops.itemTypeLabel(n, FS) : (n.type === 'dir' ? 'Folder' : 'File')));
+          it.appendChild(el('span', 'byog-os-fcol byog-os-fcol--size', Ops ? Ops.formatSize(n) : (n.type === 'dir' ? '\u2014' : fmtSize(sizeOf(n)))));
+          it.appendChild(el('span', 'byog-os-fcol byog-os-fcol--mtime', Ops ? Ops.formatMtime(n.mtime) : '\u2014'));
+
+          // Drag source
+          it.draggable = true;
+          it.addEventListener('dragstart', function (e) {
+            if (!Ops) return;
+            var dragPaths = selSet[n.path] ? selectedPaths() : [n.path];
+            if (!selSet[n.path]) { setSingleSel(n.path); paintSel(); }
+            Ops.dnd.start(dragPaths, 'files', e);
           });
-          it.addEventListener('dblclick', function () { openNode(n); });
-          it.addEventListener('contextmenu', function (e) { e.preventDefault(); sel = n.path; paintSel(); itemMenu(n, e.clientX, e.clientY); });
+          it.addEventListener('dragend', function () {
+            if (Ops) Ops.dnd.clear();
+          });
+
+          // Folder items are also drop targets
+          if (n.type === 'dir' && Ops) {
+            it.setAttribute('data-byog-drop-dir', n.path);
+            Ops.dnd.bindDropTarget(it, n.path, {
+              stopPropagation: true,
+              onSuccess: handleTransferResult,
+              onError: function (err) { fail(app, err); }
+            });
+          }
+
+          it.addEventListener('click', function (e) {
+            if (api.narrow() || e.detail === 0) {
+              if (n.type === 'dir') go(n.path); else openNode(n);
+              return;
+            }
+            if (e.shiftKey) rangeSel(n.path);
+            else if (e.ctrlKey || e.metaKey) toggleSel(n.path);
+            else setSingleSel(n.path);
+            paintSel();
+          });
+          it.addEventListener('dblclick', function () {
+            if (n.type === 'dir') go(n.path); else openNode(n);
+          });
+          it.addEventListener('contextmenu', function (e) {
+            e.preventDefault();
+            if (!selSet[n.path]) { setSingleSel(n.path); paintSel(); }
+            itemMenu(n, e.clientX, e.clientY);
+          });
           grid.appendChild(it);
         });
         paintSel();
       }
+
       function paintSel() {
-        Array.prototype.forEach.call(grid.querySelectorAll('.byog-os-fitem'), function (x) { var on = x.getAttribute('data-path') === sel; x.classList.toggle('is-selected', on); x.setAttribute('aria-selected', String(on)); });
-        var n = sel && FS.get(sel);
-        bRen.disabled = bDel.disabled = !n; bDl.disabled = !n || n.type === 'dir';
-        var list = FS.list(cwd);
-        status.textContent = list.length + (list.length === 1 ? ' item' : ' items') + (n ? ' \u00b7 ' + base(n.path) + (n.type === 'dir' ? '' : ', ' + fmtSize(sizeOf(n))) : '') + (FS.persistent() ? '' : ' \u00b7 not saved (storage unavailable)');
+        var paths = selectedPaths();
+        var count = paths.length;
+        Array.prototype.forEach.call(grid.querySelectorAll('.byog-os-fitem'), function (x) {
+          var p = x.getAttribute('data-path');
+          var on = !!selSet[p];
+          x.classList.toggle('is-selected', on);
+          x.setAttribute('aria-selected', String(on));
+        });
+        var single = count === 1 ? FS.get(paths[0]) : null;
+        bCopy.disabled = count === 0;
+        bCut.disabled = count === 0 || paths.some(function (p) { return p === '/' || p === '/Desktop'; });
+        bRen.disabled = !single || single.path === '/Desktop';
+        bDel.disabled = count === 0 || paths.some(function (p) { return p === '/' || p === '/Desktop'; });
+        bDl.disabled = !single || single.type === 'dir';
+        paintClipboard();
+
+        var totalVis = visibleNodes.length;
+        var summary = totalVis + (totalVis === 1 ? ' item' : ' items');
+        if (count === 1 && single) {
+          summary += ' \u00b7 ' + base(single.path) + (single.type === 'dir' ? '' : ', ' + fmtSize(sizeOf(single)));
+        } else if (count > 1) {
+          var totalBytes = 0;
+          selectedNodes().forEach(function (n) { if (n.type !== 'dir') totalBytes += sizeOf(n); });
+          summary += ' \u00b7 ' + count + ' selected' + (totalBytes ? ' (' + fmtSize(totalBytes) + ')' : '');
+        }
+        if (!FS.persistent()) summary += ' \u00b7 not saved (storage unavailable)';
+        statusText.textContent = summary;
       }
+
+      function copySelected() {
+        var paths = selectedPaths();
+        if (!paths.length || !Ops) return;
+        Ops.clipboard.set('copy', paths);
+        paintClipboard();
+      }
+      function cutSelected() {
+        var paths = selectedPaths().filter(function (p) { return p !== '/' && p !== '/Desktop'; });
+        if (!paths.length || !Ops) return;
+        Ops.clipboard.set('cut', paths);
+        paintClipboard();
+      }
+      function pasteInto(destDir) {
+        if (!Ops || !Ops.clipboard.hasItems()) return;
+        var clip = Ops.clipboard.get();
+        var target = destDir || cwd;
+        Ops.performTransfer(FS, clip.paths, target, { mode: clip.mode === 'cut' ? 'move' : 'copy' }).then(function (res) {
+          if (clip.mode === 'cut') Ops.clipboard.clear();
+          handleTransferResult(res);
+        }).catch(function (err) {
+          fail(app, err);
+        });
+      }
+
       function itemMenu(n, x, y) {
+        var paths = selectedPaths();
+        var multi = paths.length > 1;
+        var hasClip = Ops && Ops.clipboard.hasItems();
+        if (multi) {
+          api.showMenu(x, y, [
+            { label: 'Copy (' + paths.length + ' items)', fn: copySelected },
+            { label: 'Cut (' + paths.length + ' items)', fn: cutSelected },
+            '-',
+            { label: 'Delete (' + paths.length + ' items)', fn: del }
+          ], paths.length + ' items selected');
+          return;
+        }
         var k = kind(n);
         api.showMenu(x, y, [
-          { label: k === 'game' ? 'Play in Game Portal' : 'Open', fn: function () { openNode(n); } },
+          { label: k === 'game' ? 'Play in Game Portal' : 'Open', fn: function () { if (n.type === 'dir') go(n.path); else openNode(n); } },
           k === 'game' && { label: 'Edit as text', fn: function () { openNode(n, 'edit'); } },
           k === 'game' && window.__byogOSGameShortcuts && { label: 'Create desktop shortcut', fn: function () { window.__byogOSGameShortcuts.fromFiles(n); } },
           k === 'image' && { label: 'Set as wallpaper', fn: function () { setWallpaper(n); } },
           '-',
-          { label: 'Rename', fn: rename },
-          { label: 'Duplicate', fn: function () { try { FS.move(n.path, uniqueName(cwd, base(n.path)), true).catch(function (e) { fail(app, e); }); } catch (e) { fail(app, e); } } },
+          { label: 'Copy', fn: copySelected },
+          n.path !== '/Desktop' && { label: 'Cut', fn: cutSelected },
+          n.type === 'dir' && hasClip && { label: 'Paste into ' + base(n.path), fn: function () { pasteInto(n.path); } },
+          '-',
+          n.path !== '/Desktop' && { label: 'Rename', fn: rename },
+          { label: 'Duplicate', fn: function () {
+            if (Ops) Ops.performTransfer(FS, [n.path], parent(n.path), { mode: 'copy' }).then(handleTransferResult).catch(function (e) { fail(app, e); });
+          } },
           n.type !== 'dir' && { label: 'Download', fn: function () { download(n); } },
-          { label: 'Delete', fn: del }
+          n.path !== '/Desktop' && { label: 'Delete', fn: del }
         ], base(n.path));
       }
+
       function newFolder() {
         dialog(app, { title: 'New folder', value: base(uniqueName(cwd, 'New folder')), ok: 'Create' }).then(function (v) {
           if (v == null) return;
-          try { FS.mkdir(norm(checkName(v), cwd)).then(function (n) { sel = n.path; render(); }).catch(function (e) { fail(app, e); }); } catch (e) { fail(app, e); }
+          try { FS.mkdir(norm(checkName(v), cwd)).then(function (n) { setSingleSel(n.path); render(); }).catch(function (e) { fail(app, e); }); } catch (e) { fail(app, e); }
         });
       }
       function newFile() {
         dialog(app, { title: 'New text file', value: base(uniqueName(cwd, 'Untitled.txt')), ok: 'Create' }).then(function (v) {
           if (v == null) return;
-          try { var p = norm(checkName(v), cwd); FS.create(p, '', 'text/plain').then(function (n) { sel = n.path; render(); api.open('editor', { path: n.path }); }).catch(function (e) { fail(app, e); }); } catch (e) { fail(app, e); }
+          try { var p = norm(checkName(v), cwd); FS.create(p, '', 'text/plain').then(function (n) { setSingleSel(n.path); render(); api.open('editor', { path: n.path }); }).catch(function (e) { fail(app, e); }); } catch (e) { fail(app, e); }
         });
       }
       function rename() {
-        var n = sel && FS.get(sel); if (!n) return;
+        var paths = selectedPaths();
+        if (paths.length !== 1) return;
+        var n = FS.get(paths[0]); if (!n || n.path === '/Desktop') return;
         dialog(app, { title: 'Rename', value: base(n.path), ok: 'Rename' }).then(function (v) {
           if (v == null || v.trim() === base(n.path)) return;
-          try { FS.move(n.path, norm(checkName(v), parent(n.path))).then(function (p) { sel = p; render(); }).catch(function (e) { fail(app, e); }); } catch (e) { fail(app, e); }
+          try { FS.move(n.path, norm(checkName(v), parent(n.path))).then(function (p) { setSingleSel(p); render(); }).catch(function (e) { fail(app, e); }); } catch (e) { fail(app, e); }
         });
       }
       function del() {
-        var n = sel && FS.get(sel); if (!n) return;
-        var many = n.type === 'dir' && FS.list(n.path).length;
-        dialog(app, { title: 'Delete ' + base(n.path) + '?', text: many ? 'The folder and everything in it will be deleted from this browser.' : 'It will be deleted from this browser.', choices: [{ id: 'del', label: 'Delete', primary: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (c) {
+        var paths = selectedPaths().filter(function (p) { return p !== '/' && p !== '/Desktop'; });
+        if (!paths.length) return;
+        var title, text;
+        if (paths.length === 1) {
+          var n = FS.get(paths[0]); if (!n) return;
+          var many = n.type === 'dir' && FS.list(n.path).length;
+          title = 'Delete ' + base(n.path) + '?';
+          text = many ? 'The folder and everything in it will be deleted from this browser.' : 'It will be deleted from this browser.';
+        } else {
+          title = 'Delete ' + paths.length + ' items?';
+          text = 'All ' + paths.length + ' selected items (and any files inside selected folders) will be deleted from this browser.';
+        }
+        dialog(app, { title: title, text: text, choices: [{ id: 'del', label: 'Delete', primary: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (c) {
           if (c !== 'del') return;
-          try { FS.remove(n.path, true).then(function () { sel = null; render(); api.notify('Deleted', base(n.path), IC.files); }).catch(function (e) { fail(app, e); }); } catch (e) { fail(app, e); }
+          FS.removeMany(paths).then(function () {
+            clearSel();
+            if (Ops) Ops.clipboard.reconcile(FS);
+            render();
+            api.notify('Deleted', paths.length === 1 ? base(paths[0]) : paths.length + ' items deleted.', IC.files);
+          }).catch(function (e) { fail(app, e); });
         });
       }
-      bUp.addEventListener('click', function () { go(parent(cwd)); });
+
+      // Wire toolbar & nav buttons
+      bBack.addEventListener('click', function () { if (hist && hist.canBack(FS)) go(hist.back(FS), { fromHistory: true }); });
+      bFwd.addEventListener('click', function () { if (hist && hist.canForward(FS)) go(hist.forward(FS), { fromHistory: true }); });
+      bUp.addEventListener('click', function () { if (cwd !== '/') go(parent(cwd)); });
       bNewF.addEventListener('click', newFolder);
       bNew.addEventListener('click', newFile);
+      bCopy.addEventListener('click', copySelected);
+      bCut.addEventListener('click', cutSelected);
+      bPaste.addEventListener('click', function () { pasteInto(cwd); });
       bRen.addEventListener('click', rename);
       bDel.addEventListener('click', del);
-      bDl.addEventListener('click', function () { var n = sel && FS.get(sel); if (n && n.type !== 'dir') download(n); });
+      bDl.addEventListener('click', function () { var paths = selectedPaths(); var n = paths.length === 1 && FS.get(paths[0]); if (n && n.type !== 'dir') download(n); });
       bImp.addEventListener('click', function () { imp.click(); });
+
+      bGrid.addEventListener('click', function () { prefs.view = 'grid'; if (Ops) Ops.savePrefs(prefs); render(); });
+      bList.addEventListener('click', function () { prefs.view = 'list'; if (Ops) Ops.savePrefs(prefs); render(); });
+      sortSel.addEventListener('change', function () { prefs.sortBy = sortSel.value; if (Ops) Ops.savePrefs(prefs); render(); });
+      bSortDir.addEventListener('click', function () { prefs.sortDir = prefs.sortDir === 'asc' ? 'desc' : 'asc'; if (Ops) Ops.savePrefs(prefs); render(); });
+
+      searchIn.addEventListener('input', function () {
+        searchQuery = searchIn.value.trim();
+        searchClear.hidden = !searchIn.value;
+        clearSel();
+        render();
+      });
+      searchIn.addEventListener('keydown', function (e) {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); exitSearch(); grid.focus(); }
+      });
+      searchClear.addEventListener('click', function () { exitSearch(); searchIn.focus(); });
+      bExitSearch.addEventListener('click', function () { exitSearch(); grid.focus(); });
+
       imp.addEventListener('change', function () {
         var files = Array.prototype.slice.call(imp.files || []), dir = cwd, done = 0;
         files.forEach(function (f) {
@@ -489,25 +1054,96 @@
         });
         imp.value = '';
       });
-      grid.addEventListener('keydown', function (e) {
-        var list = FS.list(cwd), i = list.findIndex(function (n) { return n.path === sel; });
-        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); sel = (list[Math.min(list.length - 1, i + 1)] || {}).path || null; paintSel(); focusSel(); }
-        else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); sel = (list[Math.max(0, i - 1)] || {}).path || null; paintSel(); focusSel(); }
-        else if (e.key === 'Delete') { e.preventDefault(); del(); }
-        else if (e.key === 'F2') { e.preventDefault(); rename(); }
-        else if (e.key === 'Backspace' && cwd !== '/') { e.preventDefault(); go(parent(cwd)); }
+
+      function focusItem(p) {
+        var x = p && grid.querySelector('[data-path="' + p.replace(/"/g, '\\"') + '"]');
+        if (x) x.focus();
+      }
+
+      // Keyboard navigation & shortcuts scoped to Files window
+      root.addEventListener('keydown', function (e) {
+        var tag = e.target && e.target.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        var mod = e.ctrlKey || e.metaKey;
+        var key = e.key;
+        if (mod && key.toLowerCase() === 'a') { e.preventDefault(); selectAll(); return; }
+        if (mod && key.toLowerCase() === 'c') { e.preventDefault(); copySelected(); return; }
+        if (mod && key.toLowerCase() === 'x') { e.preventDefault(); cutSelected(); return; }
+        if (mod && key.toLowerCase() === 'v') { e.preventDefault(); if (!searchQuery) pasteInto(cwd); return; }
+        if (e.altKey && key === 'ArrowLeft') { e.preventDefault(); if (hist && hist.canBack(FS)) go(hist.back(FS), { fromHistory: true }); return; }
+        if (e.altKey && key === 'ArrowRight') { e.preventDefault(); if (hist && hist.canForward(FS)) go(hist.forward(FS), { fromHistory: true }); return; }
+        if (key === 'Escape') {
+          e.preventDefault();
+          if (selectedPaths().length) { clearSel(); paintSel(); }
+          else if (searchQuery) exitSearch();
+          return;
+        }
+        if (key === 'Delete') { e.preventDefault(); del(); return; }
+        if (key === 'F2') { e.preventDefault(); rename(); return; }
+        if (key === 'Backspace' && cwd !== '/') { e.preventDefault(); go(parent(cwd)); return; }
+        if (key === 'Enter') {
+          var paths = selectedPaths();
+          if (paths.length === 1) {
+            e.preventDefault();
+            var targetNode = FS.get(paths[0]);
+            if (targetNode) { if (targetNode.type === 'dir') go(targetNode.path); else openNode(targetNode); }
+          }
+          return;
+        }
+        if (key === 'ArrowRight' || key === 'ArrowDown' || key === 'ArrowLeft' || key === 'ArrowUp') {
+          if (!visibleNodes.length) return;
+          e.preventDefault();
+          var order = visibleNodes.map(function (n) { return n.path; });
+          var curIdx = focusPath ? order.indexOf(focusPath) : -1;
+          var nextIdx;
+          if (key === 'ArrowRight' || key === 'ArrowDown') nextIdx = curIdx < 0 ? 0 : Math.min(order.length - 1, curIdx + 1);
+          else nextIdx = curIdx < 0 ? 0 : Math.max(0, curIdx - 1);
+          var nextPath = order[nextIdx];
+          if (e.shiftKey) rangeSel(nextPath);
+          else setSingleSel(nextPath);
+          paintSel();
+          focusItem(nextPath);
+        }
       });
-      function focusSel() { var x = sel && grid.querySelector('[data-path="' + sel.replace(/"/g, '\\"') + '"]'); if (x) x.focus(); }
+
       grid.addEventListener('contextmenu', function (e) {
         if (e.target.closest('.byog-os-fitem')) return;
         e.preventDefault();
-        api.showMenu(e.clientX, e.clientY, [{ label: 'New folder', fn: newFolder }, { label: 'New text file', fn: newFile }, { label: 'Import files', fn: function () { imp.click(); } }], 'Folder');
+        var hasClip = Ops && Ops.clipboard.hasItems() && !searchQuery;
+        api.showMenu(e.clientX, e.clientY, [
+          { label: 'New folder', fn: newFolder },
+          { label: 'New text file', fn: newFile },
+          { label: 'Import files', fn: function () { imp.click(); } },
+          hasClip && '-',
+          hasClip && { label: 'Paste', fn: function () { pasteInto(cwd); } },
+          visibleNodes.length && '-',
+          visibleNodes.length && { label: 'Select all', fn: selectAll }
+        ], 'Folder');
       });
-      grid.addEventListener('click', function (e) { if (!e.target.closest('.byog-os-fitem')) { sel = null; paintSel(); } });
+      grid.addEventListener('click', function (e) {
+        if (!e.target.closest('.byog-os-fitem')) { clearSel(); paintSel(); }
+      });
+
+      // Expose clean hook for byog-os-win10.js View tab & external navigation
+      root._filesApi = {
+        setView: function (v) { prefs.view = v === 'list' ? 'list' : 'grid'; if (Ops) Ops.savePrefs(prefs); render(); },
+        getView: function () { return prefs.view; },
+        setSort: function (by, dir) {
+          if (by) prefs.sortBy = by;
+          if (dir) prefs.sortDir = dir;
+          if (Ops) Ops.savePrefs(prefs);
+          render();
+        },
+        getPrefs: function () { return { view: prefs.view, sortBy: prefs.sortBy, sortDir: prefs.sortDir }; },
+        go: go,
+        getCwd: function () { return cwd; }
+      };
+
       app.onArg = function (arg) {
         if (arg && arg.path) go(arg.path);
         if (arg && arg.action === 'newfolder') FS.ready(newFolder);
       };
+      if (Ops) Ops.clipboard.watch(function () { if (app.open) paintClipboard(); });
       FS.watch(function () { if (app.open) render(); });
       FS.ready(render);
     }

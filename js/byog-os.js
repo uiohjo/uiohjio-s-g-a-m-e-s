@@ -807,6 +807,25 @@
   function iconDrag(b, e) {
     if (e.pointerType !== 'mouse' || e.button !== 0 || isNarrow()) return;
     var sx = e.clientX, sy = e.clientY, dragging = false, ox = 0, oy = 0, cr, from;
+    var filePath = b.classList.contains('byog-os-file-icon') ? b.getAttribute('data-path') : null;
+    var hoverDropEl = null;
+    function clearHoverDrop() {
+      if (hoverDropEl) { hoverDropEl.classList.remove('is-drop-target', 'is-drop-invalid', 'is-drop-copy'); hoverDropEl = null; }
+    }
+    function findFilesDropTarget(x, y) {
+      if (!filePath || !document.elementsFromPoint) return null;
+      var els = document.elementsFromPoint(x, y);
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (el === b || b.contains(el)) continue;
+        var win = el.closest && el.closest('.byog-os-win');
+        if (!win) continue;
+        var target = el.closest('[data-byog-drop-dir]');
+        if (target && target.getAttribute('data-byog-drop-dir')) return target;
+        return null;
+      }
+      return null;
+    }
     function mv(ev) {
       if (!dragging) {
         if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 6) return;
@@ -820,14 +839,49 @@
       }
       b.style.left = (ev.clientX - cr.left - ox) + 'px';
       b.style.top = (ev.clientY - cr.top - oy) + 'px';
+      if (filePath && window.__byogOSFilesOps) {
+        var Ops = window.__byogOSFilesOps;
+        var target = findFilesDropTarget(ev.clientX, ev.clientY);
+        if (target !== hoverDropEl) clearHoverDrop();
+        if (target) {
+          hoverDropEl = target;
+          var destDir = target.getAttribute('data-byog-drop-dir');
+          var mode = Ops.dnd.modeFromEvent(ev);
+          var check = Ops.validateTransfer(window.__byogOSFS, [filePath], destDir, mode);
+          target.classList.remove('is-drop-target', 'is-drop-invalid', 'is-drop-copy');
+          if (check.ok && !check.noop) {
+            target.classList.add('is-drop-target');
+            if (mode === 'copy') target.classList.add('is-drop-copy');
+          } else if (!check.ok) {
+            target.classList.add('is-drop-invalid');
+          }
+        }
+      }
     }
-    function up() {
+    function up(ev) {
       window.removeEventListener('pointermove', mv);
       window.removeEventListener('pointerup', up);
       window.removeEventListener('pointercancel', up);
       if (!dragging) return;
       b.classList.remove('is-dragging'); body.classList.remove('byog-os-dragging');
       b._dragEnd = Date.now();
+      var dropTarget = hoverDropEl || (ev ? findFilesDropTarget(ev.clientX, ev.clientY) : null);
+      clearHoverDrop();
+      if (filePath && dropTarget && window.__byogOSFilesOps && window.__byogOSFS) {
+        var Ops = window.__byogOSFilesOps;
+        var destDir = dropTarget.getAttribute('data-byog-drop-dir');
+        var mode = Ops.dnd.modeFromEvent(ev);
+        // Snap icon back to its grid slot cleanly before transfer runs.
+        b.style.left = from[0] * ICW + 'px'; b.style.top = from[1] * ICH + 'px';
+        Ops.dnd.executeDrop(window.__byogOSFS, [filePath], destDir, mode, function (res) {
+          if (!res || res.noop || !res.transferred || !res.transferred.length) return;
+          var destName = destDir === '/' ? 'Home' : Ops.base(destDir);
+          notify(res.mode === 'copy' ? 'Copied' : 'Moved', Ops.base(res.transferred[0].to) + ' ' + (res.mode === 'copy' ? 'copied' : 'moved') + ' to ' + destName + '.', ICON.files);
+        }, function (err) {
+          notify('Could not ' + mode + ' item', err && err.message || String(err), ICON.files);
+        });
+        return;
+      }
       var c = Math.min(iconCols() - 1, Math.max(0, Math.round(b.offsetLeft / ICW)));
       var r = Math.min(iconRows() - 1, Math.max(0, Math.round(b.offsetTop / ICH)));
       Array.prototype.forEach.call(iconsEl.querySelectorAll('.byog-os-icon'), function (o) {
@@ -882,6 +936,13 @@
       apps.files && { label: 'Open Files', fn: function () { apps.files.launch(); } },
       apps.editor && { label: 'New text document', fn: createDesktopTextFile },
       apps.files && { label: 'New folder', fn: createDesktopFolder },
+      window.__byogOSFilesOps && window.__byogOSFilesOps.clipboard.hasItems() && { label: 'Paste to Desktop', fn: function () {
+        var Ops = window.__byogOSFilesOps, clip = Ops.clipboard.get();
+        Ops.performTransfer(window.__byogOSFS, clip.paths, '/Desktop', { mode: clip.mode === 'cut' ? 'move' : 'copy' }).then(function (res) {
+          if (clip.mode === 'cut') Ops.clipboard.clear();
+          if (res && !res.noop && res.transferred.length) notify(res.mode === 'copy' ? 'Copied' : 'Moved', res.transferred.length === 1 ? Ops.base(res.transferred[0].to) + ' placed on Desktop.' : res.transferred.length + ' items placed on Desktop.', ICON.files);
+        }).catch(function (err) { notify('Could not paste', err && err.message || String(err), ICON.files); });
+      } },
       window.__byogOSGameShortcuts ? window.__byogOSGameShortcuts.deskMenuItems()[0] : null,
       '-',
       { label: 'Arrange icons', fn: resetIcons },
@@ -1008,6 +1069,19 @@
     apps.music = makeApp('music', 'Music Mode', ICON.music);
     ORDER.forEach(function (id) { if (!apps[id]) apps[id] = makeApp(id, SPECS[id].title, SPECS[id].icon); });
     iconsEl = icons;
+    if (window.__byogOSFilesOps) {
+      deskEl.setAttribute('data-byog-drop-dir', '/Desktop');
+      window.__byogOSFilesOps.dnd.bindDropTarget(deskEl, '/Desktop', {
+        guard: function (e) { return !e.target.closest('.byog-os-win'); },
+        onSuccess: function (res) {
+          if (!res || res.noop || !res.transferred || !res.transferred.length) return;
+          var Ops = window.__byogOSFilesOps;
+          var n = res.transferred.length;
+          notify(res.mode === 'copy' ? 'Copied to Desktop' : 'Moved to Desktop', n === 1 ? Ops.base(res.transferred[0].to) + ' is now on Desktop.' : n + ' items are now on Desktop.', ICON.files);
+        },
+        onError: function (err) { notify('Could not drop on Desktop', err && err.message || String(err), ICON.files); }
+      });
+    }
     deskEl.addEventListener('contextmenu', function (e) {
       if (e.target.closest('.byog-os-icon')) return;
       e.preventDefault(); selectIcon(null); deskMenu(e.clientX, e.clientY);
@@ -1043,6 +1117,13 @@
     if (window.__byogOSFS) {
       window.__byogOSFS.ready(renderDesktopEntries);
       window.__byogOSFS.watch(renderDesktopEntries);
+      if (window.__byogOSFilesOps) window.__byogOSFilesOps.clipboard.watch(function () {
+        if (!iconsEl) return;
+        var Ops = window.__byogOSFilesOps;
+        Array.prototype.forEach.call(iconsEl.querySelectorAll('.byog-os-file-icon'), function (b) {
+          b.classList.toggle('is-cut', Ops.clipboard.isCut(b.getAttribute('data-path')));
+        });
+      });
     }
     // Dock
     dockEl = add(h('nav', 'byog-os-dock'));
@@ -1260,10 +1341,26 @@
         else if (e.detail === 1) selectIcon(b);
       });
       b.addEventListener('dblclick', function () { if (!(b._dragEnd && Date.now() - b._dragEnd < 400)) { selectIcon(null); fs.openNode(node.path); } });
+      if (window.__byogOSFilesOps && window.__byogOSFilesOps.clipboard.isCut(node.path)) b.classList.add('is-cut');
+      b.addEventListener('dragstart', function (e) {
+        if (window.__byogOSFilesOps) window.__byogOSFilesOps.dnd.start([node.path], 'desktop', e);
+      });
       b.addEventListener('contextmenu', function (e) {
         e.preventDefault(); selectIcon(b);
+        var Ops = window.__byogOSFilesOps;
+        var hasClip = Ops && Ops.clipboard.hasItems();
         showMenu(e.clientX, e.clientY, [
           { label: 'Open', fn: function () { fs.openNode(node.path); } }, '-',
+          Ops && { label: 'Copy', fn: function () { Ops.clipboard.set('copy', [node.path]); } },
+          Ops && { label: 'Cut', fn: function () { Ops.clipboard.set('cut', [node.path]); } },
+          Ops && node.type === 'dir' && hasClip && { label: 'Paste into ' + name, fn: function () {
+            var clip = Ops.clipboard.get();
+            Ops.performTransfer(fs, clip.paths, node.path, { mode: clip.mode === 'cut' ? 'move' : 'copy' }).then(function (res) {
+              if (clip.mode === 'cut') Ops.clipboard.clear();
+              if (res && !res.noop && res.transferred.length) notify(res.mode === 'copy' ? 'Copied' : 'Moved', res.transferred.length + (res.transferred.length === 1 ? ' item' : ' items') + ' transferred to ' + name + '.', ICON.files);
+            }).catch(function (err) { notify('Could not paste', err && err.message || String(err), ICON.files); });
+          } },
+          Ops && '-',
           { label: 'Rename', fn: function () {
             desktopDialog({ title: 'Rename item', value: name, action: 'Rename' }).then(function (value) {
               var renamed = desktopName(value); if (renamed == null) return;

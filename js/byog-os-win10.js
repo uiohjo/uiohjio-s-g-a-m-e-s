@@ -255,9 +255,8 @@
     var tb = root.querySelector('.byog-os-toolbar'), side = root.querySelector('.byog-os-files-side'), grid = root.querySelector('.byog-os-files-grid');
     if (!tb || !side || !grid) return;
     var tools = Array.prototype.slice.call(tb.querySelectorAll('.byog-os-tool'));
-    var bUp = tools[0], path = tb.querySelector('.byog-os-path');
     function tool(re) { for (var i = 0; i < tools.length; i++) if (re.test(tools[i].textContent.trim())) return tools[i]; return null; }
-    // ribbon tabs
+    // ribbon tabs (Home, Share, View) wired cleanly to real Files actions
     var tabs = mk('div', 'byog-w10-ribbon-tabs'); tabs.setAttribute('role', 'tablist');
     var fileTab = mk('span', 'byog-w10-ribbon-file', 'File'); tabs.appendChild(fileTab);
     var shareRow = mk('div', 'byog-w10-ribbon byog-w10-ribbon--share'), viewRow = mk('div', 'byog-w10-ribbon byog-w10-ribbon--view');
@@ -280,80 +279,65 @@
     var dl = tool(/^Download$/), imp = tool(/^Import$/);
     var pDl = proxy(shareRow, 'Download', dl, 'Save a copy of the selected file to this device');
     proxy(shareRow, 'Import', imp, 'Bring files from this device into Files');
-    // keep the proxy's disabled state in step with the original
     if (dl && window.MutationObserver) new MutationObserver(function () { pDl.disabled = dl.disabled; }).observe(dl, { attributes: true, attributeFilter: ['disabled'] });
     if (dl) pDl.disabled = dl.disabled;
-    var views = [['large', 'Large icons'], ['details', 'Details'], ['list', 'List']];
-    function setView(v) {
-      root.setAttribute('data-w10view', v); lsSet('byog-w10-filesview', v);
-      Array.prototype.forEach.call(viewRow.querySelectorAll('[data-view]'), function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-view') === v)); });
+
+    // View tab proxies directly to the real Files Grid / List view API
+    var bGridProxy = mk('button', 'byog-os-tool', 'Grid view'); bGridProxy.type = 'button'; bGridProxy.setAttribute('data-view', 'grid');
+    var bListProxy = mk('button', 'byog-os-tool', 'List / Details'); bListProxy.type = 'button'; bListProxy.setAttribute('data-view', 'list');
+    function syncViewButtons() {
+      var v = root._filesApi ? root._filesApi.getView() : 'grid';
+      bGridProxy.setAttribute('aria-pressed', String(v === 'grid'));
+      bListProxy.setAttribute('aria-pressed', String(v === 'list'));
     }
-    views.forEach(function (v) { var b = mk('button', 'byog-os-tool', v[1]); b.type = 'button'; b.setAttribute('data-view', v[0]); b.addEventListener('click', function () { setView(v[0]); }); viewRow.appendChild(b); });
-    // address bar: up, breadcrumbs, search
-    var addr = mk('div', 'byog-w10-addr');
-    var crumbs = mk('div', 'byog-w10-crumbs');
-    var search = mk('input', 'byog-w10-fsearch'); search.type = 'search'; search.placeholder = 'Search'; search.setAttribute('aria-label', 'Search this folder');
-    if (bUp) addr.appendChild(bUp);
-    addr.appendChild(crumbs);
-    if (path) addr.appendChild(path);
-    addr.appendChild(search);
+    bGridProxy.addEventListener('click', function () { if (root._filesApi) root._filesApi.setView('grid'); syncViewButtons(); });
+    bListProxy.addEventListener('click', function () { if (root._filesApi) root._filesApi.setView('list'); syncViewButtons(); });
+    viewRow.appendChild(bGridProxy); viewRow.appendChild(bListProxy);
+
     root.insertBefore(tabs, tb);
     root.insertBefore(shareRow, tb.nextSibling);
     root.insertBefore(viewRow, shareRow.nextSibling);
-    root.insertBefore(addr, viewRow.nextSibling);
-    function paintCrumbs() {
-      var parts = (path ? path.textContent : 'Home').split(' \u203a ');
-      crumbs.textContent = '';
-      var pc = mk('span', 'byog-w10-crumb-root'); crumbs.appendChild(pc);
-      parts.forEach(function (p, i) {
-        var b = mk('button', 'byog-w10-crumb', p === 'Home' ? 'This PC' : p); b.type = 'button';
-        var ups = parts.length - 1 - i;
-        b.addEventListener('click', function () { for (var k = 0; k < ups; k++) if (bUp && !bUp.disabled) bUp.click(); });
-        crumbs.appendChild(b);
-        if (i < parts.length - 1) crumbs.appendChild(mk('span', 'byog-w10-crumb-sep', '\u203a'));
-      });
-    }
-    // navigation pane mapped to the existing folders
+
+    // Navigation pane mapped to the real Places (no fake Downloads alias; Desktop -> /Desktop)
     var nav = mk('div', 'byog-w10-fnav');
     function place(p) { return side.querySelector('.byog-os-place[data-path="' + p + '"]'); }
-    [['head', 'Quick access', '/', 'star'], ['', 'Desktop', '/', 'desktop'], ['', 'Documents', '/Documents', 'docs'], ['', 'Pictures', '/Pictures', 'pics'], ['', 'Downloads', '/Games', 'downloads', 'Games folder (your imported games)'], ['', 'Games', '/Games', 'games'],
-     ['head', 'This PC', '/', 'pc']].forEach(function (n) {
+    var Ops = window.__byogOSFilesOps;
+    [['head', 'Quick access', '/', 'star'], ['', 'Home', '/', 'pc'], ['', 'Desktop', '/Desktop', 'desktop'], ['', 'Documents', '/Documents', 'docs'], ['', 'Pictures', '/Pictures', 'pics'], ['', 'Games', '/Games', 'games']].forEach(function (n) {
       var b = mk('button', 'byog-w10-fnav-item' + (n[0] ? ' is-head' : ''), n[1]); b.type = 'button';
-      b.setAttribute('data-w10nav', n[3]); b.setAttribute('data-path', n[2]); if (n[4]) b.title = n[4];
+      b.setAttribute('data-w10nav', n[3]); b.setAttribute('data-path', n[2]); b.setAttribute('data-byog-drop-dir', n[2]);
       b.addEventListener('click', function () { var o = place(n[2]); if (o) o.click(); });
+      if (Ops) {
+        Ops.dnd.bindDropTarget(b, n[2], {
+          stopPropagation: true,
+          onSuccess: function () { /* Files watches FS and updates automatically */ },
+          onError: function (err) { if (window.__byogOSDesk) window.__byogOSDesk.notify('Could not transfer', err && err.message || String(err), window.__byogOSDesk.ICON.files); }
+        });
+      }
       nav.appendChild(b);
     });
     side.insertBefore(nav, side.firstChild);
+
     function paintNav() {
       var cur = side.querySelector('.byog-os-place.is-current'), cp = cur ? cur.getAttribute('data-path') : null;
-      Array.prototype.forEach.call(nav.children, function (b) { b.classList.toggle('is-current', !b.classList.contains('is-head') && b.getAttribute('data-path') === cp && b.getAttribute('data-w10nav') !== 'desktop' && b.getAttribute('data-w10nav') !== 'downloads'); });
+      Array.prototype.forEach.call(nav.children, function (b) {
+        b.classList.toggle('is-current', !b.classList.contains('is-head') && b.getAttribute('data-path') === cp);
+      });
     }
     function paintItems() {
-      var q = search.value.trim().toLowerCase();
       Array.prototype.forEach.call(grid.querySelectorAll('.byog-os-fitem'), function (it) {
         var k = fileKind(it);
         it.setAttribute('data-w10kind', k);
         var g = it.querySelector('.byog-os-svg'); if (g && k !== 'image') g.setAttribute('data-w10i', 'f-' + k);
-        if (!it.querySelector('.byog-w10-fcol')) {
-          var t = (it.title || '').split(' \u00b7 ');
-          it.appendChild(mk('span', 'byog-w10-fcol byog-w10-ftype', KIND_LABEL[k]));
-          it.appendChild(mk('span', 'byog-w10-fcol byog-w10-fsize', t[1] || ''));
-        }
-        var nm = (it.querySelector('.byog-os-fname') || it).textContent.toLowerCase();
-        it.classList.toggle('byog-w10-nomatch', !!q && nm.indexOf(q) === -1);
       });
+      syncViewButtons();
     }
-    var head = mk('div', 'byog-w10-fhead');
-    ['Name', 'Type', 'Size'].forEach(function (t) { head.appendChild(mk('span', '', t)); });
-    grid.parentNode.insertBefore(head, grid);
-    search.addEventListener('input', paintItems);
     var busy = false;
-    function paintAll() { if (busy) return; busy = true; try { paintCrumbs(); paintNav(); paintItems(); } finally { busy = false; } }
+    function paintAll() { if (busy) return; busy = true; try { paintNav(); paintItems(); } finally { busy = false; } }
     if (window.MutationObserver) {
       new MutationObserver(paintAll).observe(grid, { childList: true });
-      if (path) new MutationObserver(function () { search.value = ''; paintAll(); }).observe(path, { childList: true, characterData: true, subtree: true });
+      new MutationObserver(paintNav).observe(side, { attributes: true, subtree: true, attributeFilter: ['class'] });
     }
-    setTab('home'); setView(lsGet('byog-w10-filesview') || 'large'); paintAll();
+    setTab('home'); paintAll();
   }
 
   // ---------- Settings: home grid of categories, each with a left nav and a back arrow ----------
