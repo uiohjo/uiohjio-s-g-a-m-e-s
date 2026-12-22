@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   var defs = window.__byogOSAppDefs = window.__byogOSAppDefs || [];
+  function registerApp(d) { var OS = window.BYOG_OS_KERNEL; if (OS && OS.registry) OS.registry.register(d); else defs.push(d); }
   var STORAGE_KEY = 'byog-os-browser-bookmarks-v1';
   var HISTORY_KEY = 'byog-os-browser-history-v1';
   // Use the repository's credited Fluent Emoji laptop asset in the app registry icon.
@@ -45,7 +46,7 @@
     return url.href;
   }
 
-  defs.push({
+  registerApp({
     id: 'browser', title: 'Browser', icon: icon, w: 900, h: 620, minW: 380,
     keywords: 'web browser internet address website',
     build: function (app, api) {

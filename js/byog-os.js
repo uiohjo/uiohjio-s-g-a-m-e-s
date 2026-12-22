@@ -415,26 +415,57 @@
   // ======================= More programs, settings and shell extras =======================
   // Extra programs (Files, Terminal, Text Editor, ...) are defined in byog-os-apps.js, which lists
   // them in window.__byogOSAppDefs before this script runs. They are ordinary desktop windows.
-  var SPECS = {}, ORDER = ['portal', 'music'];
-  (window.__byogOSAppDefs || []).forEach(function (s) {
-    if (s && s.id && !SPECS[s.id] && s.id !== 'portal' && s.id !== 'music' && typeof s.build === 'function') { SPECS[s.id] = s; ORDER.push(s.id); }
-  });
-  var PINNED = { portal: 1, music: 1, files: 1 };
+  var OS = window.BYOG_OS_KERNEL || null;
+  var SPECS = {}, ORDER = [];
+  var PINNED = {};
+  if (OS && OS.registry) {
+    OS.registry.register({ id: 'portal', title: 'Game Portal', icon: ICON.pad, category: 'apps', keywords: 'games play html load portal byog', pinned: true, w: 1080, h: 900 });
+    OS.registry.register({ id: 'music', title: 'Music Mode', icon: ICON.music, category: 'apps', keywords: 'spotify songs audio player', pinned: true, w: 1100, h: 760 });
+    (window.__byogOSAppDefs || []).forEach(function (s) {
+      if (s && s.id && !OS.registry.get(s.id)) OS.registry.register(s);
+    });
+    OS.registry.list().forEach(function (d) {
+      ORDER.push(d.id);
+      if (d.pinned) PINNED[d.id] = 1;
+      if (d.id !== 'portal' && d.id !== 'music' && typeof d.build === 'function') SPECS[d.id] = d;
+    });
+  } else {
+    ORDER = ['portal', 'music'];
+    PINNED = { portal: 1, music: 1, files: 1 };
+    (window.__byogOSAppDefs || []).forEach(function (s) {
+      if (s && s.id && !SPECS[s.id] && s.id !== 'portal' && s.id !== 'music' && typeof s.build === 'function') { SPECS[s.id] = s; ORDER.push(s.id); }
+    });
+  }
   function appList() { return ORDER.map(function (id) { return apps[id]; }).filter(Boolean); }
   ICON.bell = '<path d="M12 3a6 6 0 0 0-6 6v3.6L4.3 15.5A1 1 0 0 0 5.2 17h13.6a1 1 0 0 0 .9-1.5L18 12.6V9a6 6 0 0 0-6-6zm-2.5 15a2.5 2.5 0 0 0 5 0z"/>';
   ICON.tasks = '<rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/>';
   ICON.search = '<circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>';
 
-  // Desktop settings live in this site's localStorage (sandboxed games run in an opaque origin and cannot read it).
+  // Desktop settings live in OS.prefs (backed by localStorage; sandboxed games cannot read it).
   var SET_KEY = 'byog-os-settings', ICONPOS_KEY = 'byog-os-icons', DESKPOS_KEY = 'byog-os-desktop-items';
   function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-  var settings = lsGet(SET_KEY) || {};
+  var settings = (OS && OS.prefs) ? OS.prefs.exportSynced() : (lsGet(SET_KEY) || {});
   var setWatchers = [];
-  function getSet(k, d) { return settings[k] === undefined ? d : settings[k]; }
+  function getSet(k, d) {
+    if (OS && OS.prefs) return OS.prefs.get(k, d);
+    return settings[k] === undefined ? d : settings[k];
+  }
   function setSet(k, v) {
+    if (OS && OS.prefs) {
+      OS.prefs.set(k, v);
+      settings = OS.prefs.exportSynced();
+      return;
+    }
     settings[k] = v; lsSet(SET_KEY, settings); applySettings();
     setWatchers.forEach(function (f) { try { f(k, v); } catch (e) {} });
+  }
+  if (OS && OS.prefs) {
+    OS.prefs.watch('*', function (val, prev, key) {
+      settings = OS.prefs.exportSynced();
+      applySettings();
+      setWatchers.forEach(function (f) { try { f(key, val); } catch (e) {} });
+    });
   }
   var THEMES = [
     { id: 'pink', label: 'Pink', accent: '#ff8fb8', rgb: '255,143,184', soft: '#ffc2d8', a: '195,55,100', b: '106,48,147' },
@@ -607,7 +638,8 @@
       menuEl = add(h('div', 'byog-os-menu'));
       menuEl.id = 'byog-os-menu';
       menuEl.setAttribute('role', 'menu');
-      menuEl.addEventListener('keydown', function (e) {
+      if (OS && OS.a11y) OS.a11y.enhanceMenu(menuEl, { onClose: closeMenu });
+      else menuEl.addEventListener('keydown', function (e) {
         var l = Array.prototype.slice.call(menuEl.querySelectorAll('button:not([disabled])')), i = l.indexOf(document.activeElement);
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); l[(i + (e.key === 'ArrowDown' ? 1 : l.length - 1)) % l.length].focus(); }
         else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
@@ -717,12 +749,17 @@
   }
   function pickTv(i) { var a = tvList[i]; closeTaskView(); if (a) a.launch(); }
   function closeTaskView(restore) { if (!tvEl || tvEl.hidden) return; tvEl.hidden = true; tvAlt = false; if (restore && tvBtn) tvBtn.focus({ preventScroll: true }); }
-  document.addEventListener('keydown', function (e) {
-    if (phase !== 'desktop' || !e.altKey || e.ctrlKey || e.metaKey || (e.code !== 'Backquote' && e.key !== '\u0060')) return;
-    e.preventDefault();
+  function stepTaskView(e) {
     if (!tvEl || tvEl.hidden) openTaskView(true);
-    else { tvSel = (tvSel + (e.shiftKey ? tvList.length - 1 : 1)) % Math.max(1, tvList.length); paintTv(true); }
-  }, true);
+    else { tvSel = (tvSel + (e && e.shiftKey ? tvList.length - 1 : 1)) % Math.max(1, tvList.length); paintTv(true); }
+  }
+  if (!OS || !OS.keys) {
+    document.addEventListener('keydown', function (e) {
+      if (phase !== 'desktop' || !e.altKey || e.ctrlKey || e.metaKey || (e.code !== 'Backquote' && e.key !== '\u0060')) return;
+      e.preventDefault();
+      stepTaskView(e);
+    }, true);
+  }
   document.addEventListener('keyup', function (e) {
     if (tvAlt && e.key === 'Alt' && tvEl && !tvEl.hidden) { tvAlt = false; pickTv(tvSel); }
   }, true);
@@ -1047,7 +1084,8 @@
     built = true;
     deskEl = add(h('div', 'byog-os-desktop'));
     deskEl.id = 'byog-os-desktop';
-    deskEl.setAttribute('aria-label', 'Desktop');
+    deskEl.setAttribute('role', 'application');
+    deskEl.setAttribute('aria-label', 'Uiohjo OS Desktop');
     var icons = h('div', 'byog-os-icons');
     icons.setAttribute('role', 'list');
     deskEl.appendChild(icons);
@@ -1257,22 +1295,23 @@
       return b;
     }
     startEl.appendChild(h('p', 'byog-os-start-head', 'Programs'));
-    item(ICON.pad, 'Game Portal', function () { apps.portal.launch(); }, false, 'games play html load portal byog');
-    item(ICON.music, 'Music Mode', function () { apps.music.launch(); }, false, 'spotify songs audio player');
-    ORDER.forEach(function (id) {
-      var sp = SPECS[id];
-      if (sp && sp.group !== 'system') item(sp.icon, sp.title, function () { apps[id].launch(); }, false, sp.keywords);
+    (OS && OS.registry ? OS.registry.list({ start: true }) : ORDER.map(function (id) { return SPECS[id] || { id: id, title: apps[id].title, icon: apps[id].icon, group: 'apps' }; })).forEach(function (d) {
+      if (!apps[d.id] || d.group === 'system') return;
+      var b = item(d.icon, d.title, function () { apps[d.id].launch(); }, false, d.keywords);
+      b.setAttribute('data-app', d.id);
     });
     startEl.appendChild(h('p', 'byog-os-start-head', 'System'));
-    ORDER.forEach(function (id) {
-      var sp = SPECS[id];
-      if (sp && sp.group === 'system') item(sp.icon, sp.title, function () { apps[id].launch(); }, false, sp.keywords);
+    (OS && OS.registry ? OS.registry.list({ start: true }) : ORDER.map(function (id) { return SPECS[id]; }).filter(Boolean)).forEach(function (d) {
+      if (!apps[d.id] || d.group !== 'system') return;
+      var b = item(d.icon, d.title, function () { apps[d.id].launch(); }, false, d.keywords);
+      b.setAttribute('data-app', d.id);
     });
-    item(ICON.tasks, 'Task view', function () { openTaskView(); }, false, 'windows switch open alt');
-    item(ICON.user, 'Account', openAccount, false, 'sign in login user profile');
-    item(ICON.lock, 'Back to sign-in screen', function () { showLogin(); });
-    item(ICON.page, 'Classic site (no desktop)', goClassic);
+    item(ICON.tasks, 'Task view', function () { openTaskView(); }, false, 'windows switch open alt').setAttribute('data-start-action', 'taskview');
+    item(ICON.user, 'Account', openAccount, false, 'sign in login user profile').setAttribute('data-start-action', 'account');
+    item(ICON.lock, 'Back to sign-in screen', function () { showLogin(); }).setAttribute('data-start-action', 'signin');
+    item(ICON.page, 'Classic site (no desktop)', goClassic).setAttribute('data-start-action', 'classic');
     var sndItem = item(sfxOn ? ICON.sound : ICON.mute, '', function () { setSfx(!sfxOn); }, true);
+    sndItem.setAttribute('data-start-action', 'sfx');
     sndItem.setAttribute('role', 'menuitemcheckbox');
     sfxButtons.push(function () {
       sndItem.setAttribute('aria-checked', String(sfxOn));
@@ -1280,7 +1319,7 @@
       sndItem.lastChild.textContent = 'Sound effects: ' + (sfxOn ? 'On' : 'Off');
     });
     sfxButtons[sfxButtons.length - 1]();
-    item(ICON.power, 'Restart', function () { ss(SESSION_KEY, null); location.reload(); }, false, 'reboot reload');
+    item(ICON.power, 'Restart', function () { ss(SESSION_KEY, null); location.reload(); }, false, 'reboot reload').setAttribute('data-start-action', 'restart');
     startEl.appendChild(sNone);
     var sm = startEl.querySelectorAll('.byog-os-start-item');
     sm[sm.length - 2].setAttribute('data-k', 'audio sound mute volume');
@@ -1320,7 +1359,67 @@
     ORDER.forEach(function (id) { if (SPECS[id] && SPECS[id].ready) { try { SPECS[id].ready(apps[id], api); } catch (e) {} } });
     // Game shortcuts (byog-os-shortcuts.js) put their icons next to the program icons.
     attachShortcuts();
+    if (OS && OS.a11y) {
+      deskRoving = OS.a11y.rovingTabindex(icons, '.byog-os-icon', { orientation: 'both' });
+      dockRoving = OS.a11y.rovingTabindex(dockApps, '.byog-os-dock-app', { orientation: 'horizontal' });
+    }
+    if (OS && OS.registry) {
+      OS.registry.setLauncher(function (id, arg) {
+        if (phase === 'desktop' && apps[id]) apps[id].launch(arg);
+      });
+    }
+    if (OS && OS.keys) {
+      function focusedApp() {
+        return appList().filter(function (a) { return a.open && !a.min && a.frame.classList.contains('is-focused'); })[0] || null;
+      }
+      OS.keys.setContextProvider(function () {
+        var fa = focusedApp();
+        return { scope: fa ? (fa.id === 'files' ? 'files' : 'window') : 'desktop', app: fa };
+      });
+      OS.keys.registerCommand({ id: 'os.taskView', title: 'Switch windows (Task view)', category: 'Windows', defaultChord: 'Alt+`', scope: 'global', allowInInput: true, run: function (ctx, ev) { stepTaskView(ev); } });
+      OS.keys.registerCommand({ id: 'os.startMenu', title: 'Toggle Start menu', category: 'Navigation', defaultChord: 'Alt+S', scope: 'global', run: function () { toggleStart(startEl.hidden); if (!startEl.hidden && sIn) setTimeout(function () { sIn.focus({ preventScroll: true }); }, 0); } });
+      OS.keys.registerCommand({ id: 'os.openFiles', title: 'Open Files', category: 'Apps', defaultChord: 'Alt+E', scope: 'global', run: function () { if (apps.files) apps.files.launch(); } });
+      OS.keys.registerCommand({ id: 'os.openSettings', title: 'Open Settings', category: 'Apps', defaultChord: 'Alt+I', scope: 'global', run: function () { if (apps.settings) apps.settings.launch(); } });
+      OS.keys.registerCommand({ id: 'os.openBrowser', title: 'Open Browser', category: 'Apps', defaultChord: 'Alt+B', scope: 'global', run: function () { if (apps.browser) apps.browser.launch(); } });
+      OS.keys.registerCommand({ id: 'os.closeWindow', title: 'Close active window', category: 'Windows', defaultChord: 'Alt+W', scope: 'global', run: function () { var fa = focusedApp(); if (fa) closeWin(fa); } });
+      OS.keys.registerCommand({ id: 'os.minimizeWindow', title: 'Minimize active window', category: 'Windows', defaultChord: 'Alt+M', scope: 'global', run: function () { var fa = focusedApp(); if (fa) minimize(fa); } });
+      OS.keys.registerCommand({ id: 'os.focusDesktop', title: 'Focus Desktop icons', category: 'Navigation', defaultChord: 'Alt+D', scope: 'global', run: function () { var f = iconsEl && (iconsEl.querySelector('.byog-os-icon[tabindex="0"]') || iconsEl.querySelector('.byog-os-icon')); if (f) { f.focus({ preventScroll: true }); if (OS.a11y) OS.a11y.announce('Desktop focused'); } } });
+      OS.keys.registerCommand({ id: 'os.focusDock', title: 'Focus Taskbar / Dock', category: 'Navigation', defaultChord: 'Alt+T', scope: 'global', run: function () { var f = dockEl && (dockEl.querySelector('.byog-os-dock-app[tabindex="0"]') || dockEl.querySelector('.byog-os-dock-btn')); if (f) { f.focus({ preventScroll: true }); if (OS.a11y) OS.a11y.announce('Taskbar focused'); } } });
+      OS.keys.registerCommand({ id: 'os.desktopMenu', title: 'Open Desktop menu', category: 'Navigation', defaultChord: 'Shift+F10', scope: 'desktop', run: function () { deskMenu(40, 40); } });
+      OS.keys.registerCommand({ id: 'os.toggleHighContrast', title: 'Toggle High-Contrast mode', category: 'Accessibility', defaultChord: 'Alt+Shift+H', scope: 'global', run: function () { if (!OS.prefs) return; var next = !OS.prefs.get('a11y.highContrast', false); OS.prefs.set('a11y.highContrast', next); if (OS.a11y) OS.a11y.announce('High-contrast mode ' + (next ? 'enabled' : 'disabled')); } });
+      OS.keys.registerCommand({ id: 'os.windowMoveLeft', title: 'Snap active window left (keyboard)', category: 'Keyboard DnD', defaultChord: 'Alt+Shift+ArrowLeft', scope: 'global', run: function () { var fa = focusedApp(); if (fa) { snapWin(fa, 'left'); if (OS.a11y) OS.a11y.announce(fa.title + ' snapped left'); } } });
+      OS.keys.registerCommand({ id: 'os.windowMoveRight', title: 'Snap active window right (keyboard)', category: 'Keyboard DnD', defaultChord: 'Alt+Shift+ArrowRight', scope: 'global', run: function () { var fa = focusedApp(); if (fa) { snapWin(fa, 'right'); if (OS.a11y) OS.a11y.announce(fa.title + ' snapped right'); } } });
+      OS.keys.registerCommand({ id: 'os.windowMoveUp', title: 'Maximize / restore active window (keyboard)', category: 'Keyboard DnD', defaultChord: 'Alt+Shift+ArrowUp', scope: 'global', run: function () { var fa = focusedApp(); if (fa) { toggleMax(fa); if (OS.a11y) OS.a11y.announce(fa.title + (fa.max ? ' maximized' : ' restored')); } } });
+      OS.keys.registerCommand({ id: 'os.windowMoveDown', title: 'Restore / minimize active window (keyboard)', category: 'Keyboard DnD', defaultChord: 'Alt+Shift+ArrowDown', scope: 'global', run: function () { var fa = focusedApp(); if (!fa) return; if (fa.max) { toggleMax(fa); if (OS.a11y) OS.a11y.announce(fa.title + ' restored'); } else { minimize(fa); } } });
+      OS.keys.registerCommand({ id: 'os.dockMoveLeft', title: 'Move focused Dock item left', category: 'Keyboard DnD', defaultChord: 'Alt+Shift+,', scope: 'global', run: function () {
+        var cur = document.activeElement;
+        if (!cur || !cur.classList || !cur.classList.contains('byog-os-dock-app') || !cur.previousElementSibling) return;
+        cur.parentNode.insertBefore(cur, cur.previousElementSibling);
+        cur.focus({ preventScroll: true });
+        if (OS.a11y) OS.a11y.announce((cur.getAttribute('aria-label') || 'Item') + ' moved left in taskbar');
+      } });
+      OS.keys.registerCommand({ id: 'os.dockMoveRight', title: 'Move focused Dock item right', category: 'Keyboard DnD', defaultChord: 'Alt+Shift+.', scope: 'global', run: function () {
+        var cur = document.activeElement;
+        if (!cur || !cur.classList || !cur.classList.contains('byog-os-dock-app') || !cur.nextElementSibling) return;
+        cur.parentNode.insertBefore(cur.nextElementSibling, cur);
+        cur.focus({ preventScroll: true });
+        if (OS.a11y) OS.a11y.announce((cur.getAttribute('aria-label') || 'Item') + ' moved right in taskbar');
+      } });
+      function activeFilePaths() {
+        var fRoot = document.querySelector('.byog-os-files');
+        if (fRoot && fRoot._filesApi && fRoot._filesApi.getSelectedPaths) {
+          var p = fRoot._filesApi.getSelectedPaths();
+          if (p && p.length) return p;
+        }
+        var selDesk = iconsEl && iconsEl.querySelector('.byog-os-file-icon.is-selected');
+        return selDesk && selDesk.getAttribute('data-path') ? [selDesk.getAttribute('data-path')] : [];
+      }
+      OS.keys.registerCommand({ id: 'files.moveToFolder', title: 'Move selected files to folder (keyboard)', category: 'Keyboard DnD', defaultChord: 'Alt+Shift+M', scope: 'global', run: function () { if (OS.a11y) OS.a11y.openTransferDialog({ mode: 'move', paths: activeFilePaths() }); } });
+      OS.keys.registerCommand({ id: 'files.copyToFolder', title: 'Copy selected files to folder (keyboard)', category: 'Keyboard DnD', defaultChord: 'Alt+Shift+C', scope: 'global', run: function () { if (OS.a11y) OS.a11y.openTransferDialog({ mode: 'copy', paths: activeFilePaths() }); } });
+    }
+    if (OS && OS.events) OS.events.emit('desktop:ready', {});
   }
+  var deskRoving = null, dockRoving = null;
   function renderDesktopEntries() {
     if (!iconsEl || !window.__byogOSFS) return;
     var fs = window.__byogOSFS;
@@ -1545,6 +1644,8 @@
       place(app);
       sync(app);
       if (wasHidden) {
+        if (OS && OS.events) OS.events.emit('window:open', { id: app.id, title: app.title });
+        if (OS && OS.a11y) OS.a11y.announce(app.title + (fromMin ? ' restored' : ' opened'));
         sfx(fromMin ? 'restore' : 'open');
         if (fromMin) animate(winEls(app), [{ transform: 'scale(.12)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240, dockPoint(app));
         else animate(winEls(app), [{ transform: 'translateY(10px) scale(.94)', opacity: 0 }, { transform: 'none', opacity: 1 }], 210, framePoint(app));
@@ -1589,6 +1690,7 @@
     app.frame.style.zIndex = app.z;
     appList().forEach(function (a) { a.frame.classList.toggle('is-focused', a === app); });
     place(app);
+    if (OS && OS.events) OS.events.emit('window:focus', { id: app.id, title: app.title });
   }
   // The window frame plus the original element shown over its body, so they animate together.
   function winEls(app) {
@@ -1616,6 +1718,8 @@
       app.frame.hidden = true; sync(app); focusNext(app);
     });
     if (app.dockBtn) { app.dockBtn.classList.add('is-min'); }
+    if (OS && OS.events) OS.events.emit('window:minimize', { id: app.id, title: app.title });
+    if (OS && OS.a11y) OS.a11y.announce(app.title + ' minimized');
   }
   function closeWin(app, force) {
     if (!app.open || app.closeTok) return;
@@ -1629,6 +1733,8 @@
       app.open = false; app.min = false; app.frame.hidden = true;
       if (app.onClose) app.onClose();
       sync(app); focusNext(app);
+      if (OS && OS.events) OS.events.emit('window:close', { id: app.id, title: app.title });
+      if (OS && OS.a11y) OS.a11y.announce(app.title + ' closed');
     });
   }
   // After a window goes away, focus the window under it, or the closed program's desktop icon.
@@ -1844,6 +1950,13 @@
     // Page code only; games run in the sandboxed iframe (opaque origin) and cannot reach it.
     sync: Object.freeze({
       applySettings: function (o) {
+        if (OS && OS.prefs) {
+          settings = OS.prefs.applySynced(o);
+          var p0 = getSet('wallPath', ''), fs0 = window.__byogOSFS, n0 = p0 && fs0 && fs0.get(p0);
+          wallImage = getSet('wall', 'glow') === 'photo' && n0 ? n0.data : null;
+          applySettings();
+          return;
+        }
         var old = settings;
         settings = o && typeof o === 'object' && !Array.isArray(o) ? o : {};
         lsSet(SET_KEY, settings);

@@ -5185,6 +5185,349 @@ body.byog-os .byog-w10-files .byog-os-files-grid.is-list .byog-os-fitem {
 }
 
 </style>
+  <style data-src="css/byog-os-tokens.css">
+/*
+ * Uiohjo OS — Design Tokens & Accessibility Foundation (Milestone 3).
+ *
+ * Strictly scoped to body.byog-os so the classic website is completely unaffected.
+ * Covers:
+ *   - Semantic token layer (scaling, motion, focus rings, surfaces)
+ *   - High-contrast WCAG AAA theme (body.byog-os.byog-a11y-hc)
+ *   - Independent UI & text scaling (85% - 150%)
+ *   - Reduced motion & Animation intensity (none / subtle / full)
+ *   - Clear :focus-visible indicators never suppressed by app stylesheets
+ *   - Pointer customization (default / large / high-vis SVG cursors + large targets)
+ *   - Accessible modal dialog & Shortcut Manager UI styles
+ */
+
+:root {
+  --os-ui-scale: 1;
+  --os-text-scale: 1;
+  --os-motion-scale: 1;
+}
+
+body.byog-os {
+  --os-font-size-base: calc(14px * var(--os-text-scale, 1));
+  --os-dur-fast: calc(120ms * var(--os-motion-scale, 1));
+  --os-dur-med: calc(220ms * var(--os-motion-scale, 1));
+  --os-dur-slow: calc(360ms * var(--os-motion-scale, 1));
+  --os-focus-color: var(--os-accent, #ff8fb8);
+  --os-focus-width: 2px;
+  --os-focus-offset: 2px;
+  --os-radius-sm: calc(6px * var(--os-ui-scale, 1));
+  --os-radius-md: calc(10px * var(--os-ui-scale, 1));
+  --os-control-pad-y: calc(6px * var(--os-ui-scale, 1));
+  --os-control-pad-x: calc(12px * var(--os-ui-scale, 1));
+  font-size: var(--os-font-size-base);
+}
+
+/* Screen-reader only utility */
+.byog-sr-only {
+  position: fixed !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+/* ---------- Clear Focus Indicators (J7) ---------- */
+body.byog-os :focus-visible {
+  outline: var(--os-focus-width) solid var(--os-focus-color) !important;
+  outline-offset: var(--os-focus-offset) !important;
+}
+
+/* ---------- UI & Text Scaling (J5) ---------- */
+body.byog-os .byog-os-win,
+body.byog-os .byog-os-start,
+body.byog-os .byog-os-menu,
+body.byog-os .byog-os-notes,
+body.byog-os .byog-a11y-dialog {
+  font-size: var(--os-font-size-base);
+}
+
+body.byog-os .byog-os-winbar {
+  min-height: calc(38px * var(--os-ui-scale, 1));
+}
+
+body.byog-os .byog-os-btn,
+body.byog-os .byog-os-tool {
+  padding: var(--os-control-pad-y) var(--os-control-pad-x);
+  font-size: calc(13px * var(--os-text-scale, 1));
+}
+
+body.byog-os .byog-os-dock {
+  min-height: calc(48px * var(--os-ui-scale, 1));
+}
+
+body.byog-os .byog-os-icon-label {
+  font-size: calc(12px * var(--os-text-scale, 1));
+}
+
+/* ---------- Reduced Motion & Animation Intensity (J6, J12) ---------- */
+body.byog-os.byog-a11y-rm *,
+body.byog-os.byog-a11y-rm *::before,
+body.byog-os.byog-a11y-rm *::after,
+body.byog-os[data-os-motion="none"] *,
+body.byog-os[data-os-motion="none"] *::before,
+body.byog-os[data-os-motion="none"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+body.byog-os[data-os-motion="subtle"] .byog-os-win,
+body.byog-os[data-os-motion="subtle"] .byog-os-dock-btn,
+body.byog-os[data-os-motion="subtle"] .byog-os-menu,
+body.byog-os[data-os-motion="subtle"] .byog-os-start {
+  transition-duration: var(--os-dur-fast) !important;
+}
+
+/* ---------- High-Contrast WCAG AAA Theme (J4) ---------- */
+body.byog-os.byog-a11y-hc {
+  --os-bg: #000000;
+  --os-panel: #000000;
+  --os-text: #ffffff;
+  --os-muted: #e6e6e6;
+  --os-accent: #ffeb3b;
+  --os-line: #ffffff;
+  --os-focus-color: #00e5ff;
+  --os-focus-width: 3px;
+  --os-focus-offset: 2px;
+}
+
+body.byog-os.byog-a11y-hc .byog-os-desktop {
+  background: #000000 !important;
+  background-image: none !important;
+}
+
+body.byog-os.byog-a11y-hc .byog-os-win,
+body.byog-os.byog-a11y-hc .byog-os-dock,
+body.byog-os.byog-a11y-hc .byog-os-start,
+body.byog-os.byog-a11y-hc .byog-os-menu,
+body.byog-os.byog-a11y-hc .byog-os-notes,
+body.byog-os.byog-a11y-hc .byog-os-widget,
+body.byog-os.byog-a11y-hc .byog-a11y-dialog {
+  background: #000000 !important;
+  color: #ffffff !important;
+  border: 2px solid #ffffff !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+body.byog-os.byog-a11y-hc .byog-os-winbar,
+body.byog-os.byog-a11y-hc .byog-os-files-bar,
+body.byog-os.byog-a11y-hc .byog-os-files-side,
+body.byog-os.byog-a11y-hc .byog-os-files-status,
+body.byog-os.byog-a11y-hc .byog-a11y-dialog-head,
+body.byog-os.byog-a11y-hc .byog-a11y-dialog-foot {
+  background: #000000 !important;
+  color: #ffffff !important;
+  border-color: #ffffff !important;
+}
+
+body.byog-os.byog-a11y-hc button,
+body.byog-os.byog-a11y-hc input,
+body.byog-os.byog-a11y-hc select,
+body.byog-os.byog-a11y-hc textarea {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+  border: 1.5px solid #ffffff !important;
+}
+
+body.byog-os.byog-a11y-hc .byog-os-btn:not(.byog-os-btn--ghost),
+body.byog-os.byog-a11y-hc .byog-os-icon.is-selected,
+body.byog-os.byog-a11y-hc .byog-os-file.is-selected {
+  background-color: #ffeb3b !important;
+  color: #000000 !important;
+  border-color: #ffeb3b !important;
+}
+
+body.byog-os.byog-a11y-hc .byog-os-icon.is-selected *,
+body.byog-os.byog-a11y-hc .byog-os-file.is-selected * {
+  color: #000000 !important;
+}
+
+/* ---------- Pointer Customization (J8) ---------- */
+body.byog-os[data-os-pointer="large"],
+body.byog-os[data-os-pointer="large"] * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M3 2 L3 27 L10 20 L15 30 L19 28 L14 18 L24 18 Z' fill='%23ffffff' stroke='%23000000' stroke-width='2.2' stroke-linejoin='round'/%3E%3C/svg%3E") 3 2, auto !important;
+}
+
+body.byog-os[data-os-pointer="high-vis"],
+body.byog-os[data-os-pointer="high-vis"] * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M3 2 L3 30 L11 22 L17 34 L22 31 L16 20 L28 20 Z' fill='%23ffeb3b' stroke='%23000000' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E") 3 2, auto !important;
+}
+
+body.byog-os.byog-a11y-targets button,
+body.byog-os.byog-a11y-targets .byog-os-menu-item,
+body.byog-os.byog-a11y-targets .byog-os-dock-btn,
+body.byog-os.byog-a11y-targets .byog-os-tool {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* ---------- Accessible Modal Dialogs (J9) ---------- */
+.byog-a11y-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100050;
+  background: rgba(6, 8, 14, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.byog-a11y-dialog {
+  width: min(460px, 100%);
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--os-panel, #141724);
+  color: var(--os-text, #eef0f7);
+  border: 1px solid var(--os-line, rgba(255, 255, 255, 0.2));
+  border-radius: var(--os-radius-md, 10px);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+.byog-a11y-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.byog-a11y-dialog-title {
+  margin: 0;
+  font-size: 1.05em;
+  font-weight: 700;
+}
+
+.byog-a11y-dialog-close {
+  background: transparent;
+  border: 1px solid transparent;
+  color: inherit;
+  font-size: 1.25em;
+  line-height: 1;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.byog-a11y-dialog-body {
+  padding: 16px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.byog-a11y-dialog-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.byog-a11y-transfer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.byog-a11y-select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font: inherit;
+}
+
+.byog-a11y-error {
+  margin: 0;
+  color: #ff8a8a;
+  font-size: 0.9em;
+  font-weight: 600;
+}
+
+/* ---------- Settings: Accessibility & Shortcut Manager UI ---------- */
+.byog-os-range-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 10px;
+}
+
+.byog-os-range-row input[type="range"] {
+  flex: 1;
+}
+
+.byog-os-range-val {
+  min-width: 44px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.byog-os-keys-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+
+.byog-os-keys-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.byog-os-keys-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.byog-os-keys-title {
+  font-weight: 600;
+  font-size: 0.92em;
+}
+
+.byog-os-keys-chord {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.84em;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  white-space: nowrap;
+}
+
+.byog-os-keys-msg {
+  margin: 4px 0 8px;
+  font-size: 0.88em;
+  min-height: 1.2em;
+}
+
+.byog-os-keys-msg.is-error {
+  color: #ff8a8a;
+  font-weight: 600;
+}
+
+</style>
   <!-- BYOG desktop: cover the page until the boot screen is up, so it does not flash first (skipped for ?classic). -->
   <script>(function(){try{if(/(^|[?&])classic(=|&|$)/.test(location.search.slice(1))||sessionStorage.getItem('byog-os-classic')==='1')return}catch(e){}var d=document.documentElement;d.classList.add('byog-os-pre');setTimeout(function(){d.classList.remove('byog-os-pre')},5000)})();</script>
   <style>
@@ -5203,6 +5546,10 @@ body.byog-os .byog-w10-files .byog-os-files-grid.is-list .byog-os-fitem {
     @media (prefers-reduced-motion: reduce) { .bg-layer { transform: none; } }
   </style>
 
+  
+  
+  
+  
   
   
   
@@ -12835,6 +13182,1441 @@ window.addEventListener('DOMContentLoaded', () => {
 })();
 
 </script>
+<script data-src="js/byog-os-prefs.js">
+/*
+ * Uiohjo OS — Kernel Event Bus & Central Preferences Store (Milestone 3).
+ *
+ * Exposes window.BYOG_OS_KERNEL (page-only; sandboxed game iframes run in an
+ * opaque origin and cannot reach it):
+ *   - OS.events: synchronous pub/sub bus (on, off, once, emit, topics)
+ *   - OS.prefs: typed schema-validated preferences with explicit
+ *     accountSynced (byog-os-prefs:synced) vs deviceLocal (byog-os-prefs:local)
+ *     storage partition, automatic migration from legacy keys, and pub/sub.
+ *
+ * Plain JS, no build step, zero network dependencies.
+ */
+(function () {
+  'use strict';
+  var OS = window.BYOG_OS_KERNEL = window.BYOG_OS_KERNEL || {};
+  if (OS.prefs && OS.events) return;
+
+  // ===================== Event Bus (OS.events) =====================
+  var listeners = Object.create(null);
+
+  function on(topic, fn) {
+    if (!topic || typeof fn !== 'function') return function () {};
+    if (!listeners[topic]) listeners[topic] = [];
+    if (listeners[topic].indexOf(fn) === -1) listeners[topic].push(fn);
+    return function () { off(topic, fn); };
+  }
+
+  function off(topic, fn) {
+    var list = listeners[topic];
+    if (!list) return;
+    var i = list.indexOf(fn);
+    if (i !== -1) list.splice(i, 1);
+  }
+
+  function once(topic, fn) {
+    if (typeof fn !== 'function') return function () {};
+    var unsub = on(topic, function (payload, t) {
+      unsub();
+      fn(payload, t);
+    });
+    return unsub;
+  }
+
+  function emit(topic, payload) {
+    var list = listeners[topic];
+    if (list && list.length) {
+      list.slice().forEach(function (fn) {
+        try { fn(payload, topic); } catch (e) {}
+      });
+    }
+    if (topic !== '*' && listeners['*'] && listeners['*'].length) {
+      listeners['*'].slice().forEach(function (fn) {
+        try { fn(payload, topic); } catch (e) {}
+      });
+    }
+  }
+
+  function topics() {
+    return Object.keys(listeners).filter(function (k) { return listeners[k] && listeners[k].length > 0; });
+  }
+
+  OS.events = Object.freeze({
+    on: on,
+    off: off,
+    once: once,
+    emit: emit,
+    topics: topics
+  });
+
+  // ===================== Central Prefs Store (OS.prefs) =====================
+  var SYNCED_KEY = 'byog-os-prefs:synced';
+  var LOCAL_KEY = 'byog-os-prefs:local';
+  var LEGACY_SET_KEY = 'byog-os-settings';
+  var LEGACY_FILES_KEY = 'byog-os-files-prefs';
+
+  var SCHEMA = Object.create(null);
+  var syncedData = Object.create(null);
+  var localData = Object.create(null);
+  var watchers = Object.create(null); // key or '*' -> [fn]
+
+  function lsRead(k) {
+    try {
+      var raw = localStorage.getItem(k);
+      if (!raw) return null;
+      var o = JSON.parse(raw);
+      return o && typeof o === 'object' && !Array.isArray(o) ? o : null;
+    } catch (e) { return null; }
+  }
+
+  function lsWrite(k, obj) {
+    try {
+      if (obj == null) localStorage.removeItem(k);
+      else localStorage.setItem(k, JSON.stringify(obj));
+    } catch (e) {}
+  }
+
+  function cloneVal(v) {
+    if (v === null || typeof v !== 'object') return v;
+    try { return JSON.parse(JSON.stringify(v)); } catch (e) { return v; }
+  }
+
+  function define(key, spec) {
+    if (!key || typeof key !== 'string') throw new Error('Preference key must be a non-empty string.');
+    var s = spec || {};
+    var scope = s.scope === 'deviceLocal' ? 'deviceLocal' : 'accountSynced';
+    SCHEMA[key] = Object.freeze({
+      key: key,
+      type: s.type || 'string',
+      scope: scope,
+      default: cloneVal(s.default),
+      values: Array.isArray(s.values) ? Object.freeze(s.values.slice()) : null,
+      min: typeof s.min === 'number' ? s.min : null,
+      max: typeof s.max === 'number' ? s.max : null,
+      validate: typeof s.validate === 'function' ? s.validate : null,
+      legacyKey: s.legacyKey || null
+    });
+  }
+
+  // Built-in core OS preference schema
+  define('theme', { type: 'enum', scope: 'accountSynced', default: 'pink', values: ['pink', 'ocean', 'mint', 'sunset', 'violet', 'graphite'], legacyKey: 'theme' });
+  define('wall', { type: 'enum', scope: 'accountSynced', default: 'glow', values: ['glow', 'plain', 'dots', 'stripes', 'photo'], legacyKey: 'wall' });
+  define('wallPath', { type: 'string', scope: 'accountSynced', default: '', legacyKey: 'wallPath' });
+  define('clock24', { type: 'boolean', scope: 'accountSynced', default: false, legacyKey: 'clock24' });
+  define('widget', { type: 'boolean', scope: 'accountSynced', default: true, legacyKey: 'widget' });
+  define('dnd', { type: 'boolean', scope: 'accountSynced', default: false, legacyKey: 'dnd' });
+  define('iconSize', { type: 'enum', scope: 'accountSynced', default: 'm', values: ['s', 'm', 'l'], legacyKey: 'iconSize' });
+  define('pinnedApps', { type: 'array', scope: 'accountSynced', default: ['portal', 'music', 'files'] });
+  define('mime.defaults', { type: 'object', scope: 'accountSynced', default: {} });
+  define('keys.bindings', { type: 'object', scope: 'accountSynced', default: {} });
+
+  // Accessibility preferences (Milestone 3)
+  define('a11y.highContrast', { type: 'boolean', scope: 'accountSynced', default: false });
+  define('a11y.reducedMotion', { type: 'boolean', scope: 'accountSynced', default: false });
+  define('a11y.animationIntensity', { type: 'enum', scope: 'accountSynced', default: 'full', values: ['none', 'subtle', 'full'] });
+  define('a11y.pointerMode', { type: 'enum', scope: 'accountSynced', default: 'default', values: ['default', 'large', 'high-vis'] });
+  define('a11y.uiScale', { type: 'number', scope: 'deviceLocal', default: 100, min: 85, max: 150 });
+  define('a11y.textScale', { type: 'number', scope: 'deviceLocal', default: 100, min: 85, max: 150 });
+  define('a11y.largeTargets', { type: 'boolean', scope: 'deviceLocal', default: false });
+
+  // Files & Window device-local preferences (migrated from byog-os-files-prefs)
+  define('files.view', { type: 'enum', scope: 'deviceLocal', default: 'grid', values: ['grid', 'list'] });
+  define('files.sortBy', { type: 'enum', scope: 'deviceLocal', default: 'name', values: ['name', 'type', 'size', 'mtime'] });
+  define('files.sortDir', { type: 'enum', scope: 'deviceLocal', default: 'asc', values: ['asc', 'desc'] });
+  define('files.lastCwd', { type: 'string', scope: 'deviceLocal', default: '/' });
+  define('wm.bounds', { type: 'object', scope: 'deviceLocal', default: {} });
+
+  function validate(key, value) {
+    var spec = SCHEMA[key];
+    if (!spec) {
+      // Unknown keys default to deviceLocal unless explicitly defined; allow JSON-serializable values.
+      if (value === undefined) return { ok: false, error: 'Undefined value for ' + key };
+      return { ok: true, value: cloneVal(value) };
+    }
+    var v = value;
+    if (spec.type === 'boolean') {
+      if (typeof v !== 'boolean') return { ok: false, error: key + ' must be a boolean.' };
+    } else if (spec.type === 'string') {
+      if (typeof v !== 'string') return { ok: false, error: key + ' must be a string.' };
+    } else if (spec.type === 'number') {
+      if (typeof v !== 'number' || !isFinite(v)) return { ok: false, error: key + ' must be a finite number.' };
+      if (spec.min !== null && v < spec.min) return { ok: false, error: key + ' must be >= ' + spec.min + '.' };
+      if (spec.max !== null && v > spec.max) return { ok: false, error: key + ' must be <= ' + spec.max + '.' };
+    } else if (spec.type === 'enum') {
+      if (!spec.values || spec.values.indexOf(v) === -1) {
+        return { ok: false, error: key + ' must be one of: ' + (spec.values ? spec.values.join(', ') : '') };
+      }
+    } else if (spec.type === 'array') {
+      if (!Array.isArray(v)) return { ok: false, error: key + ' must be an array.' };
+    } else if (spec.type === 'object') {
+      if (!v || typeof v !== 'object' || Array.isArray(v)) return { ok: false, error: key + ' must be a plain object.' };
+    }
+    if (spec.validate && !spec.validate(v)) {
+      return { ok: false, error: key + ' failed custom validation.' };
+    }
+    return { ok: true, value: cloneVal(v) };
+  }
+
+  function scopeOf(key) {
+    return SCHEMA[key] ? SCHEMA[key].scope : 'deviceLocal';
+  }
+
+  function storeFor(key) {
+    return scopeOf(key) === 'accountSynced' ? syncedData : localData;
+  }
+
+  function persistScope(scope) {
+    if (scope === 'accountSynced') {
+      lsWrite(SYNCED_KEY, syncedData);
+      // Mirror accountSynced keys into legacy byog-os-settings so existing sync/exporters stay compatible.
+      // Never write deviceLocal keys into byog-os-settings.
+      var legacy = lsRead(LEGACY_SET_KEY) || {};
+      var clean = {};
+      Object.keys(legacy).forEach(function (k) {
+        if (!SCHEMA[k] || SCHEMA[k].scope === 'accountSynced') clean[k] = legacy[k];
+      });
+      Object.keys(syncedData).forEach(function (k) { clean[k] = syncedData[k]; });
+      lsWrite(LEGACY_SET_KEY, clean);
+    } else {
+      lsWrite(LOCAL_KEY, localData);
+      // Mirror Files view/sort keys to legacy byog-os-files-prefs for backward compatibility.
+      if (localData['files.view'] !== undefined || localData['files.sortBy'] !== undefined || localData['files.sortDir'] !== undefined) {
+        lsWrite(LEGACY_FILES_KEY, {
+          view: get('files.view', 'grid'),
+          sortBy: get('files.sortBy', 'name'),
+          sortDir: get('files.sortDir', 'asc')
+        });
+      }
+    }
+  }
+
+  function notifyWatchers(key, value, prev, scope) {
+    var list = watchers[key];
+    if (list && list.length) {
+      list.slice().forEach(function (fn) { try { fn(value, prev, key, scope); } catch (e) {} });
+    }
+    var any = watchers['*'];
+    if (any && any.length) {
+      any.slice().forEach(function (fn) { try { fn(value, prev, key, scope); } catch (e) {} });
+    }
+    emit('prefs:change', { key: key, value: cloneVal(value), prev: cloneVal(prev), scope: scope });
+  }
+
+  function get(key, fallback) {
+    var st = storeFor(key);
+    if (Object.prototype.hasOwnProperty.call(st, key) && st[key] !== undefined) {
+      return cloneVal(st[key]);
+    }
+    if (fallback !== undefined) return fallback;
+    if (SCHEMA[key]) return cloneVal(SCHEMA[key].default);
+    return undefined;
+  }
+
+  function set(key, value) {
+    var res = validate(key, value);
+    if (!res.ok) return false;
+    var scope = scopeOf(key);
+    var st = scope === 'accountSynced' ? syncedData : localData;
+    var prev = get(key);
+    if (JSON.stringify(prev) === JSON.stringify(res.value) && Object.prototype.hasOwnProperty.call(st, key)) {
+      return true;
+    }
+    st[key] = res.value;
+    persistScope(scope);
+    notifyWatchers(key, res.value, prev, scope);
+    return true;
+  }
+
+  function reset(key) {
+    var scope = scopeOf(key);
+    var st = scope === 'accountSynced' ? syncedData : localData;
+    var prev = get(key);
+    delete st[key];
+    persistScope(scope);
+    var next = get(key);
+    if (JSON.stringify(prev) !== JSON.stringify(next)) {
+      notifyWatchers(key, next, prev, scope);
+    }
+    return next;
+  }
+
+  function resetAll(scope) {
+    var keys = [];
+    if (!scope || scope === 'accountSynced') {
+      keys = keys.concat(Object.keys(syncedData));
+      syncedData = Object.create(null);
+      persistScope('accountSynced');
+    }
+    if (!scope || scope === 'deviceLocal') {
+      keys = keys.concat(Object.keys(localData));
+      localData = Object.create(null);
+      persistScope('deviceLocal');
+    }
+    keys.forEach(function (k) {
+      notifyWatchers(k, get(k), undefined, scopeOf(k));
+    });
+  }
+
+  function watch(key, fn) {
+    if (typeof key === 'function') { fn = key; key = '*'; }
+    if (!key || typeof fn !== 'function') return function () {};
+    if (!watchers[key]) watchers[key] = [];
+    if (watchers[key].indexOf(fn) === -1) watchers[key].push(fn);
+    return function () {
+      var list = watchers[key];
+      if (!list) return;
+      var i = list.indexOf(fn);
+      if (i !== -1) list.splice(i, 1);
+    };
+  }
+
+  function exportSynced() {
+    var out = {};
+    Object.keys(syncedData).forEach(function (k) {
+      if (scopeOf(k) === 'accountSynced') out[k] = cloneVal(syncedData[k]);
+    });
+    return out;
+  }
+
+  function exportLocal() {
+    var out = {};
+    Object.keys(localData).forEach(function (k) {
+      if (scopeOf(k) === 'deviceLocal') out[k] = cloneVal(localData[k]);
+    });
+    return out;
+  }
+
+  function applySynced(obj) {
+    var incoming = obj && typeof obj === 'object' && !Array.isArray(obj) ? obj : {};
+    var prevMap = exportSynced();
+    var nextData = Object.create(null);
+    Object.keys(incoming).forEach(function (k) {
+      // Strictly ignore deviceLocal keys even if present in a remote payload.
+      if (SCHEMA[k] && SCHEMA[k].scope === 'deviceLocal') return;
+      var v = validate(k, incoming[k]);
+      if (v.ok) nextData[k] = v.value;
+    });
+    syncedData = nextData;
+    persistScope('accountSynced');
+    var allKeys = Object.create(null);
+    Object.keys(prevMap).forEach(function (k) { allKeys[k] = 1; });
+    Object.keys(syncedData).forEach(function (k) { allKeys[k] = 1; });
+    Object.keys(allKeys).forEach(function (k) {
+      var p = prevMap[k];
+      var n = get(k);
+      if (JSON.stringify(p) !== JSON.stringify(n)) {
+        notifyWatchers(k, n, p, 'accountSynced');
+      }
+    });
+    return exportSynced();
+  }
+
+  function schema() {
+    var out = {};
+    Object.keys(SCHEMA).forEach(function (k) { out[k] = SCHEMA[k]; });
+    return Object.freeze(out);
+  }
+
+  // Initial load + migration from legacy keys
+  function init() {
+    var storedSynced = lsRead(SYNCED_KEY);
+    var storedLocal = lsRead(LOCAL_KEY);
+    var legacySet = lsRead(LEGACY_SET_KEY);
+    var legacyFiles = lsRead(LEGACY_FILES_KEY);
+
+    if (legacySet) {
+      Object.keys(legacySet).forEach(function (k) {
+        if (SCHEMA[k] && SCHEMA[k].scope === 'deviceLocal') return;
+        var res = validate(k, legacySet[k]);
+        if (res.ok) syncedData[k] = res.value;
+      });
+    }
+    if (storedSynced) {
+      Object.keys(storedSynced).forEach(function (k) {
+        if (SCHEMA[k] && SCHEMA[k].scope === 'deviceLocal') return;
+        var res = validate(k, storedSynced[k]);
+        if (res.ok) syncedData[k] = res.value;
+      });
+    }
+    if (legacyFiles) {
+      if (legacyFiles.view) { var rv = validate('files.view', legacyFiles.view); if (rv.ok) localData['files.view'] = rv.value; }
+      if (legacyFiles.sortBy) { var rb = validate('files.sortBy', legacyFiles.sortBy); if (rb.ok) localData['files.sortBy'] = rb.value; }
+      if (legacyFiles.sortDir) { var rd = validate('files.sortDir', legacyFiles.sortDir); if (rd.ok) localData['files.sortDir'] = rd.value; }
+    }
+    if (storedLocal) {
+      Object.keys(storedLocal).forEach(function (k) {
+        if (SCHEMA[k] && SCHEMA[k].scope === 'accountSynced') return;
+        var res = validate(k, storedLocal[k]);
+        if (res.ok) localData[k] = res.value;
+      });
+    }
+
+    if (!storedSynced && Object.keys(syncedData).length) lsWrite(SYNCED_KEY, syncedData);
+    if (!storedLocal && Object.keys(localData).length) lsWrite(LOCAL_KEY, localData);
+  }
+
+  init();
+
+  // Cross-tab storage sync
+  window.addEventListener('storage', function (e) {
+    if (e.key === SYNCED_KEY) {
+      applySynced(lsRead(SYNCED_KEY) || {});
+    } else if (e.key === LOCAL_KEY) {
+      var prev = exportLocal();
+      var next = lsRead(LOCAL_KEY) || {};
+      localData = Object.create(null);
+      Object.keys(next).forEach(function (k) {
+        if (SCHEMA[k] && SCHEMA[k].scope === 'accountSynced') return;
+        var res = validate(k, next[k]);
+        if (res.ok) localData[k] = res.value;
+      });
+      var keys = Object.create(null);
+      Object.keys(prev).forEach(function (k) { keys[k] = 1; });
+      Object.keys(localData).forEach(function (k) { keys[k] = 1; });
+      Object.keys(keys).forEach(function (k) {
+        if (JSON.stringify(prev[k]) !== JSON.stringify(get(k))) {
+          notifyWatchers(k, get(k), prev[k], 'deviceLocal');
+        }
+      });
+    }
+  });
+
+  OS.prefs = Object.freeze({
+    SYNCED_KEY: SYNCED_KEY,
+    LOCAL_KEY: LOCAL_KEY,
+    define: define,
+    validate: validate,
+    scopeOf: scopeOf,
+    get: get,
+    set: set,
+    reset: reset,
+    resetAll: resetAll,
+    watch: watch,
+    exportSynced: exportSynced,
+    exportLocal: exportLocal,
+    applySynced: applySynced,
+    schema: schema
+  });
+})();
+
+</script>
+<script data-src="js/byog-os-registry.js">
+/*
+ * Uiohjo OS — Unified App Registry (Milestone 3).
+ *
+ * Single source of truth for built-in and future apps across Desktop, Dock,
+ * Start menu, Window Manager, Settings, and Search:
+ *   OS.registry.register(descriptor)
+ *   OS.registry.unregister(id)
+ *   OS.registry.get(id)
+ *   OS.registry.list(filter?)
+ *   OS.registry.open(id, args?)
+ *   OS.registry.defaultForMime(mime) / setDefaultForMime(mime, appId)
+ *   OS.registry.watch(fn)
+ *
+ * Plain JS, no build step, zero network dependencies.
+ */
+(function () {
+  'use strict';
+  var OS = window.BYOG_OS_KERNEL = window.BYOG_OS_KERNEL || {};
+  if (OS.registry) return;
+
+  var map = Object.create(null);
+  var order = [];
+  var watchers = [];
+  var launcher = null;
+
+  var DEFAULT_PINNED = { portal: true, music: true, files: true };
+
+  function emitChange(kind, desc) {
+    watchers.slice().forEach(function (fn) {
+      try { fn(kind, desc); } catch (e) {}
+    });
+    if (OS.events) {
+      OS.events.emit('app:' + kind, { id: desc && desc.id, app: desc });
+      OS.events.emit('registry:change', { kind: kind, id: desc && desc.id, app: desc });
+    }
+  }
+
+  function normalizeDescriptor(raw) {
+    if (!raw || typeof raw !== 'object' || !raw.id || typeof raw.id !== 'string') {
+      throw new Error('App descriptor requires a string id.');
+    }
+    var id = raw.id.trim();
+    var existing = map[id] || {};
+    var category = raw.category || raw.group || existing.category || 'apps';
+    var pinned = raw.pinned !== undefined ? !!raw.pinned
+      : (existing.pinned !== undefined ? existing.pinned : !!DEFAULT_PINNED[id]);
+    return {
+      id: id,
+      title: String(raw.title || existing.title || id),
+      icon: raw.icon !== undefined ? raw.icon : (existing.icon || ''),
+      category: category,
+      group: category,
+      keywords: String(raw.keywords !== undefined ? raw.keywords : (existing.keywords || '')),
+      w: raw.w || existing.w || 720,
+      h: raw.h || existing.h || 480,
+      minW: raw.minW || existing.minW || 300,
+      minH: raw.minH || existing.minH || 240,
+      pinned: pinned,
+      desktop: raw.desktop !== undefined ? !!raw.desktop : (existing.desktop !== undefined ? existing.desktop : true),
+      start: raw.start !== undefined ? !!raw.start : (existing.start !== undefined ? existing.start : true),
+      mimeTypes: Array.isArray(raw.mimeTypes) ? raw.mimeTypes.slice() : (existing.mimeTypes ? existing.mimeTypes.slice() : []),
+      capabilities: Array.isArray(raw.capabilities) ? raw.capabilities.slice() : (existing.capabilities ? existing.capabilities.slice() : []),
+      startup: raw.startup !== undefined ? !!raw.startup : !!existing.startup,
+      order: typeof raw.order === 'number' ? raw.order : (typeof existing.order === 'number' ? existing.order : null),
+      build: typeof raw.build === 'function' ? raw.build : (existing.build || null),
+      ready: typeof raw.ready === 'function' ? raw.ready : (existing.ready || null),
+      launch: typeof raw.launch === 'function' ? raw.launch : (existing.launch || null)
+    };
+  }
+
+  function register(descriptor) {
+    var desc = normalizeDescriptor(descriptor);
+    var isNew = !map[desc.id];
+    map[desc.id] = desc;
+    if (isNew) {
+      if (desc.id === 'portal') order.unshift(desc.id);
+      else if (desc.id === 'music') {
+        var pi = order.indexOf('portal');
+        order.splice(pi === -1 ? 0 : pi + 1, 0, desc.id);
+      } else {
+        order.push(desc.id);
+      }
+    }
+    // Keep legacy window.__byogOSAppDefs array in sync for any older caller
+    if (desc.build && desc.id !== 'portal' && desc.id !== 'music') {
+      var legacy = window.__byogOSAppDefs = window.__byogOSAppDefs || [];
+      var idx = -1;
+      for (var i = 0; i < legacy.length; i++) {
+        if (legacy[i] && legacy[i].id === desc.id) { idx = i; break; }
+      }
+      if (idx === -1) legacy.push(desc);
+      else legacy[idx] = desc;
+    }
+    emitChange(isNew ? 'registered' : 'updated', desc);
+    return desc;
+  }
+
+  function unregister(id) {
+    if (!map[id]) return false;
+    var desc = map[id];
+    delete map[id];
+    var i = order.indexOf(id);
+    if (i !== -1) order.splice(i, 1);
+    emitChange('unregistered', desc);
+    return true;
+  }
+
+  function get(id) {
+    return map[id] || null;
+  }
+
+  function list(filter) {
+    var items = order.map(function (id) { return map[id]; }).filter(Boolean);
+    if (!filter) return items;
+    var q = filter.query ? String(filter.query).trim().toLowerCase() : '';
+    return items.filter(function (a) {
+      if (filter.category && a.category !== filter.category) return false;
+      if (filter.group && a.group !== filter.group) return false;
+      if (filter.pinned !== undefined && a.pinned !== !!filter.pinned) return false;
+      if (filter.desktop !== undefined && a.desktop !== !!filter.desktop) return false;
+      if (filter.start !== undefined && a.start !== !!filter.start) return false;
+      if (filter.startup !== undefined && a.startup !== !!filter.startup) return false;
+      if (filter.mime) {
+        var m = String(filter.mime).toLowerCase();
+        var hit = a.mimeTypes.some(function (t) {
+          t = String(t).toLowerCase();
+          return t === m || (t.slice(-2) === '/*' && m.indexOf(t.slice(0, -1)) === 0);
+        });
+        if (!hit) return false;
+      }
+      if (q) {
+        var hay = (a.id + ' ' + a.title + ' ' + a.keywords + ' ' + a.category).toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+  }
+
+  function setLauncher(fn) {
+    launcher = typeof fn === 'function' ? fn : null;
+  }
+
+  function open(id, args) {
+    var desc = map[id];
+    if (!desc) return false;
+    if (OS.events) OS.events.emit('app:open', { id: id, args: args });
+    if (launcher) {
+      launcher(id, args);
+      return true;
+    }
+    if (typeof desc.launch === 'function') {
+      desc.launch(args);
+      return true;
+    }
+    if (window.BYOGDesktop && typeof window.BYOGDesktop.open === 'function') {
+      window.BYOGDesktop.open(id);
+      return true;
+    }
+    return false;
+  }
+
+  function defaultForMime(mime) {
+    if (!mime) return null;
+    var m = String(mime).toLowerCase();
+    if (OS.prefs) {
+      var prefs = OS.prefs.get('mime.defaults', {});
+      if (prefs && prefs[m] && map[prefs[m]]) return prefs[m];
+      var broad = m.split('/')[0] + '/*';
+      if (prefs && prefs[broad] && map[prefs[broad]]) return prefs[broad];
+    }
+    var matches = list({ mime: m });
+    return matches.length ? matches[0].id : null;
+  }
+
+  function setDefaultForMime(mime, appId) {
+    if (!mime || !appId || !map[appId] || !OS.prefs) return false;
+    var m = String(mime).toLowerCase();
+    var prefs = OS.prefs.get('mime.defaults', {}) || {};
+    prefs[m] = appId;
+    return OS.prefs.set('mime.defaults', prefs);
+  }
+
+  function watch(fn) {
+    if (typeof fn !== 'function') return function () {};
+    if (watchers.indexOf(fn) === -1) watchers.push(fn);
+    return function () {
+      var i = watchers.indexOf(fn);
+      if (i !== -1) watchers.splice(i, 1);
+    };
+  }
+
+  // Adopt any descriptors already pushed onto window.__byogOSAppDefs before this script loaded
+  if (Array.isArray(window.__byogOSAppDefs)) {
+    window.__byogOSAppDefs.slice().forEach(function (d) {
+      if (d && d.id) { try { register(d); } catch (e) {} }
+    });
+  }
+
+  OS.registry = Object.freeze({
+    register: register,
+    unregister: unregister,
+    get: get,
+    list: list,
+    open: open,
+    setLauncher: setLauncher,
+    defaultForMime: defaultForMime,
+    setDefaultForMime: setDefaultForMime,
+    watch: watch
+  });
+})();
+
+</script>
+<script data-src="js/byog-os-keys.js">
+/*
+ * Uiohjo OS — Global Shortcut & Command Registry (Milestone 3).
+ *
+ * Central keyboard shortcut and command routing:
+ *   OS.keys.registerCommand({ id, title, category, description, defaultChord, scope, allowInInput, run })
+ *   OS.keys.unregisterCommand(id)
+ *   OS.keys.listCommands(filter?)
+ *   OS.keys.getChord(id)
+ *   OS.keys.findConflicts(chord, { scope, excludeId })
+ *   OS.keys.rebind(id, newChord, { force })
+ *   OS.keys.resetBinding(id) / resetAllBindings()
+ *   OS.keys.execute(id, context?)
+ *   OS.keys.normalizeChord(str) / eventToChord(e)
+ *
+ * Persists custom bindings in OS.prefs ('keys.bindings', scope: accountSynced).
+ * Active only during desktop phase (never interferes with the classic site).
+ */
+(function () {
+  'use strict';
+  var OS = window.BYOG_OS_KERNEL = window.BYOG_OS_KERNEL || {};
+  if (OS.keys) return;
+
+  var commands = Object.create(null);
+  var order = [];
+  var contextProvider = null;
+
+  var KEY_ALIASES = {
+    'esc': 'Escape', 'escape': 'Escape',
+    'return': 'Enter', 'enter': 'Enter',
+    'space': 'Space', 'spacebar': 'Space', ' ': 'Space',
+    'tab': 'Tab',
+    'backspace': 'Backspace', 'bs': 'Backspace',
+    'del': 'Delete', 'delete': 'Delete',
+    'up': 'ArrowUp', 'arrowup': 'ArrowUp',
+    'down': 'ArrowDown', 'arrowdown': 'ArrowDown',
+    'left': 'ArrowLeft', 'arrowleft': 'ArrowLeft',
+    'right': 'ArrowRight', 'arrowright': 'ArrowRight',
+    'home': 'Home', 'end': 'End',
+    'pageup': 'PageUp', 'pagedown': 'PageDown',
+    'backquote': '`', '`': '`', '~': '`',
+    'comma': ',', ',': ',', '<': ',',
+    'period': '.', '.': '.', '>': '.',
+    'slash': '/', '/': '/',
+    'minus': '-', '-': '-',
+    'equal': '=', '=': '=',
+    'contextmenu': 'ContextMenu'
+  };
+
+  function canonicalKey(raw) {
+    if (!raw) return '';
+    var s = String(raw).trim();
+    if (!s) return '';
+    var low = s.toLowerCase();
+    if (KEY_ALIASES[low]) return KEY_ALIASES[low];
+    if (/^f([1-9]|1[0-2])$/i.test(s)) return s.toUpperCase();
+    if (s.length === 1) return s.toUpperCase();
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  }
+
+  function normalizeChord(chord) {
+    if (!chord || typeof chord !== 'string') return '';
+    var parts = chord.split('+').map(function (p) { return p.trim(); }).filter(Boolean);
+    if (!parts.length) return '';
+    var mods = { Ctrl: false, Alt: false, Shift: false, Meta: false };
+    var key = '';
+    for (var i = 0; i < parts.length; i++) {
+      var low = parts[i].toLowerCase();
+      if (low === 'ctrl' || low === 'control') mods.Ctrl = true;
+      else if (low === 'alt' || low === 'option') mods.Alt = true;
+      else if (low === 'shift') mods.Shift = true;
+      else if (low === 'meta' || low === 'cmd' || low === 'command' || low === 'win' || low === 'super') mods.Meta = true;
+      else key = canonicalKey(parts[i]);
+    }
+    if (!key) return '';
+    var out = [];
+    if (mods.Ctrl) out.push('Ctrl');
+    if (mods.Alt) out.push('Alt');
+    if (mods.Shift) out.push('Shift');
+    if (mods.Meta) out.push('Meta');
+    out.push(key);
+    return out.join('+');
+  }
+
+  function eventToChord(e) {
+    if (!e) return '';
+    var k = e.key || '';
+    if (k === 'Control' || k === 'Alt' || k === 'Shift' || k === 'Meta') return '';
+    var key = '';
+    if (e.code === 'Backquote') key = '`';
+    else if (e.code === 'Space' || k === ' ') key = 'Space';
+    else if (e.code === 'Comma') key = ',';
+    else if (e.code === 'Period') key = '.';
+    else if (/^Key([A-Z])$/.test(e.code || '')) key = e.code.slice(3);
+    else if (/^Digit([0-9])$/.test(e.code || '')) key = e.code.slice(5);
+    else key = canonicalKey(k);
+    if (!key) return '';
+    var out = [];
+    if (e.ctrlKey) out.push('Ctrl');
+    if (e.altKey) out.push('Alt');
+    if (e.shiftKey) out.push('Shift');
+    if (e.metaKey) out.push('Meta');
+    out.push(key);
+    return out.join('+');
+  }
+
+  function isSafeRebindChord(chord, scope) {
+    var norm = normalizeChord(chord);
+    if (!norm) return { ok: false, error: 'Invalid shortcut chord.' };
+    var parts = norm.split('+');
+    var key = parts[parts.length - 1];
+    var hasMod = parts.length > 1;
+    // Disallow bare printable characters in global/desktop/window scopes so typing isn't hijacked
+    if (!hasMod && !/^(F[1-9]|F1[0-2]|Escape|ContextMenu|Delete|Home|End|PageUp|PageDown)$/.test(key)) {
+      return { ok: false, error: 'Include Ctrl, Alt, or a function key (F1-F12) for OS shortcuts.' };
+    }
+    return { ok: true, chord: norm };
+  }
+
+  function savedBindings() {
+    if (!OS.prefs) return {};
+    return OS.prefs.get('keys.bindings', {}) || {};
+  }
+
+  function saveBindings(mapObj) {
+    if (!OS.prefs) return false;
+    return OS.prefs.set('keys.bindings', mapObj);
+  }
+
+  function getChord(id) {
+    var cmd = commands[id];
+    if (!cmd) return '';
+    var saved = savedBindings();
+    if (Object.prototype.hasOwnProperty.call(saved, id)) {
+      return saved[id] ? normalizeChord(saved[id]) : '';
+    }
+    return cmd.defaultChord;
+  }
+
+  function scopesOverlap(a, b) {
+    a = a || 'global';
+    b = b || 'global';
+    return a === 'global' || b === 'global' || a === b;
+  }
+
+  function findConflicts(chord, opts) {
+    var norm = normalizeChord(chord);
+    if (!norm) return [];
+    var o = opts || {};
+    var scope = o.scope || (o.excludeId && commands[o.excludeId] ? commands[o.excludeId].scope : 'global');
+    var hits = [];
+    order.forEach(function (id) {
+      if (o.excludeId && id === o.excludeId) return;
+      var cmd = commands[id];
+      if (!cmd) return;
+      if (!scopesOverlap(scope, cmd.scope)) return;
+      if (getChord(id) === norm) hits.push(cmd);
+    });
+    return hits;
+  }
+
+  function registerCommand(spec) {
+    if (!spec || !spec.id || typeof spec.id !== 'string') {
+      throw new Error('Command requires a string id.');
+    }
+    var id = spec.id.trim();
+    var isNew = !commands[id];
+    var cmd = {
+      id: id,
+      title: String(spec.title || id),
+      category: String(spec.category || 'System'),
+      description: String(spec.description || ''),
+      defaultChord: spec.defaultChord ? normalizeChord(spec.defaultChord) : '',
+      scope: spec.scope || 'global',
+      allowInInput: !!spec.allowInInput,
+      run: typeof spec.run === 'function' ? spec.run : function () {}
+    };
+    commands[id] = cmd;
+    if (isNew) order.push(id);
+    if (OS.events) OS.events.emit('keys:registered', { id: id, command: cmd });
+    return cmd;
+  }
+
+  function unregisterCommand(id) {
+    if (!commands[id]) return false;
+    delete commands[id];
+    var i = order.indexOf(id);
+    if (i !== -1) order.splice(i, 1);
+    return true;
+  }
+
+  function getCommand(id) {
+    return commands[id] || null;
+  }
+
+  function listCommands(filter) {
+    var list = order.map(function (id) {
+      var c = commands[id];
+      return {
+        id: c.id,
+        title: c.title,
+        category: c.category,
+        description: c.description,
+        defaultChord: c.defaultChord,
+        chord: getChord(c.id),
+        scope: c.scope,
+        allowInInput: c.allowInInput,
+        customized: Object.prototype.hasOwnProperty.call(savedBindings(), c.id)
+      };
+    });
+    if (!filter) return list;
+    return list.filter(function (c) {
+      if (filter.category && c.category !== filter.category) return false;
+      if (filter.scope && c.scope !== filter.scope) return false;
+      if (filter.query) {
+        var q = String(filter.query).toLowerCase();
+        var hay = (c.id + ' ' + c.title + ' ' + c.category + ' ' + c.description + ' ' + c.chord).toLowerCase();
+        if (hay.indexOf(q) === -1) return false;
+      }
+      return true;
+    });
+  }
+
+  function rebind(id, newChord, opts) {
+    var cmd = commands[id];
+    if (!cmd) return { ok: false, error: 'Unknown command: ' + id };
+    var o = opts || {};
+    var norm = '';
+    if (newChord !== '' && newChord !== null) {
+      var check = isSafeRebindChord(newChord, cmd.scope);
+      if (!check.ok) return { ok: false, error: check.error };
+      norm = check.chord;
+      var conflicts = findConflicts(norm, { scope: cmd.scope, excludeId: id });
+      if (conflicts.length && !o.force) {
+        return {
+          ok: false,
+          conflict: conflicts[0],
+          conflicts: conflicts,
+          chord: norm,
+          error: 'Shortcut "' + norm + '" is already assigned to "' + conflicts[0].title + '".'
+        };
+      }
+      var bindings = savedBindings();
+      if (conflicts.length && o.force) {
+        conflicts.forEach(function (c) { bindings[c.id] = ''; });
+      }
+      if (norm === cmd.defaultChord) delete bindings[id];
+      else bindings[id] = norm;
+      saveBindings(bindings);
+    } else {
+      var b2 = savedBindings();
+      b2[id] = '';
+      saveBindings(b2);
+    }
+    if (OS.events) OS.events.emit('keys:rebind', { id: id, chord: norm });
+    return { ok: true, id: id, chord: norm };
+  }
+
+  function resetBinding(id) {
+    if (!commands[id]) return false;
+    var bindings = savedBindings();
+    delete bindings[id];
+    saveBindings(bindings);
+    if (OS.events) OS.events.emit('keys:rebind', { id: id, chord: commands[id].defaultChord });
+    return true;
+  }
+
+  function resetAllBindings() {
+    saveBindings({});
+    if (OS.events) OS.events.emit('keys:reset', {});
+    return true;
+  }
+
+  function execute(id, ctx) {
+    var cmd = commands[id];
+    if (!cmd) return false;
+    try {
+      cmd.run(ctx || (contextProvider ? contextProvider() : {}));
+      if (OS.events) OS.events.emit('keys:execute', { id: id });
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function isEditableTarget(el) {
+    if (!el || !el.tagName) return false;
+    var tag = el.tagName.toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') return true;
+    if (el.isContentEditable) return true;
+    return false;
+  }
+
+  function setContextProvider(fn) {
+    contextProvider = typeof fn === 'function' ? fn : null;
+  }
+
+  var paused = false;
+  function setPaused(v) { paused = !!v; }
+
+  document.addEventListener('keydown', function (e) {
+    if (paused) return;
+    if (!document.body || !document.body.classList.contains('byog-os')) return;
+    if (window.BYOGDesktop && window.BYOGDesktop.phase && window.BYOGDesktop.phase() !== 'desktop') return;
+    // Do not hijack keystrokes while a modal dialog is capturing keys (except Escape handled by dialog)
+    if (document.querySelector('.byog-a11y-dialog-backdrop:not([hidden])')) return;
+
+    var chord = eventToChord(e);
+    if (!chord) return;
+
+    var inInput = isEditableTarget(e.target);
+    var ctx = contextProvider ? contextProvider() : {};
+    var activeScope = ctx.scope || 'desktop';
+
+    // Prefer narrower scope (files/window/desktop) before global
+    var matched = null;
+    for (var pass = 0; pass < 2 && !matched; pass++) {
+      for (var i = 0; i < order.length; i++) {
+        var cmd = commands[order[i]];
+        if (!cmd) continue;
+        var isGlobal = cmd.scope === 'global';
+        if (pass === 0 && (isGlobal || cmd.scope !== activeScope)) continue;
+        if (pass === 1 && !isGlobal) continue;
+        if (inInput && !cmd.allowInInput) continue;
+        if (getChord(cmd.id) === chord) {
+          matched = cmd;
+          break;
+        }
+      }
+    }
+
+    if (matched) {
+      e.preventDefault();
+      e.stopPropagation();
+      try {
+        matched.run(ctx, e);
+        if (OS.events) OS.events.emit('keys:execute', { id: matched.id, chord: chord });
+      } catch (err) {}
+    }
+  });
+
+  OS.keys = Object.freeze({
+    normalizeChord: normalizeChord,
+    eventToChord: eventToChord,
+    registerCommand: registerCommand,
+    unregisterCommand: unregisterCommand,
+    getCommand: getCommand,
+    listCommands: listCommands,
+    getChord: getChord,
+    findConflicts: findConflicts,
+    rebind: rebind,
+    resetBinding: resetBinding,
+    resetAllBindings: resetAllBindings,
+    execute: execute,
+    setContextProvider: setContextProvider,
+    setPaused: setPaused
+  });
+})();
+
+</script>
+<script data-src="js/byog-os-a11y.js">
+/*
+ * Uiohjo OS — Design Token Engine & Accessibility Core (Milestone 3).
+ *
+ * Provides:
+ *   - OS.a11y.announce(text, priority?)  // polite/assertive ARIA live regions
+ *   - OS.a11y.trapFocus(el, opts?)       // modal Tab/Shift+Tab focus trap + Escape
+ *   - OS.a11y.openDialog(opts)           // accessible role="dialog" aria-modal="true"
+ *   - OS.a11y.enhanceMenu(el, opts?)     // Arrow/Home/End/Escape role="menu" helper
+ *   - OS.a11y.rovingTabindex(el, sel, opts?) // roving tabindex for grids/toolbars/dock
+ *   - OS.a11y.applyTokens()              // drives css/byog-os-tokens.css from OS.prefs
+ *   - OS.a11y.openTransferDialog(opts)   // keyboard-only Move/Copy-to-folder alternative
+ *
+ * Plain JS, no build step, zero network dependencies.
+ */
+(function () {
+  'use strict';
+  var OS = window.BYOG_OS_KERNEL = window.BYOG_OS_KERNEL || {};
+  if (OS.a11y) return;
+
+  var FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  var livePolite = null, liveAssertive = null, announceTimer = null;
+  var activeDialogs = [];
+
+  function ensureLiveRegions() {
+    if (!document.body) return;
+    if (!livePolite || !livePolite.parentNode) {
+      livePolite = document.createElement('div');
+      livePolite.id = 'byog-os-live-polite';
+      livePolite.className = 'byog-sr-only';
+      livePolite.setAttribute('role', 'status');
+      livePolite.setAttribute('aria-live', 'polite');
+      livePolite.setAttribute('aria-atomic', 'true');
+      document.body.appendChild(livePolite);
+    }
+    if (!liveAssertive || !liveAssertive.parentNode) {
+      liveAssertive = document.createElement('div');
+      liveAssertive.id = 'byog-os-live-assertive';
+      liveAssertive.className = 'byog-sr-only';
+      liveAssertive.setAttribute('role', 'alert');
+      liveAssertive.setAttribute('aria-live', 'assertive');
+      liveAssertive.setAttribute('aria-atomic', 'true');
+      document.body.appendChild(liveAssertive);
+    }
+  }
+
+  function announce(text, priority) {
+    var msg = String(text || '').trim();
+    if (!msg) return;
+    ensureLiveRegions();
+    var target = priority === 'assertive' ? liveAssertive : livePolite;
+    if (!target) return;
+    // Clear then set so repeated identical announcements are still spoken by screen readers
+    target.textContent = '';
+    clearTimeout(announceTimer);
+    announceTimer = setTimeout(function () {
+      target.textContent = msg;
+    }, 20);
+    if (OS.events) OS.events.emit('a11y:announce', { text: msg, priority: priority === 'assertive' ? 'assertive' : 'polite' });
+  }
+
+  function getFocusable(container) {
+    if (!container) return [];
+    return Array.prototype.slice.call(container.querySelectorAll(FOCUSABLE)).filter(function (el) {
+      if (el.hidden || el.getAttribute('aria-hidden') === 'true') return false;
+      var style = window.getComputedStyle(el);
+      return style.display !== 'none' && style.visibility !== 'hidden';
+    });
+  }
+
+  function trapFocus(container, opts) {
+    var o = opts || {};
+    var prevFocus = document.activeElement;
+    var active = true;
+
+    function onKeyDown(e) {
+      if (!active) return;
+      if (e.key === 'Escape') {
+        if (typeof o.onEscape === 'function') {
+          e.preventDefault();
+          e.stopPropagation();
+          o.onEscape();
+        }
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      var list = getFocusable(container);
+      if (!list.length) {
+        e.preventDefault();
+        return;
+      }
+      var first = list[0];
+      var last = list[list.length - 1];
+      if (e.shiftKey) {
+        if (document.activeElement === first || !container.contains(document.activeElement)) {
+          e.preventDefault();
+          last.focus({ preventScroll: true });
+        }
+      } else {
+        if (document.activeElement === last || !container.contains(document.activeElement)) {
+          e.preventDefault();
+          first.focus({ preventScroll: true });
+        }
+      }
+    }
+
+    container.addEventListener('keydown', onKeyDown, true);
+    var initTarget = o.initialFocus || getFocusable(container)[0] || container;
+    if (initTarget && typeof initTarget.focus === 'function') {
+      if (!initTarget.hasAttribute('tabindex') && !initTarget.matches(FOCUSABLE)) {
+        initTarget.setAttribute('tabindex', '-1');
+      }
+      setTimeout(function () {
+        if (active) try { initTarget.focus({ preventScroll: true }); } catch (e) {}
+      }, 0);
+    }
+
+    return {
+      release: function (restore) {
+        if (!active) return;
+        active = false;
+        container.removeEventListener('keydown', onKeyDown, true);
+        if (restore !== false && o.restoreFocus !== false && prevFocus && typeof prevFocus.focus === 'function' && document.contains(prevFocus)) {
+          try { prevFocus.focus({ preventScroll: true }); } catch (e) {}
+        }
+      }
+    };
+  }
+
+  function openDialog(opts) {
+    var o = opts || {};
+    var id = 'byog-a11y-dlg-' + Math.random().toString(36).slice(2, 8);
+    var backdrop = document.createElement('div');
+    backdrop.className = 'byog-a11y-dialog-backdrop';
+    var dlg = document.createElement('div');
+    dlg.className = 'byog-a11y-dialog';
+    dlg.setAttribute('role', 'dialog');
+    dlg.setAttribute('aria-modal', 'true');
+    dlg.setAttribute('aria-labelledby', id + '-title');
+
+    var head = document.createElement('div');
+    head.className = 'byog-a11y-dialog-head';
+    var titleEl = document.createElement('h2');
+    titleEl.id = id + '-title';
+    titleEl.className = 'byog-a11y-dialog-title';
+    titleEl.textContent = o.title || 'Dialog';
+    var closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.className = 'byog-a11y-dialog-close';
+    closeBtn.setAttribute('aria-label', 'Close dialog');
+    closeBtn.textContent = '×';
+    head.appendChild(titleEl);
+    head.appendChild(closeBtn);
+    dlg.appendChild(head);
+
+    var body = document.createElement('div');
+    body.className = 'byog-a11y-dialog-body';
+    if (o.message) {
+      var p = document.createElement('p');
+      p.id = id + '-desc';
+      p.textContent = o.message;
+      dlg.setAttribute('aria-describedby', id + '-desc');
+      body.appendChild(p);
+    }
+    if (o.content instanceof Node) body.appendChild(o.content);
+    dlg.appendChild(body);
+
+    var foot = document.createElement('div');
+    foot.className = 'byog-a11y-dialog-foot';
+    var actions = Array.isArray(o.actions) && o.actions.length ? o.actions : [{ label: 'Close', primary: true }];
+    var closed = false;
+    var trap = null;
+
+    function close(reason) {
+      if (closed) return;
+      closed = true;
+      if (trap) trap.release(true);
+      if (backdrop.parentNode) backdrop.parentNode.removeChild(backdrop);
+      var idx = activeDialogs.indexOf(handle);
+      if (idx !== -1) activeDialogs.splice(idx, 1);
+      if (typeof o.onClose === 'function') { try { o.onClose(reason); } catch (e) {} }
+    }
+
+    actions.forEach(function (act) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'byog-os-btn' + (act.primary ? '' : ' byog-os-btn--ghost');
+      b.textContent = act.label || 'OK';
+      b.addEventListener('click', function () {
+        var keepOpen = typeof act.onClick === 'function' ? act.onClick(handle) === false : false;
+        if (!keepOpen) close(act.value || act.label);
+      });
+      foot.appendChild(b);
+    });
+    dlg.appendChild(foot);
+    backdrop.appendChild(dlg);
+
+    closeBtn.addEventListener('click', function () { close('close'); });
+    backdrop.addEventListener('pointerdown', function (e) {
+      if (e.target === backdrop && o.closeOnBackdrop !== false) close('backdrop');
+    });
+
+    document.body.appendChild(backdrop);
+    trap = trapFocus(dlg, {
+      initialFocus: o.initialFocus,
+      onEscape: function () { close('escape'); }
+    });
+
+    var handle = {
+      el: dlg,
+      backdrop: backdrop,
+      close: close
+    };
+    activeDialogs.push(handle);
+    announce((o.title || 'Dialog') + ' opened', 'polite');
+    return handle;
+  }
+
+  function enhanceMenu(menuEl, opts) {
+    if (!menuEl || menuEl.getAttribute('data-a11y-menu')) return;
+    menuEl.setAttribute('data-a11y-menu', '1');
+    menuEl.setAttribute('role', 'menu');
+    var o = opts || {};
+    menuEl.addEventListener('keydown', function (e) {
+      var items = Array.prototype.slice.call(menuEl.querySelectorAll('[role="menuitem"]:not([disabled]), button:not([disabled])'));
+      if (!items.length) return;
+      var i = items.indexOf(document.activeElement);
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        items[(i + 1 + items.length) % items.length].focus({ preventScroll: true });
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        items[(i - 1 + items.length) % items.length].focus({ preventScroll: true });
+      } else if (e.key === 'Home') {
+        e.preventDefault();
+        items[0].focus({ preventScroll: true });
+      } else if (e.key === 'End') {
+        e.preventDefault();
+        items[items.length - 1].focus({ preventScroll: true });
+      } else if (e.key === 'Escape' || e.key === 'Tab') {
+        if (typeof o.onClose === 'function') {
+          e.preventDefault();
+          e.stopPropagation();
+          o.onClose(true);
+        }
+      }
+    });
+  }
+
+  function rovingTabindex(container, itemSelector, opts) {
+    if (!container || !itemSelector) return { sync: function () {} };
+    var o = opts || {};
+    var orientation = o.orientation || 'both'; // 'horizontal' | 'vertical' | 'both'
+    var wrap = o.wrap !== false;
+
+    function getItems() {
+      return Array.prototype.slice.call(container.querySelectorAll(itemSelector)).filter(function (el) {
+        return !el.hidden && !el.disabled && el.offsetParent !== null;
+      });
+    }
+
+    function setActive(el) {
+      var items = getItems();
+      items.forEach(function (it) { it.tabIndex = it === el ? 0 : -1; });
+    }
+
+    function sync() {
+      var items = getItems();
+      if (!items.length) return;
+      var zeros = items.filter(function (it) { return it.getAttribute('tabindex') === '0'; });
+      if (zeros.length !== 1) setActive(zeros[0] || items[0]);
+    }
+
+    container.addEventListener('focusin', function (e) {
+      var hit = e.target && e.target.closest ? e.target.closest(itemSelector) : null;
+      if (hit && container.contains(hit)) setActive(hit);
+    });
+
+    container.addEventListener('keydown', function (e) {
+      var items = getItems();
+      if (!items.length) return;
+      var idx = items.indexOf(document.activeElement);
+      if (idx === -1) return;
+      var next = -1;
+      if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = items.length - 1;
+      else if ((orientation === 'horizontal' || orientation === 'both') && e.key === 'ArrowRight') next = idx + 1;
+      else if ((orientation === 'horizontal' || orientation === 'both') && e.key === 'ArrowLeft') next = idx - 1;
+      else if ((orientation === 'vertical' || orientation === 'both') && e.key === 'ArrowDown') next = idx + 1;
+      else if ((orientation === 'vertical' || orientation === 'both') && e.key === 'ArrowUp') next = idx - 1;
+      if (next === -1) return;
+      e.preventDefault();
+      if (wrap) next = (next + items.length) % items.length;
+      else next = Math.max(0, Math.min(items.length - 1, next));
+      setActive(items[next]);
+      items[next].focus({ preventScroll: true });
+    });
+
+    sync();
+    return { sync: sync, setActive: setActive };
+  }
+
+  // ===================== Design Tokens & A11y Preference Applier =====================
+  var reducedMotionMQ = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+  function applyTokens() {
+    if (!document.body || !OS.prefs) return;
+    var body = document.body;
+    var root = document.documentElement;
+    var hc = !!OS.prefs.get('a11y.highContrast', false);
+    var uiScale = Number(OS.prefs.get('a11y.uiScale', 100)) || 100;
+    var textScale = Number(OS.prefs.get('a11y.textScale', 100)) || 100;
+    var rmPref = !!OS.prefs.get('a11y.reducedMotion', false);
+    var osRm = !!(reducedMotionMQ && reducedMotionMQ.matches);
+    var intensity = OS.prefs.get('a11y.animationIntensity', 'full');
+    var pointer = OS.prefs.get('a11y.pointerMode', 'default');
+    var largeTargets = !!OS.prefs.get('a11y.largeTargets', false);
+
+    uiScale = Math.max(85, Math.min(150, uiScale));
+    textScale = Math.max(85, Math.min(150, textScale));
+
+    var effectiveReduced = rmPref || osRm || intensity === 'none';
+    var motionScale = effectiveReduced ? 0 : (intensity === 'subtle' ? 0.35 : 1);
+
+    body.classList.toggle('byog-a11y-hc', hc);
+    body.classList.toggle('byog-a11y-rm', effectiveReduced);
+    body.classList.toggle('byog-a11y-targets', largeTargets);
+    body.setAttribute('data-os-motion', effectiveReduced ? 'none' : intensity);
+    body.setAttribute('data-os-pointer', pointer);
+
+    root.style.setProperty('--os-ui-scale', String(uiScale / 100));
+    root.style.setProperty('--os-text-scale', String(textScale / 100));
+    root.style.setProperty('--os-motion-scale', String(motionScale));
+
+    if (OS.events) {
+      OS.events.emit('a11y:tokens', {
+        highContrast: hc,
+        uiScale: uiScale,
+        textScale: textScale,
+        reducedMotion: effectiveReduced,
+        animationIntensity: intensity,
+        pointerMode: pointer,
+        largeTargets: largeTargets
+      });
+    }
+  }
+
+  // ===================== Keyboard Alternative for Drag-and-Drop (Move/Copy to Folder) =====================
+  function openTransferDialog(opts) {
+    var o = opts || {};
+    var mode = o.mode === 'copy' ? 'copy' : 'move';
+    var paths = Array.isArray(o.paths) ? o.paths.filter(Boolean) : [];
+    var FS = window.__byogOSFS;
+    var Ops = window.__byogOSFilesOps;
+    if (!FS || !Ops || !paths.length) {
+      announce('Select one or more files or folders first.', 'assertive');
+      return null;
+    }
+    var folders = ['/'].concat(
+      FS.all().filter(function (n) { return n && n.type === 'dir'; }).map(function (n) { return n.path; }).sort()
+    );
+    var wrap = document.createElement('div');
+    wrap.className = 'byog-a11y-transfer';
+    var label = document.createElement('label');
+    label.setAttribute('for', 'byog-a11y-transfer-dest');
+    label.textContent = (mode === 'copy' ? 'Copy ' : 'Move ') + paths.length + (paths.length === 1 ? ' item' : ' items') + ' to folder:';
+    var sel = document.createElement('select');
+    sel.id = 'byog-a11y-transfer-dest';
+    sel.className = 'byog-a11y-select';
+    folders.forEach(function (dir) {
+      var opt = document.createElement('option');
+      opt.value = dir;
+      opt.textContent = dir === '/' ? '/ (Home)' : dir;
+      if (o.defaultDir && o.defaultDir === dir) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    var errEl = document.createElement('p');
+    errEl.className = 'byog-a11y-error';
+    errEl.setAttribute('role', 'alert');
+    errEl.hidden = true;
+    wrap.appendChild(label);
+    wrap.appendChild(sel);
+    wrap.appendChild(errEl);
+
+    return openDialog({
+      title: mode === 'copy' ? 'Copy to folder' : 'Move to folder',
+      content: wrap,
+      initialFocus: sel,
+      actions: [
+        { label: 'Cancel', primary: false },
+        {
+          label: mode === 'copy' ? 'Copy here' : 'Move here',
+          primary: true,
+          onClick: function (dlg) {
+            var dest = sel.value || '/';
+            var p = Ops.performTransfer(FS, paths, dest, { mode: mode });
+            Promise.resolve(p).then(function (res) {
+              var n = res && res.transferred ? res.transferred.length : paths.length;
+              announce((mode === 'copy' ? 'Copied ' : 'Moved ') + n + (n === 1 ? ' item' : ' items') + ' to ' + dest, 'polite');
+              dlg.close('ok');
+            }).catch(function (err) {
+              errEl.textContent = (err && err.message) || String(err);
+              errEl.hidden = false;
+              announce(errEl.textContent, 'assertive');
+            });
+            return false; // wait for promise
+          }
+        }
+      ]
+    });
+  }
+
+  function boot() {
+    ensureLiveRegions();
+    applyTokens();
+    if (OS.prefs) {
+      ['a11y.highContrast', 'a11y.uiScale', 'a11y.textScale', 'a11y.reducedMotion', 'a11y.animationIntensity', 'a11y.pointerMode', 'a11y.largeTargets'].forEach(function (k) {
+        OS.prefs.watch(k, applyTokens);
+      });
+    }
+    if (reducedMotionMQ) {
+      if (reducedMotionMQ.addEventListener) reducedMotionMQ.addEventListener('change', applyTokens);
+      else if (reducedMotionMQ.addListener) reducedMotionMQ.addListener(applyTokens);
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+
+  OS.a11y = Object.freeze({
+    announce: announce,
+    trapFocus: trapFocus,
+    openDialog: openDialog,
+    enhanceMenu: enhanceMenu,
+    rovingTabindex: rovingTabindex,
+    applyTokens: applyTokens,
+    openTransferDialog: openTransferDialog
+  });
+})();
+
+</script>
 <script data-src="js/byog-os-files-ops.js">
 /*
  * Uiohjo OS — Milestone 2: Core Files Operations service layer.
@@ -13267,6 +15049,14 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   function loadPrefs() {
+    var OS = window.BYOG_OS_KERNEL;
+    if (OS && OS.prefs) {
+      return {
+        view: OS.prefs.get('files.view', 'grid'),
+        sortBy: OS.prefs.get('files.sortBy', 'name'),
+        sortDir: OS.prefs.get('files.sortDir', 'asc')
+      };
+    }
     var def = { view: 'grid', sortBy: 'name', sortDir: 'asc' };
     try {
       var raw = localStorage.getItem(PREFS_KEY);
@@ -13281,12 +15071,18 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   function savePrefs(prefs) {
+    var v = prefs.view === 'list' ? 'list' : 'grid';
+    var sb = /^(name|type|size|mtime)$/.test(prefs.sortBy) ? prefs.sortBy : 'name';
+    var sd = prefs.sortDir === 'desc' ? 'desc' : 'asc';
+    var OS = window.BYOG_OS_KERNEL;
+    if (OS && OS.prefs) {
+      OS.prefs.set('files.view', v);
+      OS.prefs.set('files.sortBy', sb);
+      OS.prefs.set('files.sortDir', sd);
+      return;
+    }
     try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify({
-        view: prefs.view === 'list' ? 'list' : 'grid',
-        sortBy: /^(name|type|size|mtime)$/.test(prefs.sortBy) ? prefs.sortBy : 'name',
-        sortDir: prefs.sortDir === 'desc' ? 'desc' : 'asc'
-      }));
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ view: v, sortBy: sb, sortDir: sd }));
     } catch (e) {}
   }
 
@@ -13333,6 +15129,7 @@ window.addEventListener('DOMContentLoaded', () => {
   if (window.__byogOSAppDefs && window.__byogOSAppDefs.__done) return;
   var defs = window.__byogOSAppDefs = window.__byogOSAppDefs || [];
   defs.__done = true;
+  function registerApp(d) { var OS = window.BYOG_OS_KERNEL; if (OS && OS.registry) OS.registry.register(d); else defs.push(d); }
   var A = null; // the desktop API, handed over by byog-os.js when the first program is built
 
   var D = '#11131e';
@@ -13773,7 +15570,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   // ======================= Files =======================
-  defs.push({
+  registerApp({
     id: 'files', title: 'Files', icon: IC.files, w: 820, h: 540, keywords: 'file manager explorer folders documents finder',
     ready: function (app, api) {
       A = api;
@@ -14454,7 +16251,8 @@ window.addEventListener('DOMContentLoaded', () => {
         },
         getPrefs: function () { return { view: prefs.view, sortBy: prefs.sortBy, sortDir: prefs.sortDir }; },
         go: go,
-        getCwd: function () { return cwd; }
+        getCwd: function () { return cwd; },
+        getSelectedPaths: function () { return sel ? sel.get() : []; }
       };
 
       app.onArg = function (arg) {
@@ -14468,8 +16266,8 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   // ======================= Text Editor =======================
-  defs.push({
-    id: 'editor', title: 'Text Editor', icon: IC.editor, w: 680, h: 480, keywords: 'notepad notes write text document txt',
+  registerApp({
+    id: 'editor', title: 'Text Editor', icon: IC.editor, w: 680, h: 480, mimeTypes: ['text/*'], keywords: 'notepad notes write text document txt',
     build: function (app, api) {
       A = api;
       var file = null, dirty = false;
@@ -14536,8 +16334,8 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   // ======================= Photos =======================
-  defs.push({
-    id: 'photos', title: 'Photos', icon: IC.photos, w: 760, h: 520, keywords: 'pictures images gallery viewer wallpaper',
+  registerApp({
+    id: 'photos', title: 'Photos', icon: IC.photos, w: 760, h: 520, mimeTypes: ['image/*'], keywords: 'pictures images gallery viewer wallpaper',
     build: function (app, api) {
       A = api;
       var list = [], cur = -1;
@@ -14608,7 +16406,7 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   // ======================= Terminal =======================
-  defs.push({
+  registerApp({
     id: 'terminal', title: 'Terminal', icon: IC.terminal, w: 680, h: 420, keywords: 'command line shell console prompt cli',
     build: function (app, api) {
       A = api;
@@ -14721,7 +16519,7 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   // ======================= Calculator =======================
-  defs.push({
+  registerApp({
     id: 'calculator', title: 'Calculator', icon: IC.calc, w: 320, h: 470, keywords: 'calc math numbers add sum',
     build: function (app, api) {
       A = api; app.minW = 260; app.minH = 380;
@@ -14784,7 +16582,7 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   // ======================= Settings =======================
-  defs.push({
+  registerApp({
     id: 'settings', title: 'Settings', icon: IC.settings, w: 560, h: 560, group: 'system', keywords: 'preferences options theme wallpaper sound clock notifications personalize control panel dark light',
     build: function (app, api) {
       A = api;
@@ -14858,14 +16656,156 @@ window.addEventListener('DOMContentLoaded', () => {
       var arr = button('byog-os-btn byog-os-btn--ghost', 'Arrange desktop icons');
       arr.addEventListener('click', function () { api.resetIcons(); });
       s5.appendChild(arr);
+      var sA11y = section('Accessibility');
+      (function () {
+        var OS = window.BYOG_OS_KERNEL;
+        function pGet(k, d) { return OS && OS.prefs ? OS.prefs.get(k, d) : api.get(k, d); }
+        function pSet(k, v) { if (OS && OS.prefs) OS.prefs.set(k, v); else api.set(k, v); }
+        function range(id, label, key, min, max, step) {
+          sA11y.appendChild(el('p', 'byog-os-set-label', label));
+          var row = el('div', 'byog-os-range-row');
+          var inp = el('input');
+          inp.type = 'range'; inp.id = id; inp.min = String(min); inp.max = String(max); inp.step = String(step);
+          inp.setAttribute('aria-label', label);
+          var val = el('span', 'byog-os-range-val', '100%');
+          inp.addEventListener('input', function () {
+            var n = Number(inp.value);
+            val.textContent = n + '%';
+            pSet(key, n);
+          });
+          row.appendChild(inp); row.appendChild(val);
+          sA11y.appendChild(row);
+          syncers.push(function () {
+            var cur = Number(pGet(key, 100)) || 100;
+            inp.value = String(cur);
+            val.textContent = cur + '%';
+          });
+        }
+        check(sA11y, 'byog-os-set-hc', 'High-contrast mode (WCAG AAA borders and text)', function () { return !!pGet('a11y.highContrast', false); }, function (v) {
+          pSet('a11y.highContrast', v);
+          if (OS && OS.a11y) OS.a11y.announce('High-contrast mode ' + (v ? 'enabled' : 'disabled'));
+        });
+        range('byog-os-set-uiscale', 'UI scale (85% – 150%, this device)', 'a11y.uiScale', 85, 150, 5);
+        range('byog-os-set-textscale', 'Text scale (85% – 150%, this device)', 'a11y.textScale', 85, 150, 5);
+        check(sA11y, 'byog-os-set-rm', 'Reduced motion (disable transitions and animations)', function () { return !!pGet('a11y.reducedMotion', false); }, function (v) {
+          pSet('a11y.reducedMotion', v);
+          if (OS && OS.a11y) OS.a11y.announce('Reduced motion ' + (v ? 'enabled' : 'disabled'));
+        });
+        radios(sA11y, 'motion', 'Animation intensity', [
+          { id: 'none', label: 'None' },
+          { id: 'subtle', label: 'Subtle' },
+          { id: 'full', label: 'Full' }
+        ], function () { return pGet('a11y.animationIntensity', 'full'); }, function (v) { pSet('a11y.animationIntensity', v); });
+        radios(sA11y, 'pointer', 'Pointer style', [
+          { id: 'default', label: 'Default' },
+          { id: 'large', label: 'Large' },
+          { id: 'high-vis', label: 'High-visibility' }
+        ], function () { return pGet('a11y.pointerMode', 'default'); }, function (v) { pSet('a11y.pointerMode', v); });
+        check(sA11y, 'byog-os-set-targets', 'Larger click targets (44px minimum, this device)', function () { return !!pGet('a11y.largeTargets', false); }, function (v) { pSet('a11y.largeTargets', v); });
+      })();
+
       var sk = section('Keyboard shortcuts');
-      var kl = el('dl', 'byog-os-about-list');
-      [['Alt + \u0060', 'Switch windows (hold Alt, press again to move)'], ['Right-click', 'Menus on the desktop, icons, title bars and the dock'],
-       ['Shift + F10', 'Desktop menu from the keyboard'], ['Type in Start', 'Search programs and settings'], ['Esc', 'Close menus, task view and dialogs'],
-       ['Ctrl + S', 'Save in Text Editor'], ['Tab', 'Complete names in Terminal'], ['F2 / Delete', 'Rename or delete in Files']].forEach(function (r) {
-        kl.appendChild(el('dt', '', r[0])); kl.appendChild(el('dd', '', r[1]));
-      });
-      sk.appendChild(kl);
+      (function () {
+        var OS = window.BYOG_OS_KERNEL;
+        var msg = el('p', 'byog-os-keys-msg', '');
+        msg.setAttribute('role', 'status');
+        msg.setAttribute('aria-live', 'polite');
+        sk.appendChild(msg);
+        var listEl = el('div', 'byog-os-keys-list');
+        sk.appendChild(listEl);
+        var capturingId = null;
+
+        function renderKeys() {
+          listEl.textContent = '';
+          if (!OS || !OS.keys) return;
+          OS.keys.listCommands().forEach(function (cmd) {
+            var row = el('div', 'byog-os-keys-row');
+            row.setAttribute('data-cmd', cmd.id);
+            var info = el('div', 'byog-os-keys-info');
+            info.appendChild(el('div', 'byog-os-keys-title', cmd.title));
+            row.appendChild(info);
+            var chordEl = el('span', 'byog-os-keys-chord', capturingId === cmd.id ? 'Press keys…' : (cmd.chord || 'Unbound'));
+            row.appendChild(chordEl);
+            var bRebind = button('byog-os-btn byog-os-btn--ghost', capturingId === cmd.id ? 'Cancel' : 'Rebind');
+            bRebind.setAttribute('aria-label', 'Rebind ' + cmd.title);
+            bRebind.addEventListener('click', function () {
+              if (capturingId === cmd.id) {
+                capturingId = null;
+                OS.keys.setPaused(false);
+                msg.textContent = '';
+                msg.classList.remove('is-error');
+                renderKeys();
+                return;
+              }
+              capturingId = cmd.id;
+              OS.keys.setPaused(true);
+              msg.classList.remove('is-error');
+              msg.textContent = 'Press a new shortcut for "' + cmd.title + '" (Esc to cancel)…';
+              renderKeys();
+            });
+            row.appendChild(bRebind);
+            if (cmd.customized) {
+              var bReset = button('byog-os-btn byog-os-btn--ghost', 'Reset');
+              bReset.setAttribute('aria-label', 'Reset ' + cmd.title);
+              bReset.addEventListener('click', function () {
+                OS.keys.resetBinding(cmd.id);
+                msg.classList.remove('is-error');
+                msg.textContent = 'Reset "' + cmd.title + '" to ' + (cmd.defaultChord || 'default') + '.';
+                if (OS.a11y) OS.a11y.announce(msg.textContent);
+                renderKeys();
+              });
+              row.appendChild(bReset);
+            }
+            listEl.appendChild(row);
+          });
+        }
+
+        document.addEventListener('keydown', function (e) {
+          if (!capturingId || !OS || !OS.keys) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.key === 'Escape') {
+            capturingId = null;
+            OS.keys.setPaused(false);
+            msg.classList.remove('is-error');
+            msg.textContent = 'Rebind cancelled.';
+            renderKeys();
+            return;
+          }
+          var chord = OS.keys.eventToChord(e);
+          if (!chord) return;
+          var res = OS.keys.rebind(capturingId, chord);
+          capturingId = null;
+          OS.keys.setPaused(false);
+          if (!res.ok) {
+            msg.classList.add('is-error');
+            msg.textContent = res.error || 'Could not assign shortcut.';
+            if (OS.a11y) OS.a11y.announce(msg.textContent, 'assertive');
+          } else {
+            msg.classList.remove('is-error');
+            msg.textContent = 'Shortcut updated to ' + res.chord + '.';
+            if (OS.a11y) OS.a11y.announce(msg.textContent, 'polite');
+          }
+          renderKeys();
+        }, true);
+
+        var resetAllBtn = button('byog-os-btn byog-os-btn--ghost', 'Reset all shortcuts');
+        resetAllBtn.id = 'byog-os-set-keys-reset';
+        resetAllBtn.addEventListener('click', function () {
+          if (OS && OS.keys) OS.keys.resetAllBindings();
+          msg.classList.remove('is-error');
+          msg.textContent = 'All keyboard shortcuts reset to defaults.';
+          if (OS && OS.a11y) OS.a11y.announce(msg.textContent);
+          renderKeys();
+        });
+        sk.appendChild(resetAllBtn);
+        syncers.push(renderKeys);
+        if (OS && OS.events) {
+          OS.events.on('keys:rebind', renderKeys);
+          OS.events.on('keys:reset', renderKeys);
+          OS.events.on('keys:registered', renderKeys);
+        }
+      })();
       var sb = section('Back up desktop settings');
       sb.appendChild(el('p', 'byog-os-set-note', 'Save your desktop look and preferences to a file, or load them on another browser. Files and game saves are not included.'));
       var bEx = button('byog-os-btn byog-os-btn--ghost', 'Export settings'), bIm = button('byog-os-btn byog-os-btn--ghost', 'Import settings');
@@ -14943,7 +16883,7 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 
   // ======================= About =======================
-  defs.push({
+  registerApp({
     id: 'about', title: 'About', icon: IC.about, w: 460, h: 470, group: 'system', keywords: 'info version system credits',
     build: function (app, api) {
       A = api;
@@ -14985,6 +16925,7 @@ window.addEventListener('DOMContentLoaded', () => {
 (function () {
   'use strict';
   var defs = window.__byogOSAppDefs = window.__byogOSAppDefs || [];
+  function registerApp(d) { var OS = window.BYOG_OS_KERNEL; if (OS && OS.registry) OS.registry.register(d); else defs.push(d); }
   var STORAGE_KEY = 'byog-os-browser-bookmarks-v1';
   var HISTORY_KEY = 'byog-os-browser-history-v1';
   // Use the repository's credited Fluent Emoji laptop asset in the app registry icon.
@@ -15028,7 +16969,7 @@ window.addEventListener('DOMContentLoaded', () => {
     return url.href;
   }
 
-  defs.push({
+  registerApp({
     id: 'browser', title: 'Browser', icon: icon, w: 900, h: 620, minW: 380,
     keywords: 'web browser internet address website',
     build: function (app, api) {
@@ -15599,26 +17540,57 @@ window.addEventListener('DOMContentLoaded', () => {
   // ======================= More programs, settings and shell extras =======================
   // Extra programs (Files, Terminal, Text Editor, ...) are defined in byog-os-apps.js, which lists
   // them in window.__byogOSAppDefs before this script runs. They are ordinary desktop windows.
-  var SPECS = {}, ORDER = ['portal', 'music'];
-  (window.__byogOSAppDefs || []).forEach(function (s) {
-    if (s && s.id && !SPECS[s.id] && s.id !== 'portal' && s.id !== 'music' && typeof s.build === 'function') { SPECS[s.id] = s; ORDER.push(s.id); }
-  });
-  var PINNED = { portal: 1, music: 1, files: 1 };
+  var OS = window.BYOG_OS_KERNEL || null;
+  var SPECS = {}, ORDER = [];
+  var PINNED = {};
+  if (OS && OS.registry) {
+    OS.registry.register({ id: 'portal', title: 'Game Portal', icon: ICON.pad, category: 'apps', keywords: 'games play html load portal byog', pinned: true, w: 1080, h: 900 });
+    OS.registry.register({ id: 'music', title: 'Music Mode', icon: ICON.music, category: 'apps', keywords: 'spotify songs audio player', pinned: true, w: 1100, h: 760 });
+    (window.__byogOSAppDefs || []).forEach(function (s) {
+      if (s && s.id && !OS.registry.get(s.id)) OS.registry.register(s);
+    });
+    OS.registry.list().forEach(function (d) {
+      ORDER.push(d.id);
+      if (d.pinned) PINNED[d.id] = 1;
+      if (d.id !== 'portal' && d.id !== 'music' && typeof d.build === 'function') SPECS[d.id] = d;
+    });
+  } else {
+    ORDER = ['portal', 'music'];
+    PINNED = { portal: 1, music: 1, files: 1 };
+    (window.__byogOSAppDefs || []).forEach(function (s) {
+      if (s && s.id && !SPECS[s.id] && s.id !== 'portal' && s.id !== 'music' && typeof s.build === 'function') { SPECS[s.id] = s; ORDER.push(s.id); }
+    });
+  }
   function appList() { return ORDER.map(function (id) { return apps[id]; }).filter(Boolean); }
   ICON.bell = '<path d="M12 3a6 6 0 0 0-6 6v3.6L4.3 15.5A1 1 0 0 0 5.2 17h13.6a1 1 0 0 0 .9-1.5L18 12.6V9a6 6 0 0 0-6-6zm-2.5 15a2.5 2.5 0 0 0 5 0z"/>';
   ICON.tasks = '<rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/>';
   ICON.search = '<circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>';
 
-  // Desktop settings live in this site's localStorage (sandboxed games run in an opaque origin and cannot read it).
+  // Desktop settings live in OS.prefs (backed by localStorage; sandboxed games cannot read it).
   var SET_KEY = 'byog-os-settings', ICONPOS_KEY = 'byog-os-icons', DESKPOS_KEY = 'byog-os-desktop-items';
   function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
-  var settings = lsGet(SET_KEY) || {};
+  var settings = (OS && OS.prefs) ? OS.prefs.exportSynced() : (lsGet(SET_KEY) || {});
   var setWatchers = [];
-  function getSet(k, d) { return settings[k] === undefined ? d : settings[k]; }
+  function getSet(k, d) {
+    if (OS && OS.prefs) return OS.prefs.get(k, d);
+    return settings[k] === undefined ? d : settings[k];
+  }
   function setSet(k, v) {
+    if (OS && OS.prefs) {
+      OS.prefs.set(k, v);
+      settings = OS.prefs.exportSynced();
+      return;
+    }
     settings[k] = v; lsSet(SET_KEY, settings); applySettings();
     setWatchers.forEach(function (f) { try { f(k, v); } catch (e) {} });
+  }
+  if (OS && OS.prefs) {
+    OS.prefs.watch('*', function (val, prev, key) {
+      settings = OS.prefs.exportSynced();
+      applySettings();
+      setWatchers.forEach(function (f) { try { f(key, val); } catch (e) {} });
+    });
   }
   var THEMES = [
     { id: 'pink', label: 'Pink', accent: '#ff8fb8', rgb: '255,143,184', soft: '#ffc2d8', a: '195,55,100', b: '106,48,147' },
@@ -15791,7 +17763,8 @@ window.addEventListener('DOMContentLoaded', () => {
       menuEl = add(h('div', 'byog-os-menu'));
       menuEl.id = 'byog-os-menu';
       menuEl.setAttribute('role', 'menu');
-      menuEl.addEventListener('keydown', function (e) {
+      if (OS && OS.a11y) OS.a11y.enhanceMenu(menuEl, { onClose: closeMenu });
+      else menuEl.addEventListener('keydown', function (e) {
         var l = Array.prototype.slice.call(menuEl.querySelectorAll('button:not([disabled])')), i = l.indexOf(document.activeElement);
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); l[(i + (e.key === 'ArrowDown' ? 1 : l.length - 1)) % l.length].focus(); }
         else if (e.key === 'Escape' || e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
@@ -15901,12 +17874,17 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   function pickTv(i) { var a = tvList[i]; closeTaskView(); if (a) a.launch(); }
   function closeTaskView(restore) { if (!tvEl || tvEl.hidden) return; tvEl.hidden = true; tvAlt = false; if (restore && tvBtn) tvBtn.focus({ preventScroll: true }); }
-  document.addEventListener('keydown', function (e) {
-    if (phase !== 'desktop' || !e.altKey || e.ctrlKey || e.metaKey || (e.code !== 'Backquote' && e.key !== '\u0060')) return;
-    e.preventDefault();
+  function stepTaskView(e) {
     if (!tvEl || tvEl.hidden) openTaskView(true);
-    else { tvSel = (tvSel + (e.shiftKey ? tvList.length - 1 : 1)) % Math.max(1, tvList.length); paintTv(true); }
-  }, true);
+    else { tvSel = (tvSel + (e && e.shiftKey ? tvList.length - 1 : 1)) % Math.max(1, tvList.length); paintTv(true); }
+  }
+  if (!OS || !OS.keys) {
+    document.addEventListener('keydown', function (e) {
+      if (phase !== 'desktop' || !e.altKey || e.ctrlKey || e.metaKey || (e.code !== 'Backquote' && e.key !== '\u0060')) return;
+      e.preventDefault();
+      stepTaskView(e);
+    }, true);
+  }
   document.addEventListener('keyup', function (e) {
     if (tvAlt && e.key === 'Alt' && tvEl && !tvEl.hidden) { tvAlt = false; pickTv(tvSel); }
   }, true);
@@ -16231,7 +18209,8 @@ window.addEventListener('DOMContentLoaded', () => {
     built = true;
     deskEl = add(h('div', 'byog-os-desktop'));
     deskEl.id = 'byog-os-desktop';
-    deskEl.setAttribute('aria-label', 'Desktop');
+    deskEl.setAttribute('role', 'application');
+    deskEl.setAttribute('aria-label', 'Uiohjo OS Desktop');
     var icons = h('div', 'byog-os-icons');
     icons.setAttribute('role', 'list');
     deskEl.appendChild(icons);
@@ -16441,22 +18420,23 @@ window.addEventListener('DOMContentLoaded', () => {
       return b;
     }
     startEl.appendChild(h('p', 'byog-os-start-head', 'Programs'));
-    item(ICON.pad, 'Game Portal', function () { apps.portal.launch(); }, false, 'games play html load portal byog');
-    item(ICON.music, 'Music Mode', function () { apps.music.launch(); }, false, 'spotify songs audio player');
-    ORDER.forEach(function (id) {
-      var sp = SPECS[id];
-      if (sp && sp.group !== 'system') item(sp.icon, sp.title, function () { apps[id].launch(); }, false, sp.keywords);
+    (OS && OS.registry ? OS.registry.list({ start: true }) : ORDER.map(function (id) { return SPECS[id] || { id: id, title: apps[id].title, icon: apps[id].icon, group: 'apps' }; })).forEach(function (d) {
+      if (!apps[d.id] || d.group === 'system') return;
+      var b = item(d.icon, d.title, function () { apps[d.id].launch(); }, false, d.keywords);
+      b.setAttribute('data-app', d.id);
     });
     startEl.appendChild(h('p', 'byog-os-start-head', 'System'));
-    ORDER.forEach(function (id) {
-      var sp = SPECS[id];
-      if (sp && sp.group === 'system') item(sp.icon, sp.title, function () { apps[id].launch(); }, false, sp.keywords);
+    (OS && OS.registry ? OS.registry.list({ start: true }) : ORDER.map(function (id) { return SPECS[id]; }).filter(Boolean)).forEach(function (d) {
+      if (!apps[d.id] || d.group !== 'system') return;
+      var b = item(d.icon, d.title, function () { apps[d.id].launch(); }, false, d.keywords);
+      b.setAttribute('data-app', d.id);
     });
-    item(ICON.tasks, 'Task view', function () { openTaskView(); }, false, 'windows switch open alt');
-    item(ICON.user, 'Account', openAccount, false, 'sign in login user profile');
-    item(ICON.lock, 'Back to sign-in screen', function () { showLogin(); });
-    item(ICON.page, 'Classic site (no desktop)', goClassic);
+    item(ICON.tasks, 'Task view', function () { openTaskView(); }, false, 'windows switch open alt').setAttribute('data-start-action', 'taskview');
+    item(ICON.user, 'Account', openAccount, false, 'sign in login user profile').setAttribute('data-start-action', 'account');
+    item(ICON.lock, 'Back to sign-in screen', function () { showLogin(); }).setAttribute('data-start-action', 'signin');
+    item(ICON.page, 'Classic site (no desktop)', goClassic).setAttribute('data-start-action', 'classic');
     var sndItem = item(sfxOn ? ICON.sound : ICON.mute, '', function () { setSfx(!sfxOn); }, true);
+    sndItem.setAttribute('data-start-action', 'sfx');
     sndItem.setAttribute('role', 'menuitemcheckbox');
     sfxButtons.push(function () {
       sndItem.setAttribute('aria-checked', String(sfxOn));
@@ -16464,7 +18444,7 @@ window.addEventListener('DOMContentLoaded', () => {
       sndItem.lastChild.textContent = 'Sound effects: ' + (sfxOn ? 'On' : 'Off');
     });
     sfxButtons[sfxButtons.length - 1]();
-    item(ICON.power, 'Restart', function () { ss(SESSION_KEY, null); location.reload(); }, false, 'reboot reload');
+    item(ICON.power, 'Restart', function () { ss(SESSION_KEY, null); location.reload(); }, false, 'reboot reload').setAttribute('data-start-action', 'restart');
     startEl.appendChild(sNone);
     var sm = startEl.querySelectorAll('.byog-os-start-item');
     sm[sm.length - 2].setAttribute('data-k', 'audio sound mute volume');
@@ -16504,7 +18484,67 @@ window.addEventListener('DOMContentLoaded', () => {
     ORDER.forEach(function (id) { if (SPECS[id] && SPECS[id].ready) { try { SPECS[id].ready(apps[id], api); } catch (e) {} } });
     // Game shortcuts (byog-os-shortcuts.js) put their icons next to the program icons.
     attachShortcuts();
+    if (OS && OS.a11y) {
+      deskRoving = OS.a11y.rovingTabindex(icons, '.byog-os-icon', { orientation: 'both' });
+      dockRoving = OS.a11y.rovingTabindex(dockApps, '.byog-os-dock-app', { orientation: 'horizontal' });
+    }
+    if (OS && OS.registry) {
+      OS.registry.setLauncher(function (id, arg) {
+        if (phase === 'desktop' && apps[id]) apps[id].launch(arg);
+      });
+    }
+    if (OS && OS.keys) {
+      function focusedApp() {
+        return appList().filter(function (a) { return a.open && !a.min && a.frame.classList.contains('is-focused'); })[0] || null;
+      }
+      OS.keys.setContextProvider(function () {
+        var fa = focusedApp();
+        return { scope: fa ? (fa.id === 'files' ? 'files' : 'window') : 'desktop', app: fa };
+      });
+      OS.keys.registerCommand({ id: 'os.taskView', title: 'Switch windows (Task view)', category: 'Windows', defaultChord: 'Alt+`', scope: 'global', allowInInput: true, run: function (ctx, ev) { stepTaskView(ev); } });
+      OS.keys.registerCommand({ id: 'os.startMenu', title: 'Toggle Start menu', category: 'Navigation', defaultChord: 'Alt+S', scope: 'global', run: function () { toggleStart(startEl.hidden); if (!startEl.hidden && sIn) setTimeout(function () { sIn.focus({ preventScroll: true }); }, 0); } });
+      OS.keys.registerCommand({ id: 'os.openFiles', title: 'Open Files', category: 'Apps', defaultChord: 'Alt+E', scope: 'global', run: function () { if (apps.files) apps.files.launch(); } });
+      OS.keys.registerCommand({ id: 'os.openSettings', title: 'Open Settings', category: 'Apps', defaultChord: 'Alt+I', scope: 'global', run: function () { if (apps.settings) apps.settings.launch(); } });
+      OS.keys.registerCommand({ id: 'os.openBrowser', title: 'Open Browser', category: 'Apps', defaultChord: 'Alt+B', scope: 'global', run: function () { if (apps.browser) apps.browser.launch(); } });
+      OS.keys.registerCommand({ id: 'os.closeWindow', title: 'Close active window', category: 'Windows', defaultChord: 'Alt+W', scope: 'global', run: function () { var fa = focusedApp(); if (fa) closeWin(fa); } });
+      OS.keys.registerCommand({ id: 'os.minimizeWindow', title: 'Minimize active window', category: 'Windows', defaultChord: 'Alt+M', scope: 'global', run: function () { var fa = focusedApp(); if (fa) minimize(fa); } });
+      OS.keys.registerCommand({ id: 'os.focusDesktop', title: 'Focus Desktop icons', category: 'Navigation', defaultChord: 'Alt+D', scope: 'global', run: function () { var f = iconsEl && (iconsEl.querySelector('.byog-os-icon[tabindex="0"]') || iconsEl.querySelector('.byog-os-icon')); if (f) { f.focus({ preventScroll: true }); if (OS.a11y) OS.a11y.announce('Desktop focused'); } } });
+      OS.keys.registerCommand({ id: 'os.focusDock', title: 'Focus Taskbar / Dock', category: 'Navigation', defaultChord: 'Alt+T', scope: 'global', run: function () { var f = dockEl && (dockEl.querySelector('.byog-os-dock-app[tabindex="0"]') || dockEl.querySelector('.byog-os-dock-btn')); if (f) { f.focus({ preventScroll: true }); if (OS.a11y) OS.a11y.announce('Taskbar focused'); } } });
+      OS.keys.registerCommand({ id: 'os.desktopMenu', title: 'Open Desktop menu', category: 'Navigation', defaultChord: 'Shift+F10', scope: 'desktop', run: function () { deskMenu(40, 40); } });
+      OS.keys.registerCommand({ id: 'os.toggleHighContrast', title: 'Toggle High-Contrast mode', category: 'Accessibility', defaultChord: 'Alt+Shift+H', scope: 'global', run: function () { if (!OS.prefs) return; var next = !OS.prefs.get('a11y.highContrast', false); OS.prefs.set('a11y.highContrast', next); if (OS.a11y) OS.a11y.announce('High-contrast mode ' + (next ? 'enabled' : 'disabled')); } });
+      OS.keys.registerCommand({ id: 'os.windowMoveLeft', title: 'Snap active window left (keyboard)', category: 'Keyboard DnD', defaultChord: 'Alt+Shift+ArrowLeft', scope: 'global', run: function () { var fa = focusedApp(); if (fa) { snapWin(fa, 'left'); if (OS.a11y) OS.a11y.announce(fa.title + ' snapped left'); } } });
+      OS.keys.registerCommand({ id: 'os.windowMoveRight', title: 'Snap active window right (keyboard)', category: 'Keyboard DnD', defaultChord: 'Alt+Shift+ArrowRight', scope: 'global', run: function () { var fa = focusedApp(); if (fa) { snapWin(fa, 'right'); if (OS.a11y) OS.a11y.announce(fa.title + ' snapped right'); } } });
+      OS.keys.registerCommand({ id: 'os.windowMoveUp', title: 'Maximize / restore active window (keyboard)', category: 'Keyboard DnD', defaultChord: 'Alt+Shift+ArrowUp', scope: 'global', run: function () { var fa = focusedApp(); if (fa) { toggleMax(fa); if (OS.a11y) OS.a11y.announce(fa.title + (fa.max ? ' maximized' : ' restored')); } } });
+      OS.keys.registerCommand({ id: 'os.windowMoveDown', title: 'Restore / minimize active window (keyboard)', category: 'Keyboard DnD', defaultChord: 'Alt+Shift+ArrowDown', scope: 'global', run: function () { var fa = focusedApp(); if (!fa) return; if (fa.max) { toggleMax(fa); if (OS.a11y) OS.a11y.announce(fa.title + ' restored'); } else { minimize(fa); } } });
+      OS.keys.registerCommand({ id: 'os.dockMoveLeft', title: 'Move focused Dock item left', category: 'Keyboard DnD', defaultChord: 'Alt+Shift+,', scope: 'global', run: function () {
+        var cur = document.activeElement;
+        if (!cur || !cur.classList || !cur.classList.contains('byog-os-dock-app') || !cur.previousElementSibling) return;
+        cur.parentNode.insertBefore(cur, cur.previousElementSibling);
+        cur.focus({ preventScroll: true });
+        if (OS.a11y) OS.a11y.announce((cur.getAttribute('aria-label') || 'Item') + ' moved left in taskbar');
+      } });
+      OS.keys.registerCommand({ id: 'os.dockMoveRight', title: 'Move focused Dock item right', category: 'Keyboard DnD', defaultChord: 'Alt+Shift+.', scope: 'global', run: function () {
+        var cur = document.activeElement;
+        if (!cur || !cur.classList || !cur.classList.contains('byog-os-dock-app') || !cur.nextElementSibling) return;
+        cur.parentNode.insertBefore(cur.nextElementSibling, cur);
+        cur.focus({ preventScroll: true });
+        if (OS.a11y) OS.a11y.announce((cur.getAttribute('aria-label') || 'Item') + ' moved right in taskbar');
+      } });
+      function activeFilePaths() {
+        var fRoot = document.querySelector('.byog-os-files');
+        if (fRoot && fRoot._filesApi && fRoot._filesApi.getSelectedPaths) {
+          var p = fRoot._filesApi.getSelectedPaths();
+          if (p && p.length) return p;
+        }
+        var selDesk = iconsEl && iconsEl.querySelector('.byog-os-file-icon.is-selected');
+        return selDesk && selDesk.getAttribute('data-path') ? [selDesk.getAttribute('data-path')] : [];
+      }
+      OS.keys.registerCommand({ id: 'files.moveToFolder', title: 'Move selected files to folder (keyboard)', category: 'Keyboard DnD', defaultChord: 'Alt+Shift+M', scope: 'global', run: function () { if (OS.a11y) OS.a11y.openTransferDialog({ mode: 'move', paths: activeFilePaths() }); } });
+      OS.keys.registerCommand({ id: 'files.copyToFolder', title: 'Copy selected files to folder (keyboard)', category: 'Keyboard DnD', defaultChord: 'Alt+Shift+C', scope: 'global', run: function () { if (OS.a11y) OS.a11y.openTransferDialog({ mode: 'copy', paths: activeFilePaths() }); } });
+    }
+    if (OS && OS.events) OS.events.emit('desktop:ready', {});
   }
+  var deskRoving = null, dockRoving = null;
   function renderDesktopEntries() {
     if (!iconsEl || !window.__byogOSFS) return;
     var fs = window.__byogOSFS;
@@ -16729,6 +18769,8 @@ window.addEventListener('DOMContentLoaded', () => {
       place(app);
       sync(app);
       if (wasHidden) {
+        if (OS && OS.events) OS.events.emit('window:open', { id: app.id, title: app.title });
+        if (OS && OS.a11y) OS.a11y.announce(app.title + (fromMin ? ' restored' : ' opened'));
         sfx(fromMin ? 'restore' : 'open');
         if (fromMin) animate(winEls(app), [{ transform: 'scale(.12)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240, dockPoint(app));
         else animate(winEls(app), [{ transform: 'translateY(10px) scale(.94)', opacity: 0 }, { transform: 'none', opacity: 1 }], 210, framePoint(app));
@@ -16773,6 +18815,7 @@ window.addEventListener('DOMContentLoaded', () => {
     app.frame.style.zIndex = app.z;
     appList().forEach(function (a) { a.frame.classList.toggle('is-focused', a === app); });
     place(app);
+    if (OS && OS.events) OS.events.emit('window:focus', { id: app.id, title: app.title });
   }
   // The window frame plus the original element shown over its body, so they animate together.
   function winEls(app) {
@@ -16800,6 +18843,8 @@ window.addEventListener('DOMContentLoaded', () => {
       app.frame.hidden = true; sync(app); focusNext(app);
     });
     if (app.dockBtn) { app.dockBtn.classList.add('is-min'); }
+    if (OS && OS.events) OS.events.emit('window:minimize', { id: app.id, title: app.title });
+    if (OS && OS.a11y) OS.a11y.announce(app.title + ' minimized');
   }
   function closeWin(app, force) {
     if (!app.open || app.closeTok) return;
@@ -16813,6 +18858,8 @@ window.addEventListener('DOMContentLoaded', () => {
       app.open = false; app.min = false; app.frame.hidden = true;
       if (app.onClose) app.onClose();
       sync(app); focusNext(app);
+      if (OS && OS.events) OS.events.emit('window:close', { id: app.id, title: app.title });
+      if (OS && OS.a11y) OS.a11y.announce(app.title + ' closed');
     });
   }
   // After a window goes away, focus the window under it, or the closed program's desktop icon.
@@ -17028,6 +19075,13 @@ window.addEventListener('DOMContentLoaded', () => {
     // Page code only; games run in the sandboxed iframe (opaque origin) and cannot reach it.
     sync: Object.freeze({
       applySettings: function (o) {
+        if (OS && OS.prefs) {
+          settings = OS.prefs.applySynced(o);
+          var p0 = getSet('wallPath', ''), fs0 = window.__byogOSFS, n0 = p0 && fs0 && fs0.get(p0);
+          wallImage = getSet('wall', 'glow') === 'photo' && n0 ? n0.data : null;
+          applySettings();
+          return;
+        }
         var old = settings;
         settings = o && typeof o === 'object' && !Array.isArray(o) ? o : {};
         lsSet(SET_KEY, settings);
@@ -17479,7 +19533,12 @@ window.addEventListener('DOMContentLoaded', () => {
   // ---------- What this browser has now ----------
   function settingsData() {
     var os = null;
-    try { os = JSON.parse(ls(SET_KEY) || '{}'); } catch (e) { os = {}; }
+    var OS = window.BYOG_OS_KERNEL;
+    if (OS && OS.prefs && typeof OS.prefs.exportSynced === 'function') {
+      os = OS.prefs.exportSynced();
+    } else {
+      try { os = JSON.parse(ls(SET_KEY) || '{}'); } catch (e) { os = {}; }
+    }
     return JSON.stringify({ os: os || {}, sfx: ls(SFX_KEY) !== 'off', theme: ls(THEME_KEY) });
   }
   function fileFp(n) { return n.type + ':' + n.mtime + ':' + (n.data ? n.data.length : 0); }
@@ -17780,7 +19839,8 @@ window.addEventListener('DOMContentLoaded', () => {
 
   // Default look: blue accent, unless the user picked a colour theme in Settings.
   function paintTheme() {
-    var t = settings().theme;
+    var OS = window.BYOG_OS_KERNEL;
+    var t = OS && OS.prefs ? OS.prefs.exportSynced().theme : settings().theme;
     document.body.classList.toggle('byog-os-w10-blue', !t);
   }
 
@@ -17835,7 +19895,13 @@ window.addEventListener('DOMContentLoaded', () => {
         b.classList.toggle('is-focused', !!(w && !w.hidden && w.classList.contains('is-focused') && b.classList.contains('is-running') && !b.classList.contains('is-min')));
       });
     }
-    if (window.MutationObserver) {
+    var OS = window.BYOG_OS_KERNEL;
+    if (OS && OS.events) {
+      OS.events.on('window:focus', paintFocus);
+      OS.events.on('window:open', paintFocus);
+      OS.events.on('window:close', paintFocus);
+      OS.events.on('window:minimize', paintFocus);
+    } else if (window.MutationObserver) {
       var mo = new MutationObserver(paintFocus);
       Array.prototype.forEach.call(document.querySelectorAll('.byog-os-win'), function (w) { mo.observe(w, { attributes: true, attributeFilter: ['class', 'hidden'] }); });
       if (apps) mo.observe(apps, { attributes: true, subtree: true, attributeFilter: ['class'] });
@@ -17849,14 +19915,14 @@ window.addEventListener('DOMContentLoaded', () => {
     var user = list.querySelector('.byog-os-start-user');
 
     var items = Array.prototype.slice.call(list.querySelectorAll('.byog-os-start-item'));
-    function byText(re) { for (var i = 0; i < items.length; i++) if (re.test(items[i].textContent.trim())) return items[i]; return null; }
-    var settingsItem = byText(/^Settings$/), powerItem = byText(/^Restart$/), accountItem = byText(/^Account$/);
+    var settingsItem = list.querySelector('[data-app="settings"]') || items.filter(function (it) { return /^Settings$/.test(it.textContent.trim()); })[0] || null;
+    var powerItem = list.querySelector('[data-start-action="restart"]') || items.filter(function (it) { return /^Restart$/.test(it.textContent.trim()); })[0] || null;
+    var accountItem = list.querySelector('[data-start-action="account"]') || items.filter(function (it) { return /^Account$/.test(it.textContent.trim()); })[0] || null;
 
-    // App list: programs sorted A-Z under letter headers; the remaining items follow under "More".
+    // App list: programs from Unified App Registry (data-app) sorted A-Z; utility actions follow under "More".
     (function () {
-      var util = /^(Task view|Account|Back to sign-in screen|Classic site|Sound effects|Restart)/;
-      var appsL = items.filter(function (it) { return !util.test(it.textContent.trim()); });
-      var rest = items.filter(function (it) { return util.test(it.textContent.trim()); });
+      var appsL = items.filter(function (it) { return it.hasAttribute('data-app'); });
+      var rest = items.filter(function (it) { return !it.hasAttribute('data-app'); });
       Array.prototype.forEach.call(list.querySelectorAll('.byog-os-start-head'), function (hd) { hd.classList.add('byog-os-w10-oldhead'); });
       appsL.sort(function (a, b) { return a.textContent.trim().localeCompare(b.textContent.trim()); });
       var anchor = list.querySelector('.byog-os-start-empty'), last = '';
@@ -17914,8 +19980,8 @@ window.addEventListener('DOMContentLoaded', () => {
       pBtn.setAttribute('aria-haspopup', 'true'); pBtn.setAttribute('aria-expanded', 'false');
       var pFly = document.createElement('div');
       pFly.className = 'byog-os-w10-powerfly'; pFly.hidden = true; pFly.setAttribute('role', 'menu');
-      [[/^Back to sign-in screen$/, 'Lock'], [/^Restart$/, 'Restart'], [/^Classic site/, 'Classic site (no desktop)']].forEach(function (p) {
-        var src = byText(p[0]); if (!src) return;
+      [['signin', 'Lock'], ['restart', 'Restart'], ['classic', 'Classic site (no desktop)']].forEach(function (p) {
+        var src = list.querySelector('[data-start-action="' + p[0] + '"]'); if (!src) return;
         var b = document.createElement('button'); b.type = 'button'; b.className = 'byog-os-w10-powerit'; b.setAttribute('role', 'menuitem');
         var ic = src.querySelector('.byog-os-svg'); if (ic) b.appendChild(ic.cloneNode(true));
         var sp = document.createElement('span'); sp.textContent = p[1]; b.appendChild(sp);
@@ -17940,7 +20006,7 @@ window.addEventListener('DOMContentLoaded', () => {
     tiles.appendChild(grid);
     var tileOf = [];
     items.forEach(function (it, i) {
-      if (/^(Task view|Account|Back to sign-in screen|Classic site \(no desktop\)|Sound effects|Restart)/.test(it.textContent.trim())) return;
+      if (!it.hasAttribute('data-app')) return;
       var t = document.createElement('button');
       t.type = 'button';
       t.className = 'byog-os-w10-tile byog-os-w10-tile--' + (i % 4);
@@ -17969,10 +20035,12 @@ window.addEventListener('DOMContentLoaded', () => {
     startEl.appendChild(tiles);
     startEl.classList.add('byog-os-w10-start');
 
-    // Keep the default-blue class in step with Settings / synced settings changes.
-    document.addEventListener('click', function () { setTimeout(paintTheme, 0); }, true);
-    window.addEventListener('storage', paintTheme);
-    setInterval(paintTheme, 3000);
+    // Keep the default-blue class in step with OS.prefs changes (no polling).
+    if (OS && OS.prefs) {
+      OS.prefs.watch('theme', paintTheme);
+    } else {
+      window.addEventListener('storage', paintTheme);
+    }
   }
 
   function wait() {
@@ -18116,6 +20184,7 @@ window.addEventListener('DOMContentLoaded', () => {
   var CATS = [
     { id: 'system', t: 'System', d: 'Sound, notifications, desktop, shortcuts', secs: ['Sound', 'Notifications', 'Desktop', 'Keyboard shortcuts'] },
     { id: 'personalization', t: 'Personalization', d: 'Theme, colours, background', secs: ['Appearance'] },
+    { id: 'accessibility', t: 'Accessibility', d: 'High contrast, scaling, motion, pointer', secs: ['Accessibility'] },
     { id: 'accounts', t: 'Accounts', d: 'Your account, back up settings', secs: ['Your account', 'Back up desktop settings'] },
     { id: 'time', t: 'Time & language', d: 'Clock, date format', secs: ['Clock'] },
     { id: 'storage', t: 'Storage', d: 'Space used, sync, reset Files', secs: ['Storage'] },
@@ -18274,7 +20343,8 @@ window.addEventListener('DOMContentLoaded', () => {
 
   // ---------- desktop icon size (View menu) ----------
   function paintIconSize() {
-    var a = A(), v = a ? a.get('iconSize', 'm') : 'm';
+    var OS = window.BYOG_OS_KERNEL;
+    var a = A(), v = (OS && OS.prefs) ? OS.prefs.get('iconSize', 'm') : (a ? a.get('iconSize', 'm') : 'm');
     document.body.classList.toggle('byog-w10-ic-l', v === 'l');
     document.body.classList.toggle('byog-w10-ic-s', v === 's');
   }

@@ -1,0 +1,340 @@
+/*
+ * Uiohjo OS — Design Tokens & Accessibility Foundation (Milestone 3).
+ *
+ * Strictly scoped to body.byog-os so the classic website is completely unaffected.
+ * Covers:
+ *   - Semantic token layer (scaling, motion, focus rings, surfaces)
+ *   - High-contrast WCAG AAA theme (body.byog-os.byog-a11y-hc)
+ *   - Independent UI & text scaling (85% - 150%)
+ *   - Reduced motion & Animation intensity (none / subtle / full)
+ *   - Clear :focus-visible indicators never suppressed by app stylesheets
+ *   - Pointer customization (default / large / high-vis SVG cursors + large targets)
+ *   - Accessible modal dialog & Shortcut Manager UI styles
+ */
+
+:root {
+  --os-ui-scale: 1;
+  --os-text-scale: 1;
+  --os-motion-scale: 1;
+}
+
+body.byog-os {
+  --os-font-size-base: calc(14px * var(--os-text-scale, 1));
+  --os-dur-fast: calc(120ms * var(--os-motion-scale, 1));
+  --os-dur-med: calc(220ms * var(--os-motion-scale, 1));
+  --os-dur-slow: calc(360ms * var(--os-motion-scale, 1));
+  --os-focus-color: var(--os-accent, #ff8fb8);
+  --os-focus-width: 2px;
+  --os-focus-offset: 2px;
+  --os-radius-sm: calc(6px * var(--os-ui-scale, 1));
+  --os-radius-md: calc(10px * var(--os-ui-scale, 1));
+  --os-control-pad-y: calc(6px * var(--os-ui-scale, 1));
+  --os-control-pad-x: calc(12px * var(--os-ui-scale, 1));
+  font-size: var(--os-font-size-base);
+}
+
+/* Screen-reader only utility */
+.byog-sr-only {
+  position: fixed !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+/* ---------- Clear Focus Indicators (J7) ---------- */
+body.byog-os :focus-visible {
+  outline: var(--os-focus-width) solid var(--os-focus-color) !important;
+  outline-offset: var(--os-focus-offset) !important;
+}
+
+/* ---------- UI & Text Scaling (J5) ---------- */
+body.byog-os .byog-os-win,
+body.byog-os .byog-os-start,
+body.byog-os .byog-os-menu,
+body.byog-os .byog-os-notes,
+body.byog-os .byog-a11y-dialog {
+  font-size: var(--os-font-size-base);
+}
+
+body.byog-os .byog-os-winbar {
+  min-height: calc(38px * var(--os-ui-scale, 1));
+}
+
+body.byog-os .byog-os-btn,
+body.byog-os .byog-os-tool {
+  padding: var(--os-control-pad-y) var(--os-control-pad-x);
+  font-size: calc(13px * var(--os-text-scale, 1));
+}
+
+body.byog-os .byog-os-dock {
+  min-height: calc(48px * var(--os-ui-scale, 1));
+}
+
+body.byog-os .byog-os-icon-label {
+  font-size: calc(12px * var(--os-text-scale, 1));
+}
+
+/* ---------- Reduced Motion & Animation Intensity (J6, J12) ---------- */
+body.byog-os.byog-a11y-rm *,
+body.byog-os.byog-a11y-rm *::before,
+body.byog-os.byog-a11y-rm *::after,
+body.byog-os[data-os-motion="none"] *,
+body.byog-os[data-os-motion="none"] *::before,
+body.byog-os[data-os-motion="none"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+body.byog-os[data-os-motion="subtle"] .byog-os-win,
+body.byog-os[data-os-motion="subtle"] .byog-os-dock-btn,
+body.byog-os[data-os-motion="subtle"] .byog-os-menu,
+body.byog-os[data-os-motion="subtle"] .byog-os-start {
+  transition-duration: var(--os-dur-fast) !important;
+}
+
+/* ---------- High-Contrast WCAG AAA Theme (J4) ---------- */
+body.byog-os.byog-a11y-hc {
+  --os-bg: #000000;
+  --os-panel: #000000;
+  --os-text: #ffffff;
+  --os-muted: #e6e6e6;
+  --os-accent: #ffeb3b;
+  --os-line: #ffffff;
+  --os-focus-color: #00e5ff;
+  --os-focus-width: 3px;
+  --os-focus-offset: 2px;
+}
+
+body.byog-os.byog-a11y-hc .byog-os-desktop {
+  background: #000000 !important;
+  background-image: none !important;
+}
+
+body.byog-os.byog-a11y-hc .byog-os-win,
+body.byog-os.byog-a11y-hc .byog-os-dock,
+body.byog-os.byog-a11y-hc .byog-os-start,
+body.byog-os.byog-a11y-hc .byog-os-menu,
+body.byog-os.byog-a11y-hc .byog-os-notes,
+body.byog-os.byog-a11y-hc .byog-os-widget,
+body.byog-os.byog-a11y-hc .byog-a11y-dialog {
+  background: #000000 !important;
+  color: #ffffff !important;
+  border: 2px solid #ffffff !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+}
+
+body.byog-os.byog-a11y-hc .byog-os-winbar,
+body.byog-os.byog-a11y-hc .byog-os-files-bar,
+body.byog-os.byog-a11y-hc .byog-os-files-side,
+body.byog-os.byog-a11y-hc .byog-os-files-status,
+body.byog-os.byog-a11y-hc .byog-a11y-dialog-head,
+body.byog-os.byog-a11y-hc .byog-a11y-dialog-foot {
+  background: #000000 !important;
+  color: #ffffff !important;
+  border-color: #ffffff !important;
+}
+
+body.byog-os.byog-a11y-hc button,
+body.byog-os.byog-a11y-hc input,
+body.byog-os.byog-a11y-hc select,
+body.byog-os.byog-a11y-hc textarea {
+  background-color: #000000 !important;
+  color: #ffffff !important;
+  border: 1.5px solid #ffffff !important;
+}
+
+body.byog-os.byog-a11y-hc .byog-os-btn:not(.byog-os-btn--ghost),
+body.byog-os.byog-a11y-hc .byog-os-icon.is-selected,
+body.byog-os.byog-a11y-hc .byog-os-file.is-selected {
+  background-color: #ffeb3b !important;
+  color: #000000 !important;
+  border-color: #ffeb3b !important;
+}
+
+body.byog-os.byog-a11y-hc .byog-os-icon.is-selected *,
+body.byog-os.byog-a11y-hc .byog-os-file.is-selected * {
+  color: #000000 !important;
+}
+
+/* ---------- Pointer Customization (J8) ---------- */
+body.byog-os[data-os-pointer="large"],
+body.byog-os[data-os-pointer="large"] * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='32' viewBox='0 0 32 32'%3E%3Cpath d='M3 2 L3 27 L10 20 L15 30 L19 28 L14 18 L24 18 Z' fill='%23ffffff' stroke='%23000000' stroke-width='2.2' stroke-linejoin='round'/%3E%3C/svg%3E") 3 2, auto !important;
+}
+
+body.byog-os[data-os-pointer="high-vis"],
+body.byog-os[data-os-pointer="high-vis"] * {
+  cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='36' height='36' viewBox='0 0 36 36'%3E%3Cpath d='M3 2 L3 30 L11 22 L17 34 L22 31 L16 20 L28 20 Z' fill='%23ffeb3b' stroke='%23000000' stroke-width='2.6' stroke-linejoin='round'/%3E%3C/svg%3E") 3 2, auto !important;
+}
+
+body.byog-os.byog-a11y-targets button,
+body.byog-os.byog-a11y-targets .byog-os-menu-item,
+body.byog-os.byog-a11y-targets .byog-os-dock-btn,
+body.byog-os.byog-a11y-targets .byog-os-tool {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+/* ---------- Accessible Modal Dialogs (J9) ---------- */
+.byog-a11y-dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100050;
+  background: rgba(6, 8, 14, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.byog-a11y-dialog {
+  width: min(460px, 100%);
+  max-height: 85vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--os-panel, #141724);
+  color: var(--os-text, #eef0f7);
+  border: 1px solid var(--os-line, rgba(255, 255, 255, 0.2));
+  border-radius: var(--os-radius-md, 10px);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+  overflow: hidden;
+}
+
+.byog-a11y-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.byog-a11y-dialog-title {
+  margin: 0;
+  font-size: 1.05em;
+  font-weight: 700;
+}
+
+.byog-a11y-dialog-close {
+  background: transparent;
+  border: 1px solid transparent;
+  color: inherit;
+  font-size: 1.25em;
+  line-height: 1;
+  width: 30px;
+  height: 30px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.byog-a11y-dialog-body {
+  padding: 16px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.byog-a11y-dialog-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.byog-a11y-transfer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.byog-a11y-select {
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  font: inherit;
+}
+
+.byog-a11y-error {
+  margin: 0;
+  color: #ff8a8a;
+  font-size: 0.9em;
+  font-weight: 600;
+}
+
+/* ---------- Settings: Accessibility & Shortcut Manager UI ---------- */
+.byog-os-range-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 6px 0 10px;
+}
+
+.byog-os-range-row input[type="range"] {
+  flex: 1;
+}
+
+.byog-os-range-val {
+  min-width: 44px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.byog-os-keys-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 10px;
+}
+
+.byog-os-keys-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.byog-os-keys-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.byog-os-keys-title {
+  font-weight: 600;
+  font-size: 0.92em;
+}
+
+.byog-os-keys-chord {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.84em;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  white-space: nowrap;
+}
+
+.byog-os-keys-msg {
+  margin: 4px 0 8px;
+  font-size: 0.88em;
+  min-height: 1.2em;
+}
+
+.byog-os-keys-msg.is-error {
+  color: #ff8a8a;
+  font-weight: 600;
+}

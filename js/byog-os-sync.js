@@ -88,7 +88,12 @@
   // ---------- What this browser has now ----------
   function settingsData() {
     var os = null;
-    try { os = JSON.parse(ls(SET_KEY) || '{}'); } catch (e) { os = {}; }
+    var OS = window.BYOG_OS_KERNEL;
+    if (OS && OS.prefs && typeof OS.prefs.exportSynced === 'function') {
+      os = OS.prefs.exportSynced();
+    } else {
+      try { os = JSON.parse(ls(SET_KEY) || '{}'); } catch (e) { os = {}; }
+    }
     return JSON.stringify({ os: os || {}, sfx: ls(SFX_KEY) !== 'off', theme: ls(THEME_KEY) });
   }
   function fileFp(n) { return n.type + ':' + n.mtime + ':' + (n.data ? n.data.length : 0); }

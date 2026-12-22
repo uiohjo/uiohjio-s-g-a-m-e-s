@@ -429,6 +429,14 @@
   }
 
   function loadPrefs() {
+    var OS = window.BYOG_OS_KERNEL;
+    if (OS && OS.prefs) {
+      return {
+        view: OS.prefs.get('files.view', 'grid'),
+        sortBy: OS.prefs.get('files.sortBy', 'name'),
+        sortDir: OS.prefs.get('files.sortDir', 'asc')
+      };
+    }
     var def = { view: 'grid', sortBy: 'name', sortDir: 'asc' };
     try {
       var raw = localStorage.getItem(PREFS_KEY);
@@ -443,12 +451,18 @@
   }
 
   function savePrefs(prefs) {
+    var v = prefs.view === 'list' ? 'list' : 'grid';
+    var sb = /^(name|type|size|mtime)$/.test(prefs.sortBy) ? prefs.sortBy : 'name';
+    var sd = prefs.sortDir === 'desc' ? 'desc' : 'asc';
+    var OS = window.BYOG_OS_KERNEL;
+    if (OS && OS.prefs) {
+      OS.prefs.set('files.view', v);
+      OS.prefs.set('files.sortBy', sb);
+      OS.prefs.set('files.sortDir', sd);
+      return;
+    }
     try {
-      localStorage.setItem(PREFS_KEY, JSON.stringify({
-        view: prefs.view === 'list' ? 'list' : 'grid',
-        sortBy: /^(name|type|size|mtime)$/.test(prefs.sortBy) ? prefs.sortBy : 'name',
-        sortDir: prefs.sortDir === 'desc' ? 'desc' : 'asc'
-      }));
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ view: v, sortBy: sb, sortDir: sd }));
     } catch (e) {}
   }
 

@@ -15,6 +15,7 @@
   if (window.__byogOSAppDefs && window.__byogOSAppDefs.__done) return;
   var defs = window.__byogOSAppDefs = window.__byogOSAppDefs || [];
   defs.__done = true;
+  function registerApp(d) { var OS = window.BYOG_OS_KERNEL; if (OS && OS.registry) OS.registry.register(d); else defs.push(d); }
   var A = null; // the desktop API, handed over by byog-os.js when the first program is built
 
   var D = '#11131e';
@@ -455,7 +456,7 @@
   }
 
   // ======================= Files =======================
-  defs.push({
+  registerApp({
     id: 'files', title: 'Files', icon: IC.files, w: 820, h: 540, keywords: 'file manager explorer folders documents finder',
     ready: function (app, api) {
       A = api;
@@ -1136,7 +1137,8 @@
         },
         getPrefs: function () { return { view: prefs.view, sortBy: prefs.sortBy, sortDir: prefs.sortDir }; },
         go: go,
-        getCwd: function () { return cwd; }
+        getCwd: function () { return cwd; },
+        getSelectedPaths: function () { return sel ? sel.get() : []; }
       };
 
       app.onArg = function (arg) {
@@ -1150,8 +1152,8 @@
   });
 
   // ======================= Text Editor =======================
-  defs.push({
-    id: 'editor', title: 'Text Editor', icon: IC.editor, w: 680, h: 480, keywords: 'notepad notes write text document txt',
+  registerApp({
+    id: 'editor', title: 'Text Editor', icon: IC.editor, w: 680, h: 480, mimeTypes: ['text/*'], keywords: 'notepad notes write text document txt',
     build: function (app, api) {
       A = api;
       var file = null, dirty = false;
@@ -1218,8 +1220,8 @@
   });
 
   // ======================= Photos =======================
-  defs.push({
-    id: 'photos', title: 'Photos', icon: IC.photos, w: 760, h: 520, keywords: 'pictures images gallery viewer wallpaper',
+  registerApp({
+    id: 'photos', title: 'Photos', icon: IC.photos, w: 760, h: 520, mimeTypes: ['image/*'], keywords: 'pictures images gallery viewer wallpaper',
     build: function (app, api) {
       A = api;
       var list = [], cur = -1;
@@ -1290,7 +1292,7 @@
   });
 
   // ======================= Terminal =======================
-  defs.push({
+  registerApp({
     id: 'terminal', title: 'Terminal', icon: IC.terminal, w: 680, h: 420, keywords: 'command line shell console prompt cli',
     build: function (app, api) {
       A = api;
@@ -1403,7 +1405,7 @@
   });
 
   // ======================= Calculator =======================
-  defs.push({
+  registerApp({
     id: 'calculator', title: 'Calculator', icon: IC.calc, w: 320, h: 470, keywords: 'calc math numbers add sum',
     build: function (app, api) {
       A = api; app.minW = 260; app.minH = 380;
@@ -1466,7 +1468,7 @@
   });
 
   // ======================= Settings =======================
-  defs.push({
+  registerApp({
     id: 'settings', title: 'Settings', icon: IC.settings, w: 560, h: 560, group: 'system', keywords: 'preferences options theme wallpaper sound clock notifications personalize control panel dark light',
     build: function (app, api) {
       A = api;
@@ -1540,14 +1542,156 @@
       var arr = button('byog-os-btn byog-os-btn--ghost', 'Arrange desktop icons');
       arr.addEventListener('click', function () { api.resetIcons(); });
       s5.appendChild(arr);
+      var sA11y = section('Accessibility');
+      (function () {
+        var OS = window.BYOG_OS_KERNEL;
+        function pGet(k, d) { return OS && OS.prefs ? OS.prefs.get(k, d) : api.get(k, d); }
+        function pSet(k, v) { if (OS && OS.prefs) OS.prefs.set(k, v); else api.set(k, v); }
+        function range(id, label, key, min, max, step) {
+          sA11y.appendChild(el('p', 'byog-os-set-label', label));
+          var row = el('div', 'byog-os-range-row');
+          var inp = el('input');
+          inp.type = 'range'; inp.id = id; inp.min = String(min); inp.max = String(max); inp.step = String(step);
+          inp.setAttribute('aria-label', label);
+          var val = el('span', 'byog-os-range-val', '100%');
+          inp.addEventListener('input', function () {
+            var n = Number(inp.value);
+            val.textContent = n + '%';
+            pSet(key, n);
+          });
+          row.appendChild(inp); row.appendChild(val);
+          sA11y.appendChild(row);
+          syncers.push(function () {
+            var cur = Number(pGet(key, 100)) || 100;
+            inp.value = String(cur);
+            val.textContent = cur + '%';
+          });
+        }
+        check(sA11y, 'byog-os-set-hc', 'High-contrast mode (WCAG AAA borders and text)', function () { return !!pGet('a11y.highContrast', false); }, function (v) {
+          pSet('a11y.highContrast', v);
+          if (OS && OS.a11y) OS.a11y.announce('High-contrast mode ' + (v ? 'enabled' : 'disabled'));
+        });
+        range('byog-os-set-uiscale', 'UI scale (85% – 150%, this device)', 'a11y.uiScale', 85, 150, 5);
+        range('byog-os-set-textscale', 'Text scale (85% – 150%, this device)', 'a11y.textScale', 85, 150, 5);
+        check(sA11y, 'byog-os-set-rm', 'Reduced motion (disable transitions and animations)', function () { return !!pGet('a11y.reducedMotion', false); }, function (v) {
+          pSet('a11y.reducedMotion', v);
+          if (OS && OS.a11y) OS.a11y.announce('Reduced motion ' + (v ? 'enabled' : 'disabled'));
+        });
+        radios(sA11y, 'motion', 'Animation intensity', [
+          { id: 'none', label: 'None' },
+          { id: 'subtle', label: 'Subtle' },
+          { id: 'full', label: 'Full' }
+        ], function () { return pGet('a11y.animationIntensity', 'full'); }, function (v) { pSet('a11y.animationIntensity', v); });
+        radios(sA11y, 'pointer', 'Pointer style', [
+          { id: 'default', label: 'Default' },
+          { id: 'large', label: 'Large' },
+          { id: 'high-vis', label: 'High-visibility' }
+        ], function () { return pGet('a11y.pointerMode', 'default'); }, function (v) { pSet('a11y.pointerMode', v); });
+        check(sA11y, 'byog-os-set-targets', 'Larger click targets (44px minimum, this device)', function () { return !!pGet('a11y.largeTargets', false); }, function (v) { pSet('a11y.largeTargets', v); });
+      })();
+
       var sk = section('Keyboard shortcuts');
-      var kl = el('dl', 'byog-os-about-list');
-      [['Alt + \u0060', 'Switch windows (hold Alt, press again to move)'], ['Right-click', 'Menus on the desktop, icons, title bars and the dock'],
-       ['Shift + F10', 'Desktop menu from the keyboard'], ['Type in Start', 'Search programs and settings'], ['Esc', 'Close menus, task view and dialogs'],
-       ['Ctrl + S', 'Save in Text Editor'], ['Tab', 'Complete names in Terminal'], ['F2 / Delete', 'Rename or delete in Files']].forEach(function (r) {
-        kl.appendChild(el('dt', '', r[0])); kl.appendChild(el('dd', '', r[1]));
-      });
-      sk.appendChild(kl);
+      (function () {
+        var OS = window.BYOG_OS_KERNEL;
+        var msg = el('p', 'byog-os-keys-msg', '');
+        msg.setAttribute('role', 'status');
+        msg.setAttribute('aria-live', 'polite');
+        sk.appendChild(msg);
+        var listEl = el('div', 'byog-os-keys-list');
+        sk.appendChild(listEl);
+        var capturingId = null;
+
+        function renderKeys() {
+          listEl.textContent = '';
+          if (!OS || !OS.keys) return;
+          OS.keys.listCommands().forEach(function (cmd) {
+            var row = el('div', 'byog-os-keys-row');
+            row.setAttribute('data-cmd', cmd.id);
+            var info = el('div', 'byog-os-keys-info');
+            info.appendChild(el('div', 'byog-os-keys-title', cmd.title));
+            row.appendChild(info);
+            var chordEl = el('span', 'byog-os-keys-chord', capturingId === cmd.id ? 'Press keys…' : (cmd.chord || 'Unbound'));
+            row.appendChild(chordEl);
+            var bRebind = button('byog-os-btn byog-os-btn--ghost', capturingId === cmd.id ? 'Cancel' : 'Rebind');
+            bRebind.setAttribute('aria-label', 'Rebind ' + cmd.title);
+            bRebind.addEventListener('click', function () {
+              if (capturingId === cmd.id) {
+                capturingId = null;
+                OS.keys.setPaused(false);
+                msg.textContent = '';
+                msg.classList.remove('is-error');
+                renderKeys();
+                return;
+              }
+              capturingId = cmd.id;
+              OS.keys.setPaused(true);
+              msg.classList.remove('is-error');
+              msg.textContent = 'Press a new shortcut for "' + cmd.title + '" (Esc to cancel)…';
+              renderKeys();
+            });
+            row.appendChild(bRebind);
+            if (cmd.customized) {
+              var bReset = button('byog-os-btn byog-os-btn--ghost', 'Reset');
+              bReset.setAttribute('aria-label', 'Reset ' + cmd.title);
+              bReset.addEventListener('click', function () {
+                OS.keys.resetBinding(cmd.id);
+                msg.classList.remove('is-error');
+                msg.textContent = 'Reset "' + cmd.title + '" to ' + (cmd.defaultChord || 'default') + '.';
+                if (OS.a11y) OS.a11y.announce(msg.textContent);
+                renderKeys();
+              });
+              row.appendChild(bReset);
+            }
+            listEl.appendChild(row);
+          });
+        }
+
+        document.addEventListener('keydown', function (e) {
+          if (!capturingId || !OS || !OS.keys) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.key === 'Escape') {
+            capturingId = null;
+            OS.keys.setPaused(false);
+            msg.classList.remove('is-error');
+            msg.textContent = 'Rebind cancelled.';
+            renderKeys();
+            return;
+          }
+          var chord = OS.keys.eventToChord(e);
+          if (!chord) return;
+          var res = OS.keys.rebind(capturingId, chord);
+          capturingId = null;
+          OS.keys.setPaused(false);
+          if (!res.ok) {
+            msg.classList.add('is-error');
+            msg.textContent = res.error || 'Could not assign shortcut.';
+            if (OS.a11y) OS.a11y.announce(msg.textContent, 'assertive');
+          } else {
+            msg.classList.remove('is-error');
+            msg.textContent = 'Shortcut updated to ' + res.chord + '.';
+            if (OS.a11y) OS.a11y.announce(msg.textContent, 'polite');
+          }
+          renderKeys();
+        }, true);
+
+        var resetAllBtn = button('byog-os-btn byog-os-btn--ghost', 'Reset all shortcuts');
+        resetAllBtn.id = 'byog-os-set-keys-reset';
+        resetAllBtn.addEventListener('click', function () {
+          if (OS && OS.keys) OS.keys.resetAllBindings();
+          msg.classList.remove('is-error');
+          msg.textContent = 'All keyboard shortcuts reset to defaults.';
+          if (OS && OS.a11y) OS.a11y.announce(msg.textContent);
+          renderKeys();
+        });
+        sk.appendChild(resetAllBtn);
+        syncers.push(renderKeys);
+        if (OS && OS.events) {
+          OS.events.on('keys:rebind', renderKeys);
+          OS.events.on('keys:reset', renderKeys);
+          OS.events.on('keys:registered', renderKeys);
+        }
+      })();
       var sb = section('Back up desktop settings');
       sb.appendChild(el('p', 'byog-os-set-note', 'Save your desktop look and preferences to a file, or load them on another browser. Files and game saves are not included.'));
       var bEx = button('byog-os-btn byog-os-btn--ghost', 'Export settings'), bIm = button('byog-os-btn byog-os-btn--ghost', 'Import settings');
@@ -1625,7 +1769,7 @@
   });
 
   // ======================= About =======================
-  defs.push({
+  registerApp({
     id: 'about', title: 'About', icon: IC.about, w: 460, h: 470, group: 'system', keywords: 'info version system credits',
     build: function (app, api) {
       A = api;

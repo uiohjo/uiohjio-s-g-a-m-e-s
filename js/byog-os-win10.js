@@ -8,7 +8,8 @@
 
   // Default look: blue accent, unless the user picked a colour theme in Settings.
   function paintTheme() {
-    var t = settings().theme;
+    var OS = window.BYOG_OS_KERNEL;
+    var t = OS && OS.prefs ? OS.prefs.exportSynced().theme : settings().theme;
     document.body.classList.toggle('byog-os-w10-blue', !t);
   }
 
@@ -63,7 +64,13 @@
         b.classList.toggle('is-focused', !!(w && !w.hidden && w.classList.contains('is-focused') && b.classList.contains('is-running') && !b.classList.contains('is-min')));
       });
     }
-    if (window.MutationObserver) {
+    var OS = window.BYOG_OS_KERNEL;
+    if (OS && OS.events) {
+      OS.events.on('window:focus', paintFocus);
+      OS.events.on('window:open', paintFocus);
+      OS.events.on('window:close', paintFocus);
+      OS.events.on('window:minimize', paintFocus);
+    } else if (window.MutationObserver) {
       var mo = new MutationObserver(paintFocus);
       Array.prototype.forEach.call(document.querySelectorAll('.byog-os-win'), function (w) { mo.observe(w, { attributes: true, attributeFilter: ['class', 'hidden'] }); });
       if (apps) mo.observe(apps, { attributes: true, subtree: true, attributeFilter: ['class'] });
@@ -77,14 +84,14 @@
     var user = list.querySelector('.byog-os-start-user');
 
     var items = Array.prototype.slice.call(list.querySelectorAll('.byog-os-start-item'));
-    function byText(re) { for (var i = 0; i < items.length; i++) if (re.test(items[i].textContent.trim())) return items[i]; return null; }
-    var settingsItem = byText(/^Settings$/), powerItem = byText(/^Restart$/), accountItem = byText(/^Account$/);
+    var settingsItem = list.querySelector('[data-app="settings"]') || items.filter(function (it) { return /^Settings$/.test(it.textContent.trim()); })[0] || null;
+    var powerItem = list.querySelector('[data-start-action="restart"]') || items.filter(function (it) { return /^Restart$/.test(it.textContent.trim()); })[0] || null;
+    var accountItem = list.querySelector('[data-start-action="account"]') || items.filter(function (it) { return /^Account$/.test(it.textContent.trim()); })[0] || null;
 
-    // App list: programs sorted A-Z under letter headers; the remaining items follow under "More".
+    // App list: programs from Unified App Registry (data-app) sorted A-Z; utility actions follow under "More".
     (function () {
-      var util = /^(Task view|Account|Back to sign-in screen|Classic site|Sound effects|Restart)/;
-      var appsL = items.filter(function (it) { return !util.test(it.textContent.trim()); });
-      var rest = items.filter(function (it) { return util.test(it.textContent.trim()); });
+      var appsL = items.filter(function (it) { return it.hasAttribute('data-app'); });
+      var rest = items.filter(function (it) { return !it.hasAttribute('data-app'); });
       Array.prototype.forEach.call(list.querySelectorAll('.byog-os-start-head'), function (hd) { hd.classList.add('byog-os-w10-oldhead'); });
       appsL.sort(function (a, b) { return a.textContent.trim().localeCompare(b.textContent.trim()); });
       var anchor = list.querySelector('.byog-os-start-empty'), last = '';
@@ -142,8 +149,8 @@
       pBtn.setAttribute('aria-haspopup', 'true'); pBtn.setAttribute('aria-expanded', 'false');
       var pFly = document.createElement('div');
       pFly.className = 'byog-os-w10-powerfly'; pFly.hidden = true; pFly.setAttribute('role', 'menu');
-      [[/^Back to sign-in screen$/, 'Lock'], [/^Restart$/, 'Restart'], [/^Classic site/, 'Classic site (no desktop)']].forEach(function (p) {
-        var src = byText(p[0]); if (!src) return;
+      [['signin', 'Lock'], ['restart', 'Restart'], ['classic', 'Classic site (no desktop)']].forEach(function (p) {
+        var src = list.querySelector('[data-start-action="' + p[0] + '"]'); if (!src) return;
         var b = document.createElement('button'); b.type = 'button'; b.className = 'byog-os-w10-powerit'; b.setAttribute('role', 'menuitem');
         var ic = src.querySelector('.byog-os-svg'); if (ic) b.appendChild(ic.cloneNode(true));
         var sp = document.createElement('span'); sp.textContent = p[1]; b.appendChild(sp);
@@ -168,7 +175,7 @@
     tiles.appendChild(grid);
     var tileOf = [];
     items.forEach(function (it, i) {
-      if (/^(Task view|Account|Back to sign-in screen|Classic site \(no desktop\)|Sound effects|Restart)/.test(it.textContent.trim())) return;
+      if (!it.hasAttribute('data-app')) return;
       var t = document.createElement('button');
       t.type = 'button';
       t.className = 'byog-os-w10-tile byog-os-w10-tile--' + (i % 4);
@@ -197,10 +204,12 @@
     startEl.appendChild(tiles);
     startEl.classList.add('byog-os-w10-start');
 
-    // Keep the default-blue class in step with Settings / synced settings changes.
-    document.addEventListener('click', function () { setTimeout(paintTheme, 0); }, true);
-    window.addEventListener('storage', paintTheme);
-    setInterval(paintTheme, 3000);
+    // Keep the default-blue class in step with OS.prefs changes (no polling).
+    if (OS && OS.prefs) {
+      OS.prefs.watch('theme', paintTheme);
+    } else {
+      window.addEventListener('storage', paintTheme);
+    }
   }
 
   function wait() {
@@ -344,6 +353,7 @@
   var CATS = [
     { id: 'system', t: 'System', d: 'Sound, notifications, desktop, shortcuts', secs: ['Sound', 'Notifications', 'Desktop', 'Keyboard shortcuts'] },
     { id: 'personalization', t: 'Personalization', d: 'Theme, colours, background', secs: ['Appearance'] },
+    { id: 'accessibility', t: 'Accessibility', d: 'High contrast, scaling, motion, pointer', secs: ['Accessibility'] },
     { id: 'accounts', t: 'Accounts', d: 'Your account, back up settings', secs: ['Your account', 'Back up desktop settings'] },
     { id: 'time', t: 'Time & language', d: 'Clock, date format', secs: ['Clock'] },
     { id: 'storage', t: 'Storage', d: 'Space used, sync, reset Files', secs: ['Storage'] },
@@ -502,7 +512,8 @@
 
   // ---------- desktop icon size (View menu) ----------
   function paintIconSize() {
-    var a = A(), v = a ? a.get('iconSize', 'm') : 'm';
+    var OS = window.BYOG_OS_KERNEL;
+    var a = A(), v = (OS && OS.prefs) ? OS.prefs.get('iconSize', 'm') : (a ? a.get('iconSize', 'm') : 'm');
     document.body.classList.toggle('byog-w10-ic-l', v === 'l');
     document.body.classList.toggle('byog-w10-ic-s', v === 's');
   }
