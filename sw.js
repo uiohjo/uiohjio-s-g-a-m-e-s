@@ -18,7 +18,7 @@
  */
 'use strict';
 
-var VERSION = 'v4';
+var VERSION = 'v5';
 var CACHE = 'byog-offline-' + VERSION;
 var PREFIX = 'byog-offline-';
 
@@ -53,6 +53,7 @@ var PRECACHE = [
   'js/byog-os-a11y.js',
   'js/byog-os.js',
   'js/byog-os-files-ops.js',
+  'js/byog-os-files-ui.js',
   'js/byog-os-apps.js',
   'js/byog-os-browser.js',
   'js/byog-os-shortcuts.js',
@@ -203,3 +204,52 @@ self.addEventListener('fetch', function (event) {
   var url;
   try { url = new URL(request.url); } catch (e) { return; }
   if (url.origin !== self.location.origin) return;
+  // Only handle files within this worker's scope.
+  if (url.href.indexOf(self.registration.scope) !== 0) return;
+
+  event.respondWith((async function () {
+    var cache = await caches.open(CACHE);
+    var key = cacheKeyFor(request, url);
+    var ignoreSearch = request.mode === 'navigate';
+    var hasRange = request.headers.has('range');
+    var started = fetchWithTimeout(request);
+    var pending = started.timed;
+    var networkPromise = started.network;
+    var outcome;
+    try {
+      outcome = await pending;
+    } catch (e) {
+      outcome = null; // network failed (e.g. offline)
+    }
+    if (outcome === TIMEOUT) {
+      var early = await cache.match(key, { ignoreSearch: ignoreSearch });
+      if (early) {
+        // Let the slow request finish and refresh the cache if it succeeds.
+        event.waitUntil(networkPromise.then(function (late) {
+          if (!hasRange && isCacheable(late)) return cache.put(key, late.clone());
+        }).catch(function () {}));
+        return fromCache(request, early);
+      }
+      try { outcome = await networkPromise; } catch (e) { outcome = null; }
+    }
+    if (outcome) {
+      if (!hasRange && isCacheable(outcome)) {
+        try { await cache.put(key, outcome.clone()); } catch (e) {}
+      } else if (hasRange && isCacheable(outcome)) {
+        // Server ignored the Range header and sent the whole file.
+        try { await cache.put(key, outcome.clone()); } catch (e) {}
+      } else if (hasRange && outcome.status === 206 && outcome.type === 'basic') {
+        event.waitUntil(cacheFullFile(cache, key));
+      }
+      return outcome;
+    }
+    var cached = await cache.match(key, { ignoreSearch: ignoreSearch });
+    if (cached) return fromCache(request, cached);
+    if (request.mode === 'navigate') {
+      var page = await cache.match(new URL('index.html', self.registration.scope).href);
+      if (page) return page;
+    }
+    return new Response('Offline and not cached.', { status: 503, statusText: 'Offline' });
+  })());
+});
+

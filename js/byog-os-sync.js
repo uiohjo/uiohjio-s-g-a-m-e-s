@@ -96,7 +96,14 @@
     }
     return JSON.stringify({ os: os || {}, sfx: ls(SFX_KEY) !== 'off', theme: ls(THEME_KEY) });
   }
-  function fileFp(n) { return n.type + ':' + n.mtime + ':' + (n.data ? n.data.length : 0); }
+  function metaSig(m) {
+    if (!m || typeof m !== 'object') return '';
+    var ks = Object.keys(m).filter(function (k) { return m[k] !== undefined && m[k] !== null && m[k] !== ''; }).sort();
+    if (!ks.length) return '';
+    var o = {}; ks.forEach(function (k) { o[k] = m[k]; });
+    return JSON.stringify(o);
+  }
+  function fileFp(n) { var ms = metaSig(n.meta); return n.type + ':' + n.mtime + ':' + (n.data ? n.data.length : 0) + (ms ? ':' + ms : ''); }
   function local() {
     var out = {};
     var sd = settingsData();
@@ -107,7 +114,7 @@
     if (fs) fs.all().forEach(function (n) {
       if (!n || n.path === '/') return;
       out['file:' + n.path] = { kind: 'file', key: n.path, fp: fileFp(n), ts: Number(n.mtime) || 0, node: n,
-      data: function () { return JSON.stringify(n.type === 'dir' ? { id: n.id, type: 'dir', mtime: n.mtime } : { id: n.id, type: 'file', mime: n.mime, data: n.data, mtime: n.mtime }); } };
+      data: function () { var payload = n.type === 'dir' ? { id: n.id, type: 'dir', mtime: n.mtime } : { id: n.id, type: 'file', mime: n.mime, data: n.data, mtime: n.mtime }; if (n.meta && metaSig(n.meta)) payload.meta = n.meta; return JSON.stringify(payload); } };
     });
     var sc = SC();
     return (sc ? sc.all() : Promise.resolve([])).then(function (list) {
@@ -144,6 +151,7 @@
   function sameFile(L, R) {
     var o = parse(R);
     if (!o) return false;
+    if (metaSig(L.node.meta) !== metaSig(o.meta)) return false;
     if (L.node.type === 'dir' || o.type === 'dir') return L.node.type === o.type;
     return o.data === L.node.data && (o.mime || '') === (L.node.mime || '');
   }
@@ -221,7 +229,7 @@
           if (k === 'file') {
             if (l && l.node.type === 'file' && l.node.data && !(o && sameFile(l, it)) && !FS().isSeed(l.node) && items[id] && items[id].fp != null && l.fp !== items[id].fp) copies.push(l.node);
             if (R.deleted) dels.push(R.key);
-            else puts.push({ id: o.id, path: R.key, type: o.type === 'dir' ? 'dir' : 'file', mime: o.mime, data: o.data, mtime: o.mtime });
+            else { var pn = { id: o.id, path: R.key, type: o.type === 'dir' ? 'dir' : 'file', mime: o.mime, data: o.data, mtime: o.mtime }; if (o.meta && typeof o.meta === 'object') pn.meta = o.meta; puts.push(pn); }
           } else if (k === 'settings') {
             if (R.key === 'desktop') settings = R.deleted ? null : (o || null);
             else { iconsSet = true; icons = R.deleted ? null : o; }
