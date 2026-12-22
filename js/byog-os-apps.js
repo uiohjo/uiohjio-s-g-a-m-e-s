@@ -65,9 +65,25 @@
   }
   function sizeOf(n) { return n.type === 'dir' ? 0 : (n.data ? n.data.length : 0); }
   function fmtSize(b) { return b < 1024 ? b + ' B' : b < 1048576 ? (b / 1024).toFixed(1) + ' KB' : (b / 1048576).toFixed(1) + ' MB'; }
+  function isTrashedPath(p) { return p === '/.trash' || (typeof p === 'string' && p.indexOf('/.trash/') === 0); }
+  function cloneMeta(m) {
+    if (!m || typeof m !== 'object') return undefined;
+    var o = {};
+    if (Array.isArray(m.tags) && m.tags.length) o.tags = m.tags.slice();
+    if (m.color) o.color = String(m.color);
+    if (m.description) o.description = String(m.description);
+    if (m.icon) o.icon = String(m.icon);
+    if (m.hidden) o.hidden = true;
+    if (m.trashedAt) o.trashedAt = Number(m.trashedAt);
+    if (m.origPath) o.origPath = String(m.origPath);
+    return Object.keys(o).length ? o : undefined;
+  }
   function children(dir) {
     var pre = dir === '/' ? '/' : dir + '/';
-    return Object.keys(fs).filter(function (k) { return k !== dir && k.indexOf(pre) === 0 && k.slice(pre.length).indexOf('/') === -1; })
+    return Object.keys(fs).filter(function (k) {
+      if (k === '/.trash') return false;
+      return k !== dir && k.indexOf(pre) === 0 && k.slice(pre.length).indexOf('/') === -1;
+    })
       .map(function (k) { return fs[k]; })
       .sort(function (a, b) { return (a.type === b.type ? 0 : a.type === 'dir' ? -1 : 1) || base(a.path).localeCompare(base(b.path), undefined, { numeric: true, sensitivity: 'base' }); });
   }
@@ -135,6 +151,8 @@
       data = String(data == null ? '' : data);
       if (data.length > MAX_STORED) throw new Error('That file is too big (the limit is about 64 MB).');
       var n = { id: fs[p] && fs[p].id || entryId(), path: p, type: 'file', mime: mime || (fs[p] && fs[p].mime) || (/^data:/.test(data) ? data.slice(5, data.indexOf(';')) : 'text/plain'), data: data, mtime: now() };
+      var keepMeta = fs[p] && cloneMeta(fs[p].meta);
+      if (keepMeta) n.meta = keepMeta;
       return commitNodes([n], []).then(function () { return n; });
     },
     create: function (p, data, mime) {
@@ -231,7 +249,8 @@
         var rootNewId = null;
         for (var j = 0; j < sub.length; j++) {
           var k = sub[j], o = fs[k], m = {};
-          for (var prop in o) m[prop] = o[prop];
+          for (var prop in o) m[prop] = prop === 'meta' ? cloneMeta(o.meta) : o[prop];
+          if (m.meta === undefined) delete m.meta;
           m.path = target + k.slice(src.length);
           m.mtime = t;
           m.id = mode === 'copy' ? entryId() : (o.id || entryId());
@@ -279,7 +298,183 @@
       seedList(function (n) { n.mtime = t; nodes.push(n); });
       return commitNodes(nodes, Object.keys(fs).filter(function (p) { return !nodes.some(function (n) { return n.path === p; }); }));
     },
-    persistent: function () { return fsPersist; }
+    persistent: function () { return fsPersist; },
+    version: 2,
+    isTrashed: isTrashedPath,
+    getById: function (id) {
+      if (!id) return null;
+      for (var k in fs) { if (fs[k] && fs[k].id === id) return fs[k]; }
+      return null;
+    },
+    setMeta: function (p, patch, replace) {
+      return FS.setMetaMany([{ path: p, patch: patch, replace: !!replace }]);
+    },
+    setMetaMany: function (updates) {
+      var puts = [], t = now();
+      (updates || []).forEach(function (u) {
+        if (!u || !u.path) return;
+        var np = norm(u.path), o = fs[np];
+        if (!o) return;
+        var m = {};
+        for (var prop in o) m[prop] = o[prop];
+        var nextMeta = u.replace ? {} : (cloneMeta(o.meta) || {});
+        var patch = u.patch || {};
+        Object.keys(patch).forEach(function (k) {
+          var v = patch[k];
+          if (v === undefined || v === null || v === '' || v === false || (Array.isArray(v) && !v.length)) {
+            delete nextMeta[k];
+          } else {
+            nextMeta[k] = Array.isArray(v) ? v.slice() : v;
+          }
+        });
+        var cleaned = cloneMeta(nextMeta);
+        if (cleaned) m.meta = cleaned; else delete m.meta;
+        m.mtime = t;
+        puts.push(m);
+      });
+      if (!puts.length) return Promise.resolve([]);
+      return commitNodes(puts, []).then(function () { return puts; });
+    },
+    trash: function (paths) {
+      var seen = {}, list = [];
+      (paths || []).forEach(function (p) {
+        if (typeof p !== 'string' || !p) return;
+        var np = norm(p);
+        if (!seen[np]) { seen[np] = 1; list.push(np); }
+      });
+      list.sort(function (a, b) { return a.split('/').length - b.split('/').length || a.localeCompare(b); });
+      var sources = [];
+      list.forEach(function (p) {
+        if (!sources.some(function (a) { return a === p || p.indexOf(a + '/') === 0; })) sources.push(p);
+      });
+      if (!sources.length) return Promise.resolve({ trashed: [] });
+      var puts = [], dels = [], delSeen = {}, trashed = [], t = now();
+      if (!fs['/.trash']) {
+        puts.push({ id: entryId(), path: '/.trash', type: 'dir', mtime: t });
+      }
+      for (var i = 0; i < sources.length; i++) {
+        var src = sources[i], n = fs[src];
+        if (!n) continue;
+        if (src === '/') return Promise.reject(new Error('The top folder can’t be moved to Trash.'));
+        if (src === '/Desktop') return Promise.reject(new Error('The Desktop location can’t be moved to Trash.'));
+        if (isTrashedPath(src)) return Promise.reject(new Error('Item is already in Trash.'));
+        var slot = '/.trash/' + entryId() + '__' + base(src);
+        var sub = under(src);
+        for (var j = 0; j < sub.length; j++) {
+          var k = sub[j], o = fs[k], m = {};
+          for (var prop in o) m[prop] = prop === 'meta' ? cloneMeta(o.meta) : o[prop];
+          if (m.meta === undefined) delete m.meta;
+          m.path = slot + k.slice(src.length);
+          m.id = o.id || entryId();
+          if (k === src) {
+            var metaObj = cloneMeta(m.meta) || {};
+            metaObj.trashedAt = t;
+            metaObj.origPath = src;
+            m.meta = metaObj;
+          }
+          puts.push(m);
+          if (!delSeen[k]) { delSeen[k] = 1; dels.push(k); }
+        }
+        trashed.push({ origPath: src, trashPath: slot, id: n.id });
+      }
+      if (!trashed.length) return Promise.resolve({ trashed: [] });
+      return commitNodes(puts, dels).then(function () { return { trashed: trashed }; });
+    },
+    trashList: function () {
+      var pre = '/.trash/';
+      return Object.keys(fs).filter(function (k) {
+        return k.indexOf(pre) === 0 && k.slice(pre.length).indexOf('/') === -1;
+      }).map(function (k) { return fs[k]; }).sort(function (a, b) {
+        var ta = (a.meta && a.meta.trashedAt) || a.mtime || 0;
+        var tb = (b.meta && b.meta.trashedAt) || b.mtime || 0;
+        return tb - ta;
+      });
+    },
+    restore: function (trashPaths) {
+      var seen = {}, list = [];
+      (trashPaths || []).forEach(function (p) {
+        if (typeof p !== 'string' || !p) return;
+        var np = norm(p);
+        if (!seen[np] && isTrashedPath(np) && np !== '/.trash' && fs[np]) { seen[np] = 1; list.push(np); }
+      });
+      if (!list.length) return Promise.resolve({ restored: [] });
+      var puts = [], dels = [], delSeen = {}, planned = {}, restored = [], t = now();
+      function pickRestorePath(orig, isDir) {
+        var dir = parent(orig), name = base(orig);
+        var direct = norm(name, dir);
+        if (!fs[direct] && !planned[direct]) return direct;
+        var dot = isDir ? -1 : name.lastIndexOf('.');
+        var stem = dot > 0 ? name.slice(0, dot) : name;
+        var x = dot > 0 ? name.slice(dot) : '';
+        for (var ci = 2; ci < 999; ci++) {
+          var cand = norm(stem + ' (restored ' + ci + ')' + x, dir);
+          if (!fs[cand] && !planned[cand]) return cand;
+        }
+        return norm(stem + ' (' + Date.now() + ')' + x, dir);
+      }
+      for (var i = 0; i < list.length; i++) {
+        var tp = list[i], n = fs[tp];
+        if (!n) continue;
+        var orig = (n.meta && n.meta.origPath) ? norm(n.meta.origPath) : norm('/' + base(tp));
+        // Ensure ancestor directories exist
+        var ancestors = [], q = parent(orig);
+        while (q !== '/' && !fs[q] && !planned[q]) { ancestors.unshift(q); q = parent(q); }
+        for (var a = 0; a < ancestors.length; a++) {
+          var ad = { id: entryId(), path: ancestors[a], type: 'dir', mtime: t };
+          planned[ad.path] = 1;
+          puts.push(ad);
+        }
+        var target = pickRestorePath(orig, n.type === 'dir');
+        var sub = under(tp);
+        for (var j = 0; j < sub.length; j++) {
+          var k = sub[j], o = fs[k], m = {};
+          for (var prop in o) m[prop] = prop === 'meta' ? cloneMeta(o.meta) : o[prop];
+          if (m.meta === undefined) delete m.meta;
+          m.path = target + k.slice(tp.length);
+          m.id = o.id || entryId();
+          if (k === tp && m.meta) {
+            delete m.meta.trashedAt;
+            delete m.meta.origPath;
+            var cm = cloneMeta(m.meta);
+            if (cm) m.meta = cm; else delete m.meta;
+          }
+          planned[m.path] = 1;
+          puts.push(m);
+          if (!delSeen[k]) { delSeen[k] = 1; dels.push(k); }
+        }
+        restored.push({ trashPath: tp, restoredPath: target, id: n.id });
+      }
+      if (!restored.length) return Promise.resolve({ restored: [] });
+      return commitNodes(puts, dels).then(function () { return { restored: restored }; });
+    },
+    emptyTrash: function (trashPaths) {
+      var targets = Array.isArray(trashPaths) && trashPaths.length
+        ? trashPaths.map(function (p) { return norm(p); }).filter(function (p) { return isTrashedPath(p) && p !== '/.trash' && !!fs[p]; })
+        : FS.trashList().map(function (n) { return n.path; });
+      if (!targets.length) return Promise.resolve([]);
+      var dels = [], delSeen = {};
+      targets.forEach(function (tp) {
+        under(tp).forEach(function (k) { if (!delSeen[k]) { delSeen[k] = 1; dels.push(k); } });
+      });
+      return dels.length ? commitNodes([], dels).then(function () { return dels; }) : Promise.resolve([]);
+    },
+    recursiveStats: function (p) {
+      var np = norm(p || '/');
+      var n = fs[np];
+      if (!n) return { files: 0, folders: 0, totalItems: 0, bytes: 0 };
+      if (n.type !== 'dir') return { files: 1, folders: 0, totalItems: 1, bytes: sizeOf(n) };
+      var files = 0, folders = 0, bytes = 0;
+      var pre = np === '/' ? '/' : np + '/';
+      Object.keys(fs).forEach(function (k) {
+        if (k === np || isTrashedPath(k)) return;
+        if (np !== '/' && k.indexOf(pre) !== 0) return;
+        var item = fs[k];
+        if (!item) return;
+        if (item.type === 'dir') folders++;
+        else { files++; bytes += sizeOf(item); }
+      });
+      return { files: files, folders: folders, totalItems: files + folders, bytes: bytes };
+    }
   };
   function uniqueName(dir, name) {
     var p = norm(name, dir); if (!fs[p]) return p;
@@ -336,6 +531,8 @@
       var old = staged[p];
       var m = n.type === 'dir' ? { id: n.id || old && old.id || entryId(), path: p, type: 'dir', mtime: t }
         : { id: n.id || old && old.id || entryId(), path: p, type: 'file', mime: String(n.mime || 'text/plain'), data: String(n.data == null ? '' : n.data), mtime: t };
+      var syncedMeta = cloneMeta(n.meta);
+      if (syncedMeta) m.meta = syncedMeta;
       if (p === '/Desktop' && m.type !== 'dir') return;
       if (old && old.type === 'dir' && m.type !== 'dir' && Object.keys(staged).some(function (x) { return x !== p && x.indexOf(p + '/') === 0; })) return;
       staged[p] = m; delete removed[p];
@@ -344,16 +541,78 @@
     return commitNodes(putsNow, Object.keys(removed));
   };
   function fsLoaded() { fsReady = true; var w = fsWaiters; fsWaiters = []; w.forEach(function (f) { try { f(); } catch (e) {} }); emit(); }
+  var frecencyMap = Object.create(null);
+  function frecencyScore(rec) {
+    if (!rec) return 0;
+    var ageHours = Math.max(0, (now() - (rec.lastVisited || 0)) / 3600000);
+    return (rec.visits || 1) / (1 + ageHours / 24);
+  }
+  function saveFrecencyRec(rec) {
+    if (!idb || !idb.objectStoreNames.contains('frecency')) return;
+    try { idb.transaction('frecency', 'readwrite').objectStore('frecency').put(rec); } catch (e) {}
+  }
+  FS.frecency = {
+    record: function (nodeId) {
+      if (!nodeId) return;
+      var cur = frecencyMap[nodeId] || { nodeId: nodeId, visits: 0, lastVisited: 0 };
+      cur.visits = (cur.visits || 0) + 1;
+      cur.lastVisited = now();
+      frecencyMap[nodeId] = cur;
+      saveFrecencyRec(cur);
+    },
+    top: function (limit) {
+      var out = [];
+      Object.keys(frecencyMap).forEach(function (id) {
+        var node = FS.getById(id);
+        if (node && node.type === 'dir' && !isTrashedPath(node.path) && node.path !== '/') {
+          var r = frecencyMap[id];
+          out.push({ node: node, visits: r.visits, lastVisited: r.lastVisited, score: frecencyScore(r) });
+        }
+      });
+      out.sort(function (a, b) { return b.score - a.score || b.lastVisited - a.lastVisited; });
+      return out.slice(0, limit || 8);
+    },
+    recent: function (limit) {
+      var out = [];
+      Object.keys(frecencyMap).forEach(function (id) {
+        var node = FS.getById(id);
+        if (node && node.type === 'dir' && !isTrashedPath(node.path) && node.path !== '/') {
+          var r = frecencyMap[id];
+          out.push({ node: node, visits: r.visits, lastVisited: r.lastVisited, score: frecencyScore(r) });
+        }
+      });
+      out.sort(function (a, b) { return b.lastVisited - a.lastVisited; });
+      return out.slice(0, limit || 10);
+    },
+    clear: function () {
+      frecencyMap = Object.create(null);
+      if (idb && idb.objectStoreNames.contains('frecency')) {
+        try { idb.transaction('frecency', 'readwrite').objectStore('frecency').clear(); } catch (e) {}
+      }
+    }
+  };
   (function openFs() {
     var fallback = function () { fsPersist = false; idb = null; if (!fs['/']) seed(); fsLoaded(); };
     if (!window.indexedDB) { fallback(); return; }
     try {
-      var req = indexedDB.open('byog-os-files', 1);
-      req.onupgradeneeded = function () { req.result.createObjectStore('nodes', { keyPath: 'path' }); };
+      var req = indexedDB.open('byog-os-files', 2);
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains('nodes')) db.createObjectStore('nodes', { keyPath: 'path' });
+        if (!db.objectStoreNames.contains('frecency')) db.createObjectStore('frecency', { keyPath: 'nodeId' });
+      };
       req.onerror = fallback;
       req.onsuccess = function () {
         idb = req.result;
         try {
+          if (idb.objectStoreNames.contains('frecency')) {
+            try {
+              var fg = idb.transaction('frecency', 'readonly').objectStore('frecency').getAll();
+              fg.onsuccess = function () {
+                (fg.result || []).forEach(function (r) { if (r && r.nodeId) frecencyMap[r.nodeId] = r; });
+              };
+            } catch (e) {}
+          }
           var g = idb.transaction('nodes', 'readonly').objectStore('nodes').getAll();
           g.onsuccess = function () {
             var all = g.result || [], changed = [], hasDesktop = false;
@@ -378,7 +637,14 @@
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function button(cls, text, label) { var b = el('button', cls, text); b.type = 'button'; if (label) b.setAttribute('aria-label', label); return b; }
   function icon(markup) { return A.svg(markup); }
-  function nodeIcon(n) { var k = kind(n); return k === 'dir' ? IC.folder : k === 'image' ? IC.photos : k === 'game' ? IC.game : k === 'text' ? IC.editor : IC.file; }
+  function nodeIcon(n) {
+    if (n && n.type === 'dir' && n.meta && n.meta.icon && window.__byogOSFilesOps) {
+      var customSrc = window.__byogOSFilesOps.folderIconSrc(n.meta.icon);
+      if (customSrc) return '<img src="' + customSrc + '" alt="" draggable="false">';
+    }
+    var k = kind(n);
+    return k === 'dir' ? IC.folder : k === 'image' ? IC.photos : k === 'game' ? IC.game : k === 'text' ? IC.editor : IC.file;
+  }
   // A small dialog inside a program window: a question with a text box, or a yes/no.
   function dialog(app, opts) {
     return new Promise(function (resolve) {
@@ -467,6 +733,15 @@
     },
     build: function (app, api) {
       A = api; app.minW = 360;
+      if (window.__byogOSFilesUI && typeof window.__byogOSFilesUI.buildFilesApp === 'function') {
+        window.__byogOSFilesUI.buildFilesApp(app, api, {
+          FS: FS, el: el, button: button, icon: icon, nodeIcon: nodeIcon,
+          openNode: openNode, dialog: dialog, alertDlg: function (a, t, m) { return dialog(a, { title: t, text: m, ok: 'OK', noCancel: true }); },
+          kind: kind, norm: norm, parent: parent, base: base, ext: ext,
+          fmtSize: fmtSize, IC: IC
+        });
+        return;
+      }
       var Ops = window.__byogOSFilesOps;
       var cwd = '/Documents';
       var hist = Ops ? Ops.createHistory(cwd) : null;
