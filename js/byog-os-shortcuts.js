@@ -310,6 +310,11 @@
       blob.arrayBuffer().then(function (bytes) { add(name, 'text/html', bytes, 'files'); });
     },
     list: function () { return list.map(function (s) { return { id: s.id, name: s.name }; }); },
+    launchById: function (id) {
+      var found = list.filter(function (s) { return s.id === id; })[0];
+      if (found) { launch(found); return true; }
+      return false;
+    },
     // Account sync (byog-os-sync.js): read every shortcut with its game copy, and add or remove ones from another device.
     sync: {
       all: function () { return dbAll().then(function (l) { return db ? l : list.slice(); }); },

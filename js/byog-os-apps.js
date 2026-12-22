@@ -1815,8 +1815,50 @@
       s4.appendChild(test);
       var s5 = section('Desktop');
       var arr = button('byog-os-btn byog-os-btn--ghost', 'Arrange desktop icons');
-      arr.addEventListener('click', function () { api.resetIcons(); });
+      arr.addEventListener('click', function () { api.resetIcons(); if (window.BYOG_OS_KERNEL && window.BYOG_OS_KERNEL.desktop) window.BYOG_OS_KERNEL.desktop.arrangeIcons('name'); });
       s5.appendChild(arr);
+      (function () {
+        var OS = window.BYOG_OS_KERNEL;
+        if (!OS || !OS.prefs) return;
+        radios(s5, 'deskIconSize', 'Desktop icon size', [
+          { id: 'small', label: 'Small' }, { id: 'medium', label: 'Medium' }, { id: 'large', label: 'Large' }
+        ], function () { return OS.prefs.get('desktop.iconSize', 'medium'); }, function (v) { if (OS.desktop) OS.desktop.setIconSize(v); });
+        check(s5, 'byog-os-set-showicons', 'Show desktop icons', function () { return OS.prefs.get('desktop.showIcons', true) !== false; }, function (v) { if (OS.desktop) OS.desktop.setShowIcons(v); });
+        radios(s5, 'wallMode', 'Wallpaper mode', [
+          { id: 'preset', label: 'Preset' }, { id: 'solid', label: 'Solid Color' }, { id: 'gradient', label: 'Gradient' }, { id: 'slideshow', label: 'Slideshow' }
+        ], function () { return OS.prefs.get('desktop.wallpaperMode', 'preset'); }, function (v) { if (OS.desktop) OS.desktop.setWallpaper({ mode: v }); });
+        var wRow = el('div', 'byog-os-set-row');
+        var addClk = button('byog-os-btn byog-os-btn--ghost', '+ Clock Widget');
+        addClk.addEventListener('click', function () { if (OS.desktop) OS.desktop.addWidget('clock'); });
+        var addStk = button('byog-os-btn byog-os-btn--ghost', '+ Sticky Note');
+        addStk.addEventListener('click', function () { if (OS.desktop) OS.desktop.addWidget('sticky'); });
+        var saveLay = button('byog-os-btn byog-os-btn--ghost', 'Save Layout Profile');
+        saveLay.addEventListener('click', function () {
+          if (OS.desktop) OS.desktop.saveLayout('Profile ' + new Date().toLocaleTimeString()).then(function (s) {
+            api.notify('Layout saved', 'Saved desktop layout "' + s.name + '".', IC.settings);
+          });
+        });
+        wRow.appendChild(addClk); wRow.appendChild(addStk); wRow.appendChild(saveLay);
+        s5.appendChild(wRow);
+
+        var sDock = section('Dock & Launcher');
+        radios(sDock, 'dockPos', 'Dock position', [
+          { id: 'bottom', label: 'Bottom' }, { id: 'left', label: 'Left' }, { id: 'right', label: 'Right' }, { id: 'top', label: 'Top' }
+        ], function () { return OS.prefs.get('dock.position', 'bottom'); }, function (v) { if (OS.launcher) OS.launcher.setDockPosition(v); });
+        radios(sDock, 'dockSize', 'Dock size', [
+          { id: 'small', label: 'Small' }, { id: 'medium', label: 'Medium' }, { id: 'large', label: 'Large' }
+        ], function () { return OS.prefs.get('dock.size', 'medium'); }, function (v) { if (OS.launcher) OS.launcher.setDockSize(v); });
+        check(sDock, 'byog-os-set-dockhide', 'Auto-hide Dock', function () { return !!OS.prefs.get('dock.autoHide', false); }, function (v) { if (OS.launcher) OS.launcher.setDockAutoHide(v); });
+        check(sDock, 'byog-os-set-dockmag', 'Dock icon magnification', function () { return !!OS.prefs.get('dock.magnify', false); }, function (v) { if (OS.launcher) OS.launcher.setDockMagnify(v); });
+
+        var sSearch = section('Search');
+        radios(sSearch, 'searchEngine', 'Web search engine', [
+          { id: 'duckduckgo', label: 'DuckDuckGo' }, { id: 'google', label: 'Google' }, { id: 'bing', label: 'Bing' }
+        ], function () { return OS.prefs.get('search.webEngine', 'duckduckgo'); }, function (v) { OS.prefs.set('search.webEngine', v); });
+        var clrHist = button('byog-os-btn byog-os-btn--ghost', 'Clear search history');
+        clrHist.addEventListener('click', function () { if (OS.search) { OS.search.clearHistory(); api.notify('Search history cleared', 'Your local search history was cleared.', IC.settings); } });
+        sSearch.appendChild(clrHist);
+      })();
       var sA11y = section('Accessibility');
       (function () {
         var OS = window.BYOG_OS_KERNEL;

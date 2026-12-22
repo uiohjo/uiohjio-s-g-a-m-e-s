@@ -963,11 +963,12 @@
     var sz = getSet('iconSize', 'm');
     showMenu(x, y, [
       { label: 'View ›', fn: function () { deskSub(x, y, 'View', [
-        { label: (sz === 'l' ? '• ' : '') + 'Large icons', fn: function () { setSet('iconSize', 'l'); } },
-        { label: (sz === 'm' ? '• ' : '') + 'Medium icons', fn: function () { setSet('iconSize', 'm'); } },
-        { label: (sz === 's' ? '• ' : '') + 'Small icons', fn: function () { setSet('iconSize', 's'); } },
+        { label: (sz === 'l' ? '• ' : '') + 'Large icons', fn: function () { setSet('iconSize', 'l'); if (OS && OS.desktop) OS.desktop.setIconSize('large'); } },
+        { label: (sz === 'm' ? '• ' : '') + 'Medium icons', fn: function () { setSet('iconSize', 'm'); if (OS && OS.desktop) OS.desktop.setIconSize('medium'); } },
+        { label: (sz === 's' ? '• ' : '') + 'Small icons', fn: function () { setSet('iconSize', 's'); if (OS && OS.desktop) OS.desktop.setIconSize('small'); } },
         '-',
-        { label: 'Auto arrange icons', fn: resetIcons },
+        { label: (OS && OS.prefs && OS.prefs.get('desktop.showIcons', true) === false ? 'Show' : 'Hide') + ' desktop icons', fn: function () { if (OS && OS.desktop) OS.desktop.setShowIcons(OS.prefs.get('desktop.showIcons', true) === false); } },
+        { label: 'Auto arrange icons', fn: function () { resetIcons(); if (OS && OS.desktop) OS.desktop.arrangeIcons('name'); } },
         { label: (getSet('widget', true) !== false ? 'Hide' : 'Show') + ' desktop clock card', fn: function () { setSet('widget', getSet('widget', true) === false); } }
       ]); } },
       { label: 'Sort by ›', fn: function () { deskSub(x, y, 'Sort by', [
@@ -982,6 +983,13 @@
         window.__byogOSGameShortcuts ? window.__byogOSGameShortcuts.deskMenuItems()[0] : null
       ]); } },
       '-',
+      OS && OS.desktop && { label: 'Add widget ›', fn: function () { deskSub(x, y, 'Add widget', [
+        { label: 'Clock widget', fn: function () { OS.desktop.addWidget('clock'); } },
+        { label: 'Calendar widget', fn: function () { OS.desktop.addWidget('calendar'); } },
+        { label: 'Sticky Note', fn: function () { OS.desktop.addWidget('sticky'); } },
+        { label: 'Folder Preview (/Documents)', fn: function () { OS.desktop.addWidget('folder-preview', { data: { path: '/Documents' } }); } }
+      ]); } },
+      OS && OS.search && { label: 'Global Search (Alt+Space)', fn: function () { OS.search.open(); } },
       apps.settings && { label: 'Display settings', fn: function () { deskSettings('system'); } },
       apps.settings && { label: 'Personalize', fn: function () { deskSettings('personalization'); } },
       '-',
@@ -1231,6 +1239,11 @@
         } else {
           items.push({ label: 'Open ' + app.title, fn: function () { app.launch(); } });
         }
+        if (OS && OS.launcher) {
+          var isPin = OS.launcher.isPinned(app.id);
+          items.push('-');
+          items.push({ label: isPin ? 'Unpin from Dock' : 'Pin to Dock', fn: function () { if (isPin) OS.launcher.unpin(app.id); else OS.launcher.pin(app.id); } });
+        }
         showMenu(r.left, r.top - 8 - 150, items, app.title);
       });
       app.dockBtn = b;
@@ -1463,6 +1476,15 @@
           return makeApp(appId, SPECS[appId].title + ' (' + num + ')', SPECS[appId].icon, { winId: winId, num: num, baseTitle: SPECS[appId].title });
         }
       });
+    }
+    if (OS && OS.desktop) {
+      OS.desktop.init({ layoutIcons: layoutIcons, showMenu: showMenu, notify: function (t, m) { notify(t, m, ICON.settings); } });
+    }
+    if (OS && OS.launcher) {
+      OS.launcher.init({ showMenu: showMenu, toggleStart: toggleStart });
+    }
+    if (OS && OS.search) {
+      OS.search.init();
     }
     if (OS && OS.events) OS.events.emit('desktop:ready', {});
   }

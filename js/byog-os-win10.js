@@ -36,6 +36,11 @@
     startBtn.parentNode.insertBefore(search, startBtn.nextSibling);
     search.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
     search.addEventListener('click', function () {
+      var OS = window.BYOG_OS_KERNEL;
+      if (OS && OS.search && typeof OS.search.open === 'function') {
+        OS.search.open();
+        return;
+      }
       if (startEl.hidden) startBtn.click();
       var inp = document.getElementById('byog-os-start-search');
       if (inp) setTimeout(function () { inp.focus({ preventScroll: true }); }, 0);
@@ -77,6 +82,11 @@
     }
     paintFocus();
 
+    // When Milestone 6 native Launcher (OS.launcher) is active, it owns #byog-os-start directly.
+    if (window.BYOG_OS_KERNEL && window.BYOG_OS_KERNEL.launcher) {
+      if (window.BYOG_OS_KERNEL.prefs) window.BYOG_OS_KERNEL.prefs.watch('theme', paintTheme);
+      return;
+    }
     // Start menu: left rail (user, settings, power), middle app list, right tiles.
     var list = document.createElement('div');
     list.className = 'byog-os-w10-list';
