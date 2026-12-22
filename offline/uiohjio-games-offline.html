@@ -4749,6 +4749,66 @@ body.byog-os.byog-preload-on.byog-preload-wp19 .byog-w10-lock {
 }
 
 </style>
+  <style data-src="css/byog-os-browser.css">
+/* Browser application UI */
+.byog-os-browser { background: var(--os-panel); }
+.byog-os-browser-toolbar { flex: 0 0 auto; display: flex; align-items: center; gap: 7px; padding: 8px; border-bottom: 1px solid rgba(255,255,255,.09); background: rgba(255,255,255,.025); }
+.byog-os-browser-nav { display: flex; flex: 0 0 auto; gap: 4px; }
+.byog-os-browser-btn { height: 34px; padding: 0 10px; }
+.byog-os-browser-nav .byog-os-browser-btn { width: 34px; padding: 0; font-size: 1.15rem; line-height: 1; }
+.byog-os-browser-form { display: flex; align-items: center; gap: 6px; flex: 1 1 220px; min-width: 130px; }
+.byog-os-browser-address { height: 36px; border-radius: 999px; padding: 0 14px; font-size: .86rem; }
+.byog-os-browser-go { flex: 0 0 auto; }
+.byog-os-browser-bookmark { flex: 0 0 auto; min-width: 34px; padding: 0 8px; font-size: 1.05rem; }
+.byog-os-browser-external { flex: 0 0 auto; white-space: nowrap; }
+.byog-os-browser-status { flex: 0 0 auto; min-height: 25px; box-sizing: border-box; padding: 5px 12px; color: var(--os-muted); font-size: .76rem; line-height: 1.3; border-bottom: 1px solid rgba(255,255,255,.06); }
+.byog-os-browser-status[data-kind="error"] { color: #ff9c9c; }
+.byog-os-browser-status[data-kind="warning"] { color: #ffd68a; }
+.byog-os-browser-status[data-kind="loading"]::before { content: ""; display: inline-block; width: 9px; height: 9px; margin-right: 7px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -1px; animation: byog-browser-spin .8s linear infinite; }
+@keyframes byog-browser-spin { to { transform: rotate(360deg); } }
+.byog-os-browser-stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: #f5f6f8; }
+.byog-os-browser-frame { display: block; width: 100%; height: 100%; border: 0; background: #fff; }
+.byog-os-browser-home { position: absolute; inset: 0; overflow: auto; display: grid; place-items: start center; padding: clamp(18px, 4vh, 44px) 18px; box-sizing: border-box; background: radial-gradient(ellipse at 50% 0%, rgba(var(--os-rgb, 255,143,184),.14), transparent 60%), #f5f6f8; color: #242638; }
+.byog-os-browser-homecard { width: min(600px, 100%); box-sizing: border-box; padding: clamp(18px, 4vw, 34px); border: 1px solid rgba(30,34,54,.09); border-radius: 18px; background: rgba(255,255,255,.92); box-shadow: 0 12px 34px rgba(30,34,54,.09); }
+.byog-os-browser-mark { display: grid; place-items: center; width: 42px; height: 42px; margin-bottom: 14px; border-radius: 13px; background: var(--os-accent); color: #171321; font-size: 1.45rem; font-weight: 700; }
+.byog-os-browser-home h2 { margin: 0; font-size: 1.65rem; letter-spacing: -.025em; }
+.byog-os-browser-intro { max-width: 52ch; margin: 7px 0 18px; color: #626779; font-size: .87rem; line-height: 1.5; }
+.byog-os-browser-homeform { display: flex; gap: 8px; }
+.byog-os-browser-homeform .byog-os-input { height: 42px; background: #fff; color: #202333; border-color: rgba(30,34,54,.18); }
+.byog-os-browser-homeform .byog-os-tool { height: 42px; padding: 0 17px; background: var(--os-accent); color: #171321; border-color: transparent; font-weight: 600; }
+.byog-os-browser-message { margin: 12px 0 0; padding: 10px 12px; border-radius: 9px; background: #fff3d7; color: #674a0d; font-size: .82rem; line-height: 1.4; }
+.byog-os-browser-message[data-error="true"] { background: #fff0f0; color: #8b2424; }
+.byog-os-browser-home h3 { margin: 23px 0 8px; color: #73788a; font-size: .72rem; letter-spacing: .09em; text-transform: uppercase; }
+.byog-os-browser-links { display: flex; flex-wrap: wrap; gap: 7px; }
+.byog-os-browser-link { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 8px 11px; border: 1px solid rgba(30,34,54,.1); border-radius: 999px; background: #fff; color: #34384a; font: inherit; font-size: .8rem; cursor: pointer; }
+.byog-os-browser-link:hover, .byog-os-browser-link:focus-visible { outline: none; border-color: var(--os-accent); background: rgba(var(--os-rgb, 255,143,184),.1); }
+.byog-os-browser-bookmark-row { display: flex; align-items: center; gap: 4px; max-width: 100%; }
+.byog-os-browser-edit { flex: 0 0 auto; height: 30px; padding: 0 8px; font-size: .72rem; }
+.byog-os-browser-history { display: grid; gap: 6px; }
+.byog-os-browser-history-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 30px; align-items: center; gap: 8px; }
+.byog-os-browser-history-open { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; background: transparent; color: #34384a; text-align: left; font: inherit; font-size: .8rem; cursor: pointer; }
+.byog-os-browser-history-time { color: #777c8d; font-size: .72rem; }
+.byog-os-browser-history-open:hover, .byog-os-browser-history-open:focus-visible { color: #171321; text-decoration: underline; outline-color: var(--os-accent); }
+.byog-os-browser-bookmark-row .byog-os-browser-link { text-align: left; }
+.byog-os-browser-remove { width: 30px; height: 30px; flex: 0 0 auto; border: 0; border-radius: 50%; background: transparent; color: #6e7282; font: inherit; font-size: 1.15rem; cursor: pointer; }
+.byog-os-browser-remove:hover, .byog-os-browser-remove:focus-visible { outline: none; background: #fff0f0; color: #8b2424; }
+.byog-os-browser-empty { margin: 0; color: #7b8090; font-size: .8rem; }
+.byog-os-browser-clearwrap { margin-top: 8px; }
+.byog-os-browser-clearwrap .byog-os-tool { height: 29px; padding: 0 9px; font-size: .74rem; color: #626779; }
+.byog-os-browser-note { margin: 24px 0 0; padding-top: 14px; border-top: 1px solid rgba(30,34,54,.08); color: #777c8d; font-size: .76rem; line-height: 1.45; }
+.byog-os-browser-home[hidden], .byog-os-browser-frame[hidden], .byog-os-browser-message[hidden], .byog-os-browser-clearwrap[hidden], .byog-os-browser-home h3[hidden] { display: none; }
+@media (max-width: 540px) {
+  .byog-os-browser-toolbar { flex-wrap: wrap; }
+  .byog-os-browser-nav { flex: 0 0 auto; }
+  .byog-os-browser-form { order: 2; flex-basis: 100%; }
+  .byog-os-browser-external { margin-left: auto; }
+  .byog-os-browser-home { padding: 14px 10px; }
+  .byog-os-browser-homecard { padding: 18px; border-radius: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .byog-os-browser-status[data-kind="loading"]::before { animation: none; } }
+
+
+</style>
   <!-- BYOG desktop: cover the page until the boot screen is up, so it does not flash first (skipped for ?classic). -->
   <script>(function(){try{if(/(^|[?&])classic(=|&|$)/.test(location.search.slice(1))||sessionStorage.getItem('byog-os-classic')==='1')return}catch(e){}var d=document.documentElement;d.classList.add('byog-os-pre');setTimeout(function(){d.classList.remove('byog-os-pre')},5000)})();</script>
   <style>
@@ -4767,6 +4827,7 @@ body.byog-os.byog-preload-on.byog-preload-wp19 .byog-w10-lock {
     @media (prefers-reduced-motion: reduce) { .bg-layer { transform: none; } }
   </style>
 
+  
   
   
   
@@ -12472,8 +12533,41 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   function under(p) { var pre = p + '/'; return Object.keys(fs).filter(function (k) { return k === p || k.indexOf(pre) === 0; }); }
   function emit() { fsWatch.forEach(function (f) { try { f(); } catch (e) {} }); }
-  function dbPut(n) { if (!idb) return; try { idb.transaction('nodes', 'readwrite').objectStore('nodes').put(n); } catch (e) {} }
-  function dbDel(p) { if (!idb) return; try { idb.transaction('nodes', 'readwrite').objectStore('nodes').delete(p); } catch (e) {} }
+  function entryId() {
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+    return 'fs-' + now().toString(36) + '-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  }
+  function storageError(e) {
+    var name = e && (e.name || e.message) || '';
+    if (/constraint/i.test(name)) return new Error('That name already exists.');
+    if (/quota/i.test(name)) return new Error('Browser storage is full. Free some space and try again.');
+    return new Error('The file could not be saved to browser storage. ' + (name ? '(' + name + ')' : 'Please try again.'));
+  }
+  // Apply a complete set of node changes in one IndexedDB transaction. Memory is
+  // updated only after transaction completion, so an abort cannot leave two views.
+  function commitNodes(puts, dels, exclusive) {
+    puts = puts || []; dels = dels || []; exclusive = exclusive || [];
+    if (!idb) {
+      dels.forEach(function (p) { delete fs[p]; });
+      puts.forEach(function (n) { fs[n.path] = n; });
+      emit(); return Promise.resolve();
+    }
+    return new Promise(function (resolve, reject) {
+      var tx, failed = false;
+      try {
+        tx = idb.transaction('nodes', 'readwrite');
+        var store = tx.objectStore('nodes');
+        dels.forEach(function (p) { store.delete(p); });
+        puts.forEach(function (n) { if (exclusive.indexOf(n.path) >= 0) store.add(n); else store.put(n); });
+        tx.oncomplete = function () {
+          dels.forEach(function (p) { delete fs[p]; });
+          puts.forEach(function (n) { fs[n.path] = n; });
+          emit(); resolve();
+        };
+        tx.onerror = tx.onabort = function () { if (!failed) { failed = true; reject(storageError(tx.error)); } };
+      } catch (e) { reject(storageError(e)); }
+    });
+  }
   var badName = /[\/\\\x00-\x1f]/;
   function checkName(name) {
     name = String(name || '').trim();
@@ -12485,13 +12579,13 @@ window.addEventListener('DOMContentLoaded', () => {
     list: children,
     exists: function (p) { return !!fs[p]; },
     mkdir: function (p) {
-      if (p === '/') return fs['/'];
+      if (p === '/') return Promise.resolve(fs['/']);
       checkName(base(p));
       if (fs[p]) throw new Error(base(p) + ' already exists.');
       var par = fs[parent(p)];
       if (!par || par.type !== 'dir') throw new Error('No such folder: ' + parent(p));
-      var n = fs[p] = { path: p, type: 'dir', mtime: now() };
-      dbPut(n); emit(); return n;
+      var n = { id: entryId(), path: p, type: 'dir', mtime: now() };
+      return commitNodes([n], [], [p]).then(function () { return n; });
     },
     write: function (p, data, mime) {
       checkName(base(p));
@@ -12500,40 +12594,55 @@ window.addEventListener('DOMContentLoaded', () => {
       if (fs[p] && fs[p].type === 'dir') throw new Error(base(p) + ' is a folder.');
       data = String(data == null ? '' : data);
       if (data.length > MAX_STORED) throw new Error('That file is too big (the limit is about 64 MB).');
-      var n = fs[p] = { path: p, type: 'file', mime: mime || (fs[p] && fs[p].mime) || (/^data:/.test(data) ? data.slice(5, data.indexOf(';')) : 'text/plain'), data: data, mtime: now() };
-      dbPut(n); emit(); return n;
+      var n = { id: fs[p] && fs[p].id || entryId(), path: p, type: 'file', mime: mime || (fs[p] && fs[p].mime) || (/^data:/.test(data) ? data.slice(5, data.indexOf(';')) : 'text/plain'), data: data, mtime: now() };
+      return commitNodes([n], []).then(function () { return n; });
+    },
+    create: function (p, data, mime) {
+      checkName(base(p));
+      var par = fs[parent(p)];
+      if (!par || par.type !== 'dir') throw new Error('No such folder: ' + parent(p));
+      if (fs[p]) throw new Error(base(p) + ' already exists.');
+      data = String(data == null ? '' : data);
+      if (data.length > MAX_STORED) throw new Error('That file is too big (the limit is about 64 MB).');
+      var n = { id: entryId(), path: p, type: 'file', mime: mime || (/^data:/.test(data) ? data.slice(5, data.indexOf(';')) : 'text/plain'), data: data, mtime: now() };
+      return commitNodes([n], [], [p]).then(function () { return n; });
     },
     remove: function (p, recursive) {
       if (p === '/') throw new Error('The top folder can\u2019t be removed.');
+      if (p === '/Desktop') throw new Error('The Desktop location can’t be removed.');
       var n = fs[p];
       if (!n) throw new Error('No such file or folder: ' + p);
       if (n.type === 'dir' && children(p).length && !recursive) throw new Error(base(p) + ' is not empty.');
-      under(p).forEach(function (k) { delete fs[k]; dbDel(k); });
-      emit();
+      return commitNodes([], under(p));
     },
     move: function (src, dst, keep) {
+      if (!keep && src === '/Desktop') throw new Error('The Desktop location can’t be moved.');
       var n = fs[src];
       if (!n) throw new Error('No such file or folder: ' + src);
       if (fs[dst] && fs[dst].type === 'dir') dst = norm(base(src), dst);
-      if (dst === src) return;
+      if (dst === src) return Promise.resolve(src);
       if (fs[dst]) throw new Error(base(dst) + ' already exists.');
       if (dst.indexOf(src + '/') === 0) throw new Error('A folder can\u2019t go inside itself.');
       checkName(base(dst));
       if (!fs[parent(dst)] || fs[parent(dst)].type !== 'dir') throw new Error('No such folder: ' + parent(dst));
-      under(src).forEach(function (k) {
+      var puts = under(src).map(function (k) {
         var m = {}, o = fs[k]; for (var x in o) m[x] = o[x];
         m.path = dst + k.slice(src.length); m.mtime = now();
-        fs[m.path] = m; dbPut(m);
-        if (!keep) { delete fs[k]; dbDel(k); }
+        if (keep) m.id = entryId();
+        return m;
       });
-      emit();
-      return dst;
+      if (puts.some(function (m) { return fs[m.path] && (keep || under(src).indexOf(m.path) < 0); })) throw new Error(base(dst) + ' or an item inside it already exists.');
+      return commitNodes(puts, keep ? [] : under(src), puts.map(function (m) { return m.path; })).then(function () { return dst; });
     },
     total: function () { var t = 0; for (var k in fs) t += sizeOf(fs[k]); return t; },
     all: function () { return Object.keys(fs).map(function (k) { return fs[k]; }); },
     ready: function (f) { if (fsReady) f(); else fsWaiters.push(f); },
     watch: function (f) { fsWatch.push(f); },
-    reset: function () { Object.keys(fs).forEach(function (k) { dbDel(k); }); fs = {}; seed(); emit(); },
+    reset: function () {
+      var t = now(), nodes = [];
+      seedList(function (n) { n.mtime = t; nodes.push(n); });
+      return commitNodes(nodes, Object.keys(fs).filter(function (p) { return !nodes.some(function (n) { return n.path === p; }); }));
+    },
     persistent: function () { return fsPersist; }
   };
   function uniqueName(dir, name) {
@@ -12545,19 +12654,21 @@ window.addEventListener('DOMContentLoaded', () => {
   function svgData(s) { return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s); }
   function seed() {
     var t = now();
-    seedList(function (n) { n.mtime = t; fs[n.path] = n; dbPut(n); });
+    var nodes = [];
+    seedList(function (n) { if (!fs[n.path]) { n.mtime = t; nodes.push(n); } });
+    return commitNodes(nodes, []);
   }
   // The starting folders and files. Account sync uses the same list to tell untouched starting files apart.
   function seedList(put) {
-    put({ path: '/', type: 'dir' });
-    ['/Documents', '/Pictures', '/Games'].forEach(function (p) { put({ path: p, type: 'dir' }); });
-    put({ path: '/Documents/Welcome.txt', type: 'file', mime: 'text/plain', data:
+    put({ id: entryId(), path: '/', type: 'dir' });
+    ['/Desktop', '/Documents', '/Pictures', '/Games'].forEach(function (p) { put({ id: entryId(), path: p, type: 'dir' }); });
+    put({ id: entryId(), path: '/Documents/Welcome.txt', type: 'file', mime: 'text/plain', data:
       'Welcome to your desktop files.\n\nEverything here is saved in this browser only. Games can\u2019t see it.\n\n' +
       '- Files: make folders, import files from your device, rename, delete and download.\n' +
       '- Text Editor: write notes and save them here.\n- Photos: view the pictures in Pictures.\n' +
       '- Terminal: type "help" for the commands.\n- Put .html games in Games and open one to play it in Game Portal.\n' });
-    put({ path: '/Pictures/Sunset.svg', type: 'file', mime: 'image/svg+xml', data: svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b1055"/><stop offset=".62" stop-color="#d53369"/><stop offset="1" stop-color="#ffb25f"/></linearGradient></defs><rect width="640" height="400" fill="url(#s)"/><circle cx="320" cy="262" r="84" fill="#ffd27f"/><path d="M0 292 Q160 250 320 292 T640 292V400H0z" fill="#1b1035"/><path d="M0 330 Q200 300 400 336 T640 330V400H0z" fill="#120a26"/></svg>') });
-    put({ path: '/Pictures/Shapes.svg', type: 'file', mime: 'image/svg+xml', data: svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#141826"/><circle cx="190" cy="180" r="120" fill="#c33764" opacity=".85"/><circle cx="380" cy="230" r="140" fill="#6a3093" opacity=".75"/><rect x="420" y="60" width="140" height="140" rx="28" fill="#ff8fb8" opacity=".8"/><circle cx="120" cy="330" r="40" fill="#5fe0b0" opacity=".8"/></svg>') });
+    put({ id: entryId(), path: '/Pictures/Sunset.svg', type: 'file', mime: 'image/svg+xml', data: svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b1055"/><stop offset=".62" stop-color="#d53369"/><stop offset="1" stop-color="#ffb25f"/></linearGradient></defs><rect width="640" height="400" fill="url(#s)"/><circle cx="320" cy="262" r="84" fill="#ffd27f"/><path d="M0 292 Q160 250 320 292 T640 292V400H0z" fill="#1b1035"/><path d="M0 330 Q200 300 400 336 T640 330V400H0z" fill="#120a26"/></svg>') });
+    put({ id: entryId(), path: '/Pictures/Shapes.svg', type: 'file', mime: 'image/svg+xml', data: svgData('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 400"><rect width="640" height="400" fill="#141826"/><circle cx="190" cy="180" r="120" fill="#c33764" opacity=".85"/><circle cx="380" cy="230" r="140" fill="#6a3093" opacity=".75"/><rect x="420" y="60" width="140" height="140" rx="28" fill="#ff8fb8" opacity=".8"/><circle cx="120" cy="330" r="40" fill="#5fe0b0" opacity=".8"/></svg>') });
   }
   // ----- Account sync (byog-os-sync.js): put nodes exactly as another device saved them, or remove them -----
   var seedMap = null;
@@ -12566,26 +12677,35 @@ window.addEventListener('DOMContentLoaded', () => {
     var s = n && seedMap[n.path];
     return !!s && s.type === n.type && (s.type === 'dir' || (s.data === n.data && s.mime === n.mime));
   };
+  FS.uniqueName = uniqueName;
+  FS.kind = kind;
+  FS.iconFor = function (n) { return nodeIcon(n); };
+  FS.openNode = function (p) { var n = fs[p]; if (n) { A = A || window.__byogOSDesk || null; openNode(n); } };
   FS.syncApply = function (puts, dels) {
     var depth = function (p) { return p.split('/').length; };
+    var staged = {}, removed = {};
+    Object.keys(fs).forEach(function (p) { staged[p] = fs[p]; });
     (dels || []).slice().sort(function (a, b) { return depth(b) - depth(a); }).forEach(function (p) {
-      var x = fs[p];
-      if (p === '/' || !x || (x.type === 'dir' && children(p).length)) return;
-      delete fs[p]; dbDel(p);
+      var x = staged[p];
+      if (p === '/' || p === '/Desktop' || !x || (x.type === 'dir' && Object.keys(staged).some(function (q) { return q !== p && q.indexOf(p + '/') === 0; }))) return;
+      delete staged[p]; removed[p] = 1;
     });
     (puts || []).slice().sort(function (a, b) { return depth(a.path) - depth(b.path); }).forEach(function (n) {
       if (!n || typeof n.path !== 'string' || n.path === '/' || norm(n.path) !== n.path) return;
       var p = n.path, t = Number(n.mtime) || now(), chain = [], q = parent(p);
-      while (q !== '/' && !fs[q]) { chain.unshift(q); q = parent(q); }
-      if (fs[q] && fs[q].type !== 'dir') return;
-      for (var i = 0; i < chain.length; i++) { var d = { path: chain[i], type: 'dir', mtime: t }; fs[d.path] = d; dbPut(d); }
-      if (fs[parent(p)] && fs[parent(p)].type !== 'dir') return;
-      var m = n.type === 'dir' ? { path: p, type: 'dir', mtime: t }
-        : { path: p, type: 'file', mime: String(n.mime || 'text/plain'), data: String(n.data == null ? '' : n.data), mtime: t };
-      if (fs[p] && fs[p].type === 'dir' && m.type !== 'dir' && children(p).length) return;
-      fs[p] = m; dbPut(m);
+      while (q !== '/' && !staged[q]) { chain.unshift(q); q = parent(q); }
+      if (staged[q] && staged[q].type !== 'dir') return;
+      for (var i = 0; i < chain.length; i++) { var d = { id: entryId(), path: chain[i], type: 'dir', mtime: t }; staged[d.path] = d; }
+      if (staged[parent(p)] && staged[parent(p)].type !== 'dir') return;
+      var old = staged[p];
+      var m = n.type === 'dir' ? { id: n.id || old && old.id || entryId(), path: p, type: 'dir', mtime: t }
+        : { id: n.id || old && old.id || entryId(), path: p, type: 'file', mime: String(n.mime || 'text/plain'), data: String(n.data == null ? '' : n.data), mtime: t };
+      if (p === '/Desktop' && m.type !== 'dir') return;
+      if (old && old.type === 'dir' && m.type !== 'dir' && Object.keys(staged).some(function (x) { return x !== p && x.indexOf(p + '/') === 0; })) return;
+      staged[p] = m; delete removed[p];
     });
-    emit();
+    var putsNow = Object.keys(staged).filter(function (p) { return fs[p] !== staged[p]; }).map(function (p) { return staged[p]; });
+    return commitNodes(putsNow, Object.keys(removed));
   };
   function fsLoaded() { fsReady = true; var w = fsWaiters; fsWaiters = []; w.forEach(function (f) { try { f(); } catch (e) {} }); emit(); }
   (function openFs() {
@@ -12599,7 +12719,19 @@ window.addEventListener('DOMContentLoaded', () => {
         idb = req.result;
         try {
           var g = idb.transaction('nodes', 'readonly').objectStore('nodes').getAll();
-          g.onsuccess = function () { (g.result || []).forEach(function (n) { if (n && n.path) fs[n.path] = n; }); if (!fs['/']) seed(); fsLoaded(); };
+          g.onsuccess = function () {
+            var all = g.result || [], changed = [], hasDesktop = false;
+            all.forEach(function (n) {
+              if (!n || !n.path) return;
+              fs[n.path] = n;
+              if (n.path === '/Desktop' && n.type === 'dir') hasDesktop = true;
+              if (!n.id) { var migrated = {}; for (var k in n) migrated[k] = n[k]; migrated.id = entryId(); changed.push(migrated); }
+            });
+            if (!fs['/']) seedList(function (n) { if (!fs[n.path]) { n.mtime = now(); changed.push(n); } });
+            if (!hasDesktop) changed.push({ id: entryId(), path: '/Desktop', type: 'dir', mtime: now() });
+            if (!changed.length) { fsLoaded(); return; }
+            commitNodes(changed, []).then(fsLoaded).catch(function () { fsPersist = false; fsLoaded(); });
+          };
           g.onerror = fallback;
         } catch (e) { fallback(); }
       };
@@ -12716,7 +12848,7 @@ window.addEventListener('DOMContentLoaded', () => {
       var status = el('div', 'byog-os-statusbar');
       root.appendChild(tb); root.appendChild(main); root.appendChild(status);
       app.body.appendChild(root);
-      [['/', 'Home'], ['/Documents', 'Documents'], ['/Pictures', 'Pictures'], ['/Games', 'Games']].forEach(function (pl) {
+      [['/', 'Home'], ['/Desktop', 'Desktop'], ['/Documents', 'Documents'], ['/Pictures', 'Pictures'], ['/Games', 'Games']].forEach(function (pl) {
         var b = button('byog-os-place', pl[1]); b.setAttribute('data-path', pl[0]);
         b.insertBefore(icon(IC.folder), b.firstChild);
         b.addEventListener('click', function () { go(pl[0]); });
@@ -12766,7 +12898,7 @@ window.addEventListener('DOMContentLoaded', () => {
           k === 'image' && { label: 'Set as wallpaper', fn: function () { setWallpaper(n); } },
           '-',
           { label: 'Rename', fn: rename },
-          { label: 'Duplicate', fn: function () { try { FS.move(n.path, uniqueName(cwd, base(n.path)), true); } catch (e) { fail(app, e); } } },
+          { label: 'Duplicate', fn: function () { try { FS.move(n.path, uniqueName(cwd, base(n.path)), true).catch(function (e) { fail(app, e); }); } catch (e) { fail(app, e); } } },
           n.type !== 'dir' && { label: 'Download', fn: function () { download(n); } },
           { label: 'Delete', fn: del }
         ], base(n.path));
@@ -12774,20 +12906,20 @@ window.addEventListener('DOMContentLoaded', () => {
       function newFolder() {
         dialog(app, { title: 'New folder', value: base(uniqueName(cwd, 'New folder')), ok: 'Create' }).then(function (v) {
           if (v == null) return;
-          try { var n = FS.mkdir(norm(checkName(v), cwd)); sel = n.path; render(); } catch (e) { fail(app, e); }
+          try { FS.mkdir(norm(checkName(v), cwd)).then(function (n) { sel = n.path; render(); }).catch(function (e) { fail(app, e); }); } catch (e) { fail(app, e); }
         });
       }
       function newFile() {
         dialog(app, { title: 'New text file', value: base(uniqueName(cwd, 'Untitled.txt')), ok: 'Create' }).then(function (v) {
           if (v == null) return;
-          try { var p = norm(checkName(v), cwd); if (FS.get(p)) throw new Error(base(p) + ' already exists.'); var n = FS.write(p, '', 'text/plain'); sel = n.path; render(); api.open('editor', { path: n.path }); } catch (e) { fail(app, e); }
+          try { var p = norm(checkName(v), cwd); FS.create(p, '', 'text/plain').then(function (n) { sel = n.path; render(); api.open('editor', { path: n.path }); }).catch(function (e) { fail(app, e); }); } catch (e) { fail(app, e); }
         });
       }
       function rename() {
         var n = sel && FS.get(sel); if (!n) return;
         dialog(app, { title: 'Rename', value: base(n.path), ok: 'Rename' }).then(function (v) {
           if (v == null || v.trim() === base(n.path)) return;
-          try { sel = FS.move(n.path, norm(checkName(v), parent(n.path))); render(); } catch (e) { fail(app, e); }
+          try { FS.move(n.path, norm(checkName(v), parent(n.path))).then(function (p) { sel = p; render(); }).catch(function (e) { fail(app, e); }); } catch (e) { fail(app, e); }
         });
       }
       function del() {
@@ -12795,7 +12927,7 @@ window.addEventListener('DOMContentLoaded', () => {
         var many = n.type === 'dir' && FS.list(n.path).length;
         dialog(app, { title: 'Delete ' + base(n.path) + '?', text: many ? 'The folder and everything in it will be deleted from this browser.' : 'It will be deleted from this browser.', choices: [{ id: 'del', label: 'Delete', primary: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (c) {
           if (c !== 'del') return;
-          try { FS.remove(n.path, true); sel = null; render(); api.notify('Deleted', base(n.path), IC.files); } catch (e) { fail(app, e); }
+          try { FS.remove(n.path, true).then(function () { sel = null; render(); api.notify('Deleted', base(n.path), IC.files); }).catch(function (e) { fail(app, e); }); } catch (e) { fail(app, e); }
         });
       }
       bUp.addEventListener('click', function () { go(parent(cwd)); });
@@ -12810,9 +12942,10 @@ window.addEventListener('DOMContentLoaded', () => {
         files.forEach(function (f) {
           if (f.size > MAX_FILE) { fail(app, new Error(f.name + ' is too big (the limit is 64 MB).')); return; }
           readFile(f).then(function (data) {
-            FS.write(uniqueName(dir, f.name), data, f.type || undefined);
-            done++;
-            if (done === 1) api.notify('Imported', f.name + ' was added to ' + (dir === '/' ? 'Home' : base(dir)) + '.', IC.files);
+            FS.create(uniqueName(dir, f.name), data, f.type || undefined).then(function () {
+              done++;
+              if (done === 1) api.notify('Imported', f.name + ' was added to ' + (dir === '/' ? 'Home' : base(dir)) + '.', IC.files);
+            }).catch(function (e) { fail(app, e); });
           }).catch(function (e) { fail(app, e); });
         });
         imp.value = '';
@@ -12867,14 +13000,14 @@ window.addEventListener('DOMContentLoaded', () => {
       function guard() { return dirty ? dialog(app, { title: 'Save changes?', text: (file ? base(file) : 'This document') + ' has changes that aren\u2019t saved.', choices: [{ id: 'save', label: 'Save', primary: true }, { id: 'discard', label: 'Don\u2019t save', danger: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (c) { return c === 'save' ? save().then(function (ok) { return ok; }) : c === 'discard'; }) : Promise.resolve(true); }
       function save(as) {
         if (file && !as) {
-          try { FS.write(file, ta.value, 'text/plain'); dirty = false; paint(); api.notify('Saved', base(file), IC.editor); return Promise.resolve(true); } catch (e) { fail(app, e); return Promise.resolve(false); }
+          try { return FS.write(file, ta.value, 'text/plain').then(function () { dirty = false; paint(); api.notify('Saved', base(file), IC.editor); return true; }).catch(function (e) { fail(app, e); return false; }); } catch (e) { fail(app, e); return Promise.resolve(false); }
         }
         return dialog(app, { title: 'Save as', text: 'Name it, or type a path such as /Documents/notes.txt.', value: file || base(uniqueName('/Documents', 'Untitled.txt')), ok: 'Save' }).then(function (v) {
           if (v == null) return false;
           var p = norm(v, '/Documents');
           try {
             if (FS.get(p) && p !== file && FS.get(p).type === 'dir') throw new Error(base(p) + ' is a folder.');
-            FS.write(p, ta.value, 'text/plain'); file = p; dirty = false; paint(); api.notify('Saved', base(p), IC.editor); return true;
+            return FS.write(p, ta.value, 'text/plain').then(function () { file = p; dirty = false; paint(); api.notify('Saved', base(p), IC.editor); return true; }).catch(function (e) { fail(app, e); return false; });
           } catch (e) { fail(app, e); return false; }
         });
       }
@@ -12962,7 +13095,7 @@ window.addEventListener('DOMContentLoaded', () => {
       imp.addEventListener('change', function () {
         Array.prototype.slice.call(imp.files || []).forEach(function (f) {
           if (f.size > MAX_FILE) { fail(app, new Error(f.name + ' is too big (the limit is 64 MB).')); return; }
-          readFile(f).then(function (d) { FS.write(uniqueName('/Pictures', f.name), d, f.type); }).catch(function (e) { fail(app, e); });
+          readFile(f).then(function (d) { return FS.create(uniqueName('/Pictures', f.name), d, f.type); }).catch(function (e) { fail(app, e); });
         });
         imp.value = '';
       });
@@ -13026,17 +13159,17 @@ window.addEventListener('DOMContentLoaded', () => {
           var m = raw.match(/^(.*?)(>>?)\s*(\S+)\s*$/);
           if (!m) { print(raw); return; }
           var p = norm(m[3], cwd), prev = FS.get(p), text = m[1].replace(/^\s*["']?|["']?\s*$/g, '');
-          FS.write(p, (m[2] === '>>' && prev && prev.data && !/^data:/.test(prev.data) ? prev.data + '\n' : '') + text, 'text/plain');
+          return FS.write(p, (m[2] === '>>' && prev && prev.data && !/^data:/.test(prev.data) ? prev.data + '\n' : '') + text, 'text/plain');
         }],
-        touch: ['touch <file>', 'make an empty file', function (a) { need(a, 1, 'touch <file>'); a.forEach(function (x) { var p = norm(x, cwd); if (!FS.get(p)) FS.write(p, '', 'text/plain'); }); }],
-        mkdir: ['mkdir <folder>', 'make a folder', function (a) { need(a, 1, 'mkdir <folder>'); a.forEach(function (x) { FS.mkdir(norm(x, cwd)); }); }],
+        touch: ['touch <file>', 'make an empty file', function (a) { need(a, 1, 'touch <file>'); return Promise.all(a.map(function (x) { var p = norm(x, cwd); return !FS.get(p) ? FS.create(p, '', 'text/plain') : Promise.resolve(); })); }],
+        mkdir: ['mkdir <folder>', 'make a folder', function (a) { need(a, 1, 'mkdir <folder>'); return Promise.all(a.map(function (x) { return FS.mkdir(norm(x, cwd)); })); }],
         rm: ['rm [-r] <path>', 'delete a file (-r for folders)', function (a) {
           var r = a[0] === '-r' || a[0] === '-rf'; if (r) a = a.slice(1);
           need(a, 1, 'rm [-r] <path>');
-          a.forEach(function (x) { var p = norm(x, cwd), n = dir(p); if (n.type === 'dir' && !r) throw new Error(x + ': is a folder (use rm -r)'); FS.remove(p, true); if (cwd === p || cwd.indexOf(p + '/') === 0) cwd = parent(p); });
+          return Promise.all(a.map(function (x) { var p = norm(x, cwd), n = dir(p); if (n.type === 'dir' && !r) throw new Error(x + ': is a folder (use rm -r)'); return FS.remove(p, true).then(function () { if (cwd === p || cwd.indexOf(p + '/') === 0) cwd = parent(p); }); }));
         }],
-        mv: ['mv <from> <to>', 'move or rename', function (a) { need(a, 2, 'mv <from> <to>'); FS.move(norm(a[0], cwd), norm(a[1], cwd)); }],
-        cp: ['cp <from> <to>', 'copy', function (a) { need(a, 2, 'cp <from> <to>'); FS.move(norm(a[0], cwd), norm(a[1], cwd), true); }],
+        mv: ['mv <from> <to>', 'move or rename', function (a) { need(a, 2, 'mv <from> <to>'); return FS.move(norm(a[0], cwd), norm(a[1], cwd)); }],
+        cp: ['cp <from> <to>', 'copy', function (a) { need(a, 2, 'cp <from> <to>'); return FS.move(norm(a[0], cwd), norm(a[1], cwd), true); }],
         tree: ['tree', 'show folders and files below here', function () {
           (function walk(p, pad) { FS.list(p).forEach(function (n) { print(pad + base(n.path) + (n.type === 'dir' ? '/' : '')); if (n.type === 'dir') walk(n.path, pad + '  '); }); })(cwd, '');
         }],
@@ -13048,7 +13181,7 @@ window.addEventListener('DOMContentLoaded', () => {
           if (!hit) throw new Error(a[0] + ': no such file or program');
           api.open(hit.id);
         }],
-        edit: ['edit <file>', 'open a file in Text Editor', function (a) { need(a, 1, 'edit <file>'); var p = norm(a[0], cwd); if (!FS.get(p)) FS.write(p, '', 'text/plain'); api.open('editor', { path: p }); }],
+        edit: ['edit <file>', 'open a file in Text Editor', function (a) { need(a, 1, 'edit <file>'); var p = norm(a[0], cwd); return (!FS.get(p) ? FS.create(p, '', 'text/plain') : Promise.resolve()).then(function () { api.open('editor', { path: p }); }); }],
         date: ['date', 'show the date and time', function () { print(new Date().toString()); }],
         whoami: ['whoami', 'show who is signed in', function () { print(who()); }],
         uname: ['uname', 'show the system name', function () { print('Uiohjo OS (browser desktop) on ' + (navigator.platform || 'the web')); }],
@@ -13064,8 +13197,8 @@ window.addEventListener('DOMContentLoaded', () => {
         var args = (rest.match(/"[^"]*"|'[^']*'|\S+/g) || []).map(function (x) { return x.replace(/^["']|["']$/g, ''); });
         var c = CMDS[cmd];
         if (!c) { print(cmd + ': command not found. Type help for the list.', 'is-err'); return; }
-        try { c[2](args, rest); } catch (e) { print(cmd + ': ' + (e && e.message ? e.message : e), 'is-err'); }
-        paintPs();
+        try { Promise.resolve(c[2](args, rest)).then(paintPs).catch(function (e) { print(cmd + ': ' + (e && e.message ? e.message : e), 'is-err'); paintPs(); }); }
+        catch (e) { print(cmd + ': ' + (e && e.message ? e.message : e), 'is-err'); paintPs(); }
       }
       line.addEventListener('submit', function (e) { e.preventDefault(); var v = inp.value; inp.value = ''; run(v); paintPs(); });
       inp.addEventListener('keydown', function (e) {
@@ -13215,7 +13348,7 @@ window.addEventListener('DOMContentLoaded', () => {
         var f = upIn.files && upIn.files[0]; upIn.value = '';
         if (!f) return;
         if (f.size > MAX_FILE) { fail(app, new Error(f.name + ' is too big (the limit is 64 MB).')); return; }
-        readFile(f).then(function (d) { FS.ready(function () { try { setWallpaper(FS.write(uniqueName('/Pictures', f.name), d, f.type)); } catch (e) { fail(app, e); } }); }).catch(function (e) { fail(app, e); });
+        readFile(f).then(function (d) { return new Promise(function (resolve) { FS.ready(function () { resolve(FS.create(uniqueName('/Pictures', f.name), d, f.type)); }); }); }).then(function (n) { setWallpaper(n); }).catch(function (e) { fail(app, e); });
       });
       s1.appendChild(up); s1.appendChild(upIn);
       var s2 = section('Sound');
@@ -13296,9 +13429,10 @@ window.addEventListener('DOMContentLoaded', () => {
       reset.addEventListener('click', function () {
         dialog(app, { title: 'Reset Files?', text: 'All files and folders you made in Files will be deleted from this browser, and the starting folders come back. Game saves are not affected.' + (window.__byogOSSync && window.__byogOSSync.on() ? ' You\u2019re signed in, so your account\u2019s desktop files are reset too.' : ''), choices: [{ id: 'reset', label: 'Reset', primary: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (c) {
           if (c !== 'reset') return;
-          FS.reset();
-          if (api.get('wall', 'glow') === 'photo') { api.setWallImage(null); api.set('wall', 'glow'); }
-          api.notify('Files reset', 'The starting folders are back.', IC.files);
+          FS.reset().then(function () {
+            if (api.get('wall', 'glow') === 'photo') { api.setWallImage(null); api.set('wall', 'glow'); }
+            api.notify('Files reset', 'The starting folders are back.', IC.files);
+          }).catch(function (e) { fail(app, e); });
         });
       });
       s6.appendChild(reset);
@@ -13350,6 +13484,208 @@ window.addEventListener('DOMContentLoaded', () => {
   // for local tests
   window.__byogOSFS = FS;
 })();
+
+
+</script>
+<script data-src="js/byog-os-browser.js">
+/* Uiohjo OS Browser: a small, sandboxed iframe viewer (not a browser engine). */
+(function () {
+  'use strict';
+  var defs = window.__byogOSAppDefs = window.__byogOSAppDefs || [];
+  var STORAGE_KEY = 'byog-os-browser-bookmarks-v1';
+  var HISTORY_KEY = 'byog-os-browser-history-v1';
+  // Use the repository's credited Fluent Emoji laptop asset in the app registry icon.
+  var icon = '<image href="data:image/svg+xml,%3Csvg width=%2232%22 height=%2232%22 viewBox=%220 0 32 32%22 fill=%22none%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%0A%3Cpath d=%22M27.9999 20L15.9999 19L3.99992 20L2.01992 28.8911C1.9104 29.657 2.99521 29.5 3.49992 29.5H28.4999C29.0046 29.5 30.0894 29.657 29.9799 28.8911L27.9999 20Z%22 fill=%22%23D3D3D3%22/%3E%0A%3Cpath d=%22M27 2H5C4.45 2 4 2.45 4 3V19.99H28V3C28 2.45 27.55 2 27 2Z%22 fill=%22%237167A4%22/%3E%0A%3Cpath d=%22M5 18.74V3.25C5 3.11 5.11 3 5.25 3H26.75C26.89 3 27 3.11 27 3.25V18.74C27 18.88 26.89 18.99 26.75 18.99H5.25C5.11 18.99 5 18.88 5 18.74Z%22 fill=%22%2326C9FC%22/%3E%0A%3Cpath fill-rule=%22evenodd%22 clip-rule=%22evenodd%22 d=%22M27.27 21.28L27.99 24.53C28.04 24.77 27.86 24.99 27.62 24.99H4.37997C4.13997 24.99 3.95997 24.76 4.00997 24.53L4.72997 21.28C4.76997 21.11 4.91997 20.99 5.09997 20.99H26.9C27.08 20.99 27.23 21.11 27.27 21.28ZM8.18555 24.5H6.75344L6.87845 23.75H8.2793L8.18555 24.5ZM10.1241 24.5H8.68944L8.7832 23.75H10.1866L10.1241 24.5ZM11.9623 24.5H10.6259L10.6884 23.75H11.9936L11.9623 24.5ZM13.8123 24.5H12.4627L12.494 23.75H13.8435L13.8123 24.5ZM15.75 24.5H14.3127L14.344 23.75H15.75V24.5ZM17.6873 24.5H16.25V23.75H17.656L17.6873 24.5ZM19.5373 24.5H18.1877L18.1565 23.75H19.506L19.5373 24.5ZM21.3741 24.5H20.0377L20.0064 23.75H21.3116L21.3741 24.5ZM23.3106 24.5H21.8759L21.8134 23.75H23.2168L23.3106 24.5ZM25.2466 24.5H23.8145L23.7207 23.75H25.1216L25.2466 24.5ZM27 24.5H25.7535L25.6284 23.75H26.875L27 24.5ZM26.6667 22.5L26.7917 23.25H25.5451L25.4201 22.5H26.6667ZM26.5 21.5L26.5833 22H25.3368L25.2535 21.5H26.5ZM23.4395 21.5H24.7466L24.8299 22H23.5019L23.4395 21.5ZM21.6259 21.5H22.9356L22.9981 22H21.6675L21.6259 21.5ZM19.9127 21.5H21.1241L21.1658 22H19.9335L19.9127 21.5ZM18.0627 21.5H19.4123L19.4331 22H18.0835L18.0627 21.5ZM16.25 21.5H17.5623L17.5831 22H16.25V21.5ZM14.4377 21.5H15.75V22H14.4169L14.4377 21.5ZM12.5877 21.5H13.9373L13.9164 22H12.5669L12.5877 21.5ZM10.8759 21.5H12.0873L12.0665 22H10.8342L10.8759 21.5ZM9.06444 21.5H10.3741L10.3325 22H9.00195L9.06444 21.5ZM7.25344 21.5H8.56055L8.49805 22H7.17012L7.25344 21.5ZM5.5 21.5H6.74655L6.66322 22H5.41667L5.5 21.5ZM5.20834 23.25L5.33334 22.5H6.57989L6.45489 23.25H5.20834ZM5 24.5L5.12501 23.75H6.37155L6.24655 24.5H5ZM25.0382 23.25L24.9132 22.5H23.5644L23.6582 23.25H25.0382ZM23.1543 23.25L23.0606 22.5H21.7092L21.7717 23.25H23.1543ZM21.27 23.25L21.2075 22.5H19.9544L19.9856 23.25H21.27ZM19.4852 23.25L19.4539 22.5H18.1044L18.1356 23.25H19.4852ZM17.6352 23.25L17.6039 22.5H16.25V23.25H17.6352ZM7.08678 22.5L6.96178 23.25H8.3418L8.43555 22.5H7.08678ZM8.93945 22.5L8.8457 23.25H10.2283L10.2908 22.5H8.93945ZM10.7925 22.5L10.73 23.25H12.0144L12.0456 22.5H10.7925ZM12.5461 22.5L12.5148 23.25H13.8644L13.8956 22.5H12.5461ZM14.3961 22.5L14.3648 23.25H15.75V22.5H14.3961Z%22 fill=%22%239B9B9B%22/%3E%0A%3Cpath d=%22M29.09 29C29.44 29 29.74 28.8 29.89 28.51L29.98 28.89L29.9834 28.9133C29.9921 28.9736 30 29.0279 30 29.09C30 29.59 29.59 30 29.09 30H2.91C2.41 30 2 29.59 2 29.09C2 29.02 2.01 28.96 2.03 28.9L2.11 28.52C2.26 28.8 2.56 29 2.91 29H29.09Z%22 fill=%22%239B9B9B%22/%3E%0A%3Cpath d=%22M10.82 27.99H21.18C21.34 27.99 21.46 27.84 21.42 27.68L21.04 26.18C21.01 26.07 20.91 25.99 20.8 25.99H11.2C11.09 25.99 10.99 26.07 10.96 26.18L10.58 27.68C10.54 27.84 10.66 27.99 10.82 27.99Z%22 fill=%22%239B9B9B%22/%3E%0A%3C/svg%3E%0A" x="0" y="0" width="24" height="24"/>';
+  var examples = [
+    { label: 'Example Domain', url: 'https://example.com' },
+    { label: 'Wikipedia', url: 'https://www.wikipedia.org' },
+    { label: 'MDN Web Docs', url: 'https://developer.mozilla.org' }
+  ];
+
+  function readBookmarks() {
+    try {
+      var value = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+      return Array.isArray(value) ? value.filter(function (x) { return x && typeof x.url === 'string' && typeof x.label === 'string'; }).slice(0, 30) : [];
+    } catch (e) { return []; }
+  }
+  function saveBookmarks(items) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(items)); return true; }
+    catch (e) { return false; }
+  }
+  function readHistory() {
+    try { var v = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]'); return Array.isArray(v) ? v.filter(function (x) { return x && typeof x.url === 'string' && typeof x.time === 'number'; }).slice(0, 50) : []; } catch (e) { return []; }
+  }
+  function saveHistory(items) { try { localStorage.setItem(HISTORY_KEY, JSON.stringify(items)); return true; } catch (e) { return false; } }
+  function parseAddress(value) {
+    var input = String(value || '').trim();
+    if (!input) throw new Error('Enter a web address to continue.');
+    if (/^[a-z][a-z\d+.-]*:\/\//i.test(input)) {
+      if (!/^https?:\/\//i.test(input)) throw new Error('Only HTTP and HTTPS web addresses are supported.');
+    } else {
+      var scheme = input.match(/^([a-z][a-z\d+.-]*):/i);
+      var hostPort = /^[^\s/:?#]+:\d+(?:[/?#]|$)/.test(input);
+      if (scheme && !hostPort) throw new Error('Only HTTP and HTTPS web addresses are supported.');
+      if (/^(?:\/|\\)/.test(input)) throw new Error('Enter a domain such as example.com.');
+      input = 'https://' + input;
+    }
+    var url;
+    try { url = new URL(input); } catch (e) { throw new Error('That does not look like a valid web address.'); }
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || !url.hostname) throw new Error('Only HTTP and HTTPS web addresses are supported.');
+    if (url.username || url.password) throw new Error('Web addresses containing a username or password are not allowed.');
+    return url.href;
+  }
+
+  defs.push({
+    id: 'browser', title: 'Browser', icon: icon, w: 900, h: 620, minW: 380,
+    keywords: 'web browser internet address website',
+    build: function (app, api) {
+      var root = document.createElement('div'); root.className = 'byog-os-app byog-os-browser';
+      var toolbar = document.createElement('div'); toolbar.className = 'byog-os-browser-toolbar';
+      var nav = document.createElement('div'); nav.className = 'byog-os-browser-nav'; nav.setAttribute('role', 'group'); nav.setAttribute('aria-label', 'Page navigation');
+      function button(text, title, cls) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'byog-os-tool byog-os-browser-btn' + (cls ? ' ' + cls : ''); b.textContent = text; b.title = title; b.setAttribute('aria-label', title); return b;
+      }
+      var back = button('‹', 'Back to the previous address submitted in Browser'); var forward = button('›', 'Forward to the next address submitted in Browser');
+      var home = button('⌂', 'Home'); var reload = button('↻', 'Reload');
+      nav.appendChild(back); nav.appendChild(forward); nav.appendChild(home); nav.appendChild(reload);
+      var form = document.createElement('form'); form.className = 'byog-os-browser-form'; form.noValidate = true;
+      var address = document.createElement('input'); address.className = 'byog-os-input byog-os-browser-address'; address.type = 'text'; address.inputMode = 'url'; address.autocomplete = 'url'; address.spellcheck = false; address.placeholder = 'Enter a web address'; address.setAttribute('aria-label', 'Web address');
+      var go = button('Go', 'Go to address', 'byog-os-browser-go'); form.appendChild(address); form.appendChild(go);
+      var external = button('Open externally', 'Open this address in your system browser', 'byog-os-browser-external');
+      var bookmark = button('☆', 'Bookmark this address', 'byog-os-browser-bookmark');
+      toolbar.appendChild(nav); toolbar.appendChild(form); toolbar.appendChild(bookmark); toolbar.appendChild(external);
+      var status = document.createElement('div'); status.className = 'byog-os-browser-status'; status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+      var stage = document.createElement('div'); stage.className = 'byog-os-browser-stage';
+      var homePage = document.createElement('section'); homePage.className = 'byog-os-browser-home';
+      var homeCard = document.createElement('div'); homeCard.className = 'byog-os-browser-homecard';
+      var mark = document.createElement('div'); mark.className = 'byog-os-browser-mark'; mark.setAttribute('aria-hidden', 'true'); mark.textContent = '↗';
+      var heading = document.createElement('h2'); heading.textContent = 'Where to?';
+      var intro = document.createElement('p'); intro.className = 'byog-os-browser-intro'; intro.textContent = 'Enter a web address above. Some websites do not allow themselves to be shown inside another site. Back and Forward track addresses submitted here, not links followed inside a website.';
+      var homeForm = document.createElement('form'); homeForm.className = 'byog-os-browser-homeform'; homeForm.noValidate = true;
+      var homeAddress = document.createElement('input'); homeAddress.className = 'byog-os-input'; homeAddress.type = 'text'; homeAddress.inputMode = 'url'; homeAddress.autocomplete = 'url'; homeAddress.placeholder = 'example.com'; homeAddress.setAttribute('aria-label', 'Web address');
+      var homeGo = button('Visit', 'Visit this address'); homeForm.appendChild(homeAddress); homeForm.appendChild(homeGo);
+      var message = document.createElement('p'); message.className = 'byog-os-browser-message'; message.hidden = true;
+      var examplesTitle = document.createElement('h3'); examplesTitle.textContent = 'Try a destination';
+      var exampleList = document.createElement('div'); exampleList.className = 'byog-os-browser-links';
+      var bookmarksTitle = document.createElement('h3'); bookmarksTitle.textContent = 'Bookmarks';
+      var bookmarksList = document.createElement('div'); bookmarksList.className = 'byog-os-browser-links';
+      var historyTitle = document.createElement('h3'); historyTitle.textContent = 'Recently visited';
+      var historyList = document.createElement('div'); historyList.className = 'byog-os-browser-history';
+      var clearHistory = button('Clear history', 'Clear local browsing history');
+      var clearWrap = document.createElement('div'); clearWrap.className = 'byog-os-browser-clearwrap';
+      var clearBookmarks = button('Clear bookmarks', 'Remove all locally saved bookmarks'); clearWrap.appendChild(clearBookmarks);
+      var note = document.createElement('p'); note.className = 'byog-os-browser-note'; note.textContent = 'This is an iframe web viewer, not a full browser. Uiohjo does not pass your sign-in token or local bookmarks to embedded pages.';
+      homeCard.appendChild(mark); homeCard.appendChild(heading); homeCard.appendChild(intro); homeCard.appendChild(homeForm); homeCard.appendChild(message); homeCard.appendChild(examplesTitle); homeCard.appendChild(exampleList); homeCard.appendChild(bookmarksTitle); homeCard.appendChild(bookmarksList); homeCard.appendChild(clearWrap); homeCard.appendChild(historyTitle); homeCard.appendChild(historyList); homeCard.appendChild(clearHistory); homeCard.appendChild(note); homePage.appendChild(homeCard);
+      var frame = document.createElement('iframe'); frame.className = 'byog-os-browser-frame'; frame.title = 'Web page'; frame.setAttribute('sandbox', 'allow-scripts allow-forms'); frame.setAttribute('referrerpolicy', 'no-referrer'); frame.setAttribute('loading', 'eager'); frame.hidden = true;
+      stage.appendChild(homePage); stage.appendChild(frame);
+      root.appendChild(toolbar); root.appendChild(status); root.appendChild(stage); app.body.appendChild(root);
+
+      var bookmarks = readBookmarks(), historyItems = readHistory(), current = '', entries = [null], cursor = 0, loadTimer = null, offline = !navigator.onLine;
+      function say(text, kind) { status.textContent = text; status.setAttribute('data-kind', kind || 'info'); }
+      function syncControls() { back.disabled = cursor <= 0; forward.disabled = cursor >= entries.length - 1; reload.disabled = !current; bookmark.disabled = !current; external.disabled = !current && !address.value.trim(); }
+      function updateHomeMessage(text, isError) { message.textContent = text || ''; message.hidden = !text; message.setAttribute('data-error', isError ? 'true' : 'false'); }
+      function showHome(push) {
+        if (push && entries[cursor] !== null) { entries = entries.slice(0, cursor + 1); entries.push(null); cursor++; }
+        current = ''; address.value = ''; frame.hidden = true; homePage.hidden = false; frame.removeAttribute('src');
+        updateHomeMessage(offline ? 'You appear to be offline. The Browser home screen is available; external websites need an internet connection.' : '', false);
+        say(offline ? 'Offline — external websites need an internet connection.' : 'Ready'); syncControls(); renderBookmarks();
+      }
+      function setBusy() {
+        say(offline ? 'Offline — the website cannot be reached without an internet connection.' : 'Opening address… The page’s actual loading status is not available to Uiohjo.', offline ? 'warning' : 'loading');
+        window.clearTimeout(loadTimer);
+        loadTimer = window.setTimeout(function () {
+          if (current) say('Still waiting. The page may be loading or may prohibit embedding; its status cannot be confirmed here.', 'warning');
+        }, 12000);
+      }
+      function navigate(value, addEntry, recordHistory) {
+        var target;
+        try { target = parseAddress(value); }
+        catch (e) { updateHomeMessage(e.message, true); say(e.message, 'error'); address.focus(); syncControls(); return false; }
+        updateHomeMessage('', false);
+        if (addEntry) { entries = entries.slice(0, cursor + 1); entries.push(target); cursor++; }
+        current = target; address.value = target; homeAddress.value = target; homePage.hidden = true; frame.hidden = false;
+        if (recordHistory) { historyItems = historyItems.filter(function (x) { return x.url !== target; }); historyItems.unshift({ url: target, time: Date.now() }); historyItems = historyItems.slice(0, 50); saveHistory(historyItems); renderHistory(); }
+        frame.src = target; setBusy(); syncControls(); return true;
+      }
+      function visitInput(input) { var v = input.value; address.value = v; if (navigate(v, true, true)) { input.value = ''; } }
+      function goHome() { window.clearTimeout(loadTimer); showHome(true); }
+      function openExternal() {
+        var target;
+        try { target = current || parseAddress(address.value); }
+        catch (e) { updateHomeMessage(e.message, true); say(e.message, 'error'); return; }
+        try { window.open(target, '_blank', 'noopener,noreferrer'); }
+        catch (e) { say('Could not request the system browser. Check popup settings and try again.', 'warning'); return; }
+        say('Requested in your system browser. If no new tab appears, popup settings may have blocked it.', 'info');
+      }
+      function renderBookmarks() {
+        bookmarksList.textContent = '';
+        bookmarksTitle.hidden = !bookmarks.length; clearWrap.hidden = !bookmarks.length;
+        if (!bookmarks.length) { var empty = document.createElement('p'); empty.className = 'byog-os-browser-empty'; empty.textContent = 'Bookmarks you add will be saved on this device only.'; bookmarksList.appendChild(empty); return; }
+        bookmarks.forEach(function (item, index) {
+          var row = document.createElement('div'); row.className = 'byog-os-browser-bookmark-row';
+          var link = document.createElement('button'); link.type = 'button'; link.className = 'byog-os-browser-link'; link.textContent = item.label; link.title = item.url; link.addEventListener('click', function () { navigate(item.url, true); });
+          var edit = button('Edit', 'Edit bookmark name', 'byog-os-browser-edit'); edit.addEventListener('click', function () { var name = window.prompt('Bookmark name', item.label); if (name == null) return; name = name.trim().slice(0, 80); if (!name) { say('Name cannot be empty.', 'error'); return; } item.label = name; saveBookmarks(bookmarks); renderBookmarks(); });
+          var remove = document.createElement('button'); remove.type = 'button'; remove.className = 'byog-os-browser-remove'; remove.textContent = '×'; remove.title = 'Remove ' + item.label; remove.setAttribute('aria-label', 'Remove bookmark ' + item.label); remove.addEventListener('click', function () { bookmarks.splice(index, 1); saveBookmarks(bookmarks); renderBookmarks(); });
+          row.appendChild(link); row.appendChild(edit); row.appendChild(remove); bookmarksList.appendChild(row);
+        });
+      }
+      function renderHistory() {
+        historyList.textContent = ''; historyTitle.hidden = !historyItems.length;
+        if (!historyItems.length) { var empty = document.createElement('p'); empty.className = 'byog-os-browser-empty'; empty.textContent = 'Submitted addresses appear here. Only Browser submissions are recorded.'; historyList.appendChild(empty); return; }
+        historyItems.slice(0, 12).forEach(function (item, index) {
+          var row = document.createElement('div'); row.className = 'byog-os-browser-history-row';
+          var open = button(item.url, 'Open ' + item.url, 'byog-os-browser-history-open'); open.addEventListener('click', function () { navigate(item.url, true); });
+          var time = document.createElement('time'); time.textContent = new Date(item.time).toLocaleString();
+          var remove = button('×', 'Remove from history', 'byog-os-browser-remove'); remove.addEventListener('click', function () { historyItems.splice(index, 1); saveHistory(historyItems); renderHistory(); });
+          row.appendChild(open); row.appendChild(time); row.appendChild(remove); historyList.appendChild(row);
+        });
+        var clear = button('Clear history', 'Clear all local browsing history'); clear.addEventListener('click', function () { historyItems = []; saveHistory(historyItems); renderHistory(); }); historyList.appendChild(clear);
+      }
+      function addBookmark() {
+        if (!current) return;
+        var existing = bookmarks.filter(function (b) { return b.url === current; })[0];
+        if (existing) { var name = window.prompt('Bookmark name', existing.label); if (name == null) return; name = name.trim().slice(0, 80); if (!name) { say('Name cannot be empty.', 'error'); return; } existing.label = name; saveBookmarks(bookmarks); renderBookmarks(); return; }
+        var label = new URL(current).hostname;
+        bookmarks.unshift({ label: label, url: current }); bookmarks = bookmarks.slice(0, 30);
+        if (saveBookmarks(bookmarks)) say('Bookmark saved on this device only.');
+        else say('Storage is unavailable; this bookmark will last only until the page closes.', 'warning');
+        renderBookmarks();
+      }
+      examples.forEach(function (item) {
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'byog-os-browser-link'; b.textContent = item.label; b.title = item.url; b.addEventListener('click', function () { navigate(item.url, true); }); exampleList.appendChild(b);
+      });
+      form.addEventListener('submit', function (e) { e.preventDefault(); visitInput(address); });
+      homeForm.addEventListener('submit', function (e) { e.preventDefault(); visitInput(homeAddress); });
+      back.addEventListener('click', function () { if (cursor > 0) { cursor--; var entry = entries[cursor]; if (entry) navigate(entry, false); else showHome(false); } });
+      forward.addEventListener('click', function () { if (cursor < entries.length - 1) { cursor++; var entry = entries[cursor]; if (entry) navigate(entry, false); else showHome(false); } });
+      home.addEventListener('click', goHome);
+      reload.addEventListener('click', function () { if (!current) return; setBusy(); try { frame.contentWindow.location.reload(); } catch (e) { frame.src = current; } });
+      external.addEventListener('click', openExternal);
+      bookmark.addEventListener('click', addBookmark);
+      clearBookmarks.addEventListener('click', function () { bookmarks = []; saveBookmarks(bookmarks); renderBookmarks(); say('Bookmarks cleared from this device.'); });
+      clearHistory.addEventListener('click', function () { historyItems = []; saveHistory(historyItems); renderHistory(); say('Local history cleared.'); });
+      frame.addEventListener('load', function () {
+        if (!current) return;
+        window.clearTimeout(loadTimer);
+        say('The frame responded. The page may still block embedding; if it is blank, try Open externally.', 'warning');
+      });
+      window.addEventListener('online', function () { offline = false; if (current) say('Connection restored. Reload the page if needed.', 'info'); else updateHomeMessage('', false); });
+      window.addEventListener('offline', function () { offline = true; if (current) say('You are offline. External websites need an internet connection.', 'warning'); else updateHomeMessage('You appear to be offline. The Browser home screen is available; external websites need an internet connection.', false); });
+      root.addEventListener('keydown', function (e) {
+        if (e.defaultPrevented || e.target === frame || frame.contains(e.target)) return;
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'l') { e.preventDefault(); address.focus(); address.select(); }
+        else if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'r' && current) { e.preventDefault(); reload.click(); }
+        else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'ArrowLeft' && cursor > 0) { e.preventDefault(); back.click(); }
+        else if (e.altKey && !e.ctrlKey && !e.metaKey && e.key === 'ArrowRight' && cursor < entries.length - 1) { e.preventDefault(); forward.click(); }
+        else if (e.key === 'Escape' && current) { window.clearTimeout(loadTimer); say('Stopped waiting; embedded page status is unavailable.', 'info'); }
+      });
+      address.addEventListener('input', syncControls);
+      app.onClose = function () { window.clearTimeout(loadTimer); frame.removeAttribute('src'); frame.hidden = true; current = ''; entries = [null]; cursor = 0; showHome(false); };
+      renderBookmarks(); renderHistory(); showHome(false); syncControls();
+    }
+  });
+})();
+
 
 </script>
 <script data-src="js/byog-os.js">
@@ -13781,7 +14117,7 @@ window.addEventListener('DOMContentLoaded', () => {
   ICON.search = '<circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>';
 
   // Desktop settings live in this site's localStorage (sandboxed games run in an opaque origin and cannot read it).
-  var SET_KEY = 'byog-os-settings', ICONPOS_KEY = 'byog-os-icons';
+  var SET_KEY = 'byog-os-settings', ICONPOS_KEY = 'byog-os-icons', DESKPOS_KEY = 'byog-os-desktop-items';
   function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function lsSet(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
   var settings = lsGet(SET_KEY) || {};
@@ -14134,13 +14470,13 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   function layoutIcons() {
     if (!iconsEl) return;
-    var pos = lsGet(ICONPOS_KEY), free = !!pos && !isNarrow();
+    var pos = lsGet(ICONPOS_KEY) || {}, deskPos = lsGet(DESKPOS_KEY) || {}, free = (!!Object.keys(pos).length || !!Object.keys(deskPos).length) && !isNarrow();
     iconsEl.classList.toggle('is-free', free);
     var list = Array.prototype.slice.call(iconsEl.querySelectorAll('.byog-os-icon'));
     if (!free) { list.forEach(function (b) { b.style.left = ''; b.style.top = ''; }); return; }
     var rows = iconRows(), cols = iconCols(), taken = {}, fixed = {};
     list.forEach(function (b) {
-      var p = pos[b.getAttribute('data-app')];
+      var p = b.getAttribute('data-entry-id') ? deskPos[b.getAttribute('data-entry-id')] : pos[b.getAttribute('data-app')];
       if (p && p[1] < rows && p[0] < cols && !taken[p[0] + ',' + p[1]]) { taken[p[0] + ',' + p[1]] = b; fixed[b.id] = p; }
     });
     list.forEach(function (b) {
@@ -14150,13 +14486,15 @@ window.addEventListener('DOMContentLoaded', () => {
     });
   }
   function saveIcons() {
-    var pos = {};
+    var pos = {}, deskPos = {};
     Array.prototype.forEach.call(iconsEl.querySelectorAll('.byog-os-icon'), function (b) {
-      pos[b.getAttribute('data-app')] = [Math.round(b.offsetLeft / ICW), Math.round(b.offsetTop / ICH)];
+      var id = b.getAttribute('data-entry-id'), app = b.getAttribute('data-app'), cell = [Math.round(b.offsetLeft / ICW), Math.round(b.offsetTop / ICH)];
+      if (id) deskPos[id] = cell; else if (app) pos[app] = cell;
     });
     lsSet(ICONPOS_KEY, pos);
+    lsSet(DESKPOS_KEY, deskPos);
   }
-  function resetIcons() { lsSet(ICONPOS_KEY, null); layoutIcons(); }
+  function resetIcons() { lsSet(ICONPOS_KEY, null); lsSet(DESKPOS_KEY, null); layoutIcons(); }
   function iconDrag(b, e) {
     if (e.pointerType !== 'mouse' || e.button !== 0 || isNarrow()) return;
     var sx = e.clientX, sy = e.clientY, dragging = false, ox = 0, oy = 0, cr, from;
@@ -14221,11 +14559,11 @@ window.addEventListener('DOMContentLoaded', () => {
         { label: 'Name', fn: function () { deskSort('name'); } },
         { label: 'Item type', fn: function () { deskSort('type'); } }
       ]); } },
-      { label: 'Refresh', fn: function () { layoutIcons(); if (iconsEl) { iconsEl.style.opacity = '0'; setTimeout(function () { iconsEl.style.opacity = ''; }, 120); } } },
+      { label: 'Refresh', fn: function () { renderDesktopEntries(); if (iconsEl) { iconsEl.style.opacity = '0'; setTimeout(function () { iconsEl.style.opacity = ''; }, 120); } } },
       '-',
       { label: 'New ›', fn: function () { deskSub(x, y, 'New', [
-        apps.files && { label: 'Folder', fn: function () { openApp('files', { action: 'newfolder' }); } },
-        apps.editor && { label: 'Text Document', fn: function () { openApp('editor', { action: 'new' }); } },
+        apps.files && { label: 'Folder', fn: createDesktopFolder },
+        apps.editor && { label: 'Text Document', fn: createDesktopTextFile },
         window.__byogOSGameShortcuts ? window.__byogOSGameShortcuts.deskMenuItems()[0] : null
       ]); } },
       '-',
@@ -14233,8 +14571,8 @@ window.addEventListener('DOMContentLoaded', () => {
       apps.settings && { label: 'Personalize', fn: function () { deskSettings('personalization'); } },
       '-',
       apps.files && { label: 'Open Files', fn: function () { apps.files.launch(); } },
-      apps.editor && { label: 'New text document', fn: function () { openApp('editor', { action: 'new' }); } },
-      apps.files && { label: 'New folder', fn: function () { openApp('files', { action: 'newfolder' }); } },
+      apps.editor && { label: 'New text document', fn: createDesktopTextFile },
+      apps.files && { label: 'New folder', fn: createDesktopFolder },
       window.__byogOSGameShortcuts ? window.__byogOSGameShortcuts.deskMenuItems()[0] : null,
       '-',
       { label: 'Arrange icons', fn: resetIcons },
@@ -14244,6 +14582,48 @@ window.addEventListener('DOMContentLoaded', () => {
       { label: siteLight() ? 'Use dark theme' : 'Use light theme', fn: function () { setSiteLight(!siteLight()); } },
       apps.settings && { label: 'Settings', fn: function () { apps.settings.launch(); } }
     ], 'Desktop');
+  }
+  function createDesktopFolder() {
+    var fs = window.__byogOSFS; if (!fs) return;
+    var suggested = fs.uniqueName('/Desktop', 'New folder').slice('/Desktop/'.length);
+    desktopDialog({ title: 'New folder', value: suggested, action: 'Create' }).then(function (value) {
+      var name = desktopName(value); if (name == null) return;
+      try { fs.mkdir('/Desktop/' + name).then(function () { notify('Folder created', name + ' was added to Desktop.', ICON.files); }).catch(function (e) { notify('Could not create folder', e.message || String(e), ICON.files); }); }
+      catch (e) { notify('Could not create folder', e.message || String(e), ICON.files); }
+    });
+  }
+  function createDesktopTextFile() {
+    var fs = window.__byogOSFS; if (!fs) return;
+    var suggested = fs.uniqueName('/Desktop', 'Untitled.txt').slice('/Desktop/'.length);
+    desktopDialog({ title: 'New text document', value: suggested, action: 'Create' }).then(function (value) {
+      var name = desktopName(value); if (name == null) return;
+      if (fs.exists('/Desktop/' + name)) { notify('Name already used', 'Choose a different name for the text document.', ICON.files); return; }
+      try { fs.create('/Desktop/' + name, '', 'text/plain').then(function (n) { if (apps.editor) openApp('editor', { path: n.path }); }).catch(function (e) { notify('Could not create document', e.message || String(e), ICON.files); }); }
+      catch (e) { notify('Could not create document', e.message || String(e), ICON.files); }
+    });
+  }
+  function desktopDialog(opts) {
+    return new Promise(function (resolve) {
+      var back = h('div', 'byog-os-dlg'), card = h('form', 'byog-os-dlg-card');
+      card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true');
+      card.appendChild(h('h3', '', opts.title));
+      if (opts.text) card.appendChild(h('p', '', opts.text));
+      var input = null;
+      if (opts.value !== undefined) { input = h('input', 'byog-os-input'); input.value = opts.value; input.setAttribute('aria-label', opts.title); card.appendChild(input); }
+      var actions = h('div', 'byog-os-dlg-actions'), cancel = btn('byog-os-btn byog-os-btn--ghost', 'Cancel'), yes = btn('byog-os-btn', opts.action || 'OK');
+      cancel.type = 'button'; yes.type = 'submit'; actions.appendChild(cancel); actions.appendChild(yes); card.appendChild(actions); back.appendChild(card); deskEl.appendChild(back);
+      function done(ok) { back.remove(); resolve(ok ? (input ? input.value : true) : null); }
+      cancel.addEventListener('click', function () { done(false); });
+      card.addEventListener('submit', function (e) { e.preventDefault(); done(true); });
+      card.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } });
+      setTimeout(function () { if (input) { input.focus(); input.select(); } else yes.focus(); }, 0);
+    });
+  }
+  function desktopName(value) {
+    if (value == null) return null;
+    var name = String(value).trim();
+    if (!name || name === '.' || name === '..' || name.length > 120 || /[\/\\\x00-\x1f]/.test(name)) { notify('Invalid name', 'Use a name without slashes and keep it under 120 characters.', ICON.files); return null; }
+    return name;
   }
   // Game shortcuts: the Game Portal window fills the screen above the dock.
   function fitPortal() {
@@ -14329,6 +14709,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
     appList().forEach(function (app) {
       var b = btn('byog-os-icon');
+      b.classList.add('byog-os-app-icon');
       b.setAttribute('data-app', app.id);
       b.id = 'byog-os-icon-' + app.id;
       b.setAttribute('role', 'listitem');
@@ -14349,7 +14730,11 @@ window.addEventListener('DOMContentLoaded', () => {
       b.addEventListener('dblclick', function () { if (b._dragEnd && Date.now() - b._dragEnd < 400) return; selectIcon(null); app.launch(); });
       icons.appendChild(b);
     });
-
+    renderDesktopEntries();
+    if (window.__byogOSFS) {
+      window.__byogOSFS.ready(renderDesktopEntries);
+      window.__byogOSFS.watch(renderDesktopEntries);
+    }
     // Dock
     dockEl = add(h('nav', 'byog-os-dock'));
     dockEl.id = 'byog-os-dock';
@@ -14545,6 +14930,50 @@ window.addEventListener('DOMContentLoaded', () => {
     ORDER.forEach(function (id) { if (SPECS[id] && SPECS[id].ready) { try { SPECS[id].ready(apps[id], api); } catch (e) {} } });
     // Game shortcuts (byog-os-shortcuts.js) put their icons next to the program icons.
     attachShortcuts();
+  }
+  function renderDesktopEntries() {
+    if (!iconsEl || !window.__byogOSFS) return;
+    var fs = window.__byogOSFS;
+    Array.prototype.forEach.call(iconsEl.querySelectorAll('.byog-os-file-icon'), function (b) { b.remove(); });
+    fs.list('/Desktop').forEach(function (node) {
+      var name = node.path.slice('/Desktop/'.length), b = btn('byog-os-icon byog-os-file-icon');
+      b.setAttribute('data-entry-id', node.id || node.path);
+      b.setAttribute('data-path', node.path);
+      b.setAttribute('role', 'listitem');
+      b.setAttribute('aria-label', 'Open ' + name);
+      b.title = name;
+      b.appendChild(svg(fs.iconFor(node)));
+      b.appendChild(h('span', 'byog-os-icon-label', name));
+      b.addEventListener('pointerdown', function (e) { lastPointer = e.pointerType || 'mouse'; iconDrag(b, e); });
+      b.addEventListener('click', function (e) {
+        if (b._dragEnd && Date.now() - b._dragEnd < 400) return;
+        if (lastPointer !== 'mouse' || e.detail === 0 || isNarrow()) { selectIcon(null); fs.openNode(node.path); }
+        else if (e.detail === 1) selectIcon(b);
+      });
+      b.addEventListener('dblclick', function () { if (!(b._dragEnd && Date.now() - b._dragEnd < 400)) { selectIcon(null); fs.openNode(node.path); } });
+      b.addEventListener('contextmenu', function (e) {
+        e.preventDefault(); selectIcon(b);
+        showMenu(e.clientX, e.clientY, [
+          { label: 'Open', fn: function () { fs.openNode(node.path); } }, '-',
+          { label: 'Rename', fn: function () {
+            desktopDialog({ title: 'Rename item', value: name, action: 'Rename' }).then(function (value) {
+              var renamed = desktopName(value); if (renamed == null) return;
+              try { fs.move(node.path, '/Desktop/' + renamed).catch(function (err) { notify('Could not rename item', err.message || String(err), ICON.files); }); }
+              catch (err) { notify('Could not rename item', err.message || String(err), ICON.files); }
+            });
+          } },
+          { label: 'Delete', fn: function () {
+            desktopDialog({ title: 'Delete item?', text: '“' + name + '” will be removed from this browser.', action: 'Delete' }).then(function (ok) {
+              if (!ok) return;
+              try { fs.remove(node.path, true).then(function () { notify('Deleted', name + ' was removed.', ICON.files); }).catch(function (err) { notify('Could not delete item', err.message || String(err), ICON.files); }); }
+              catch (err) { notify('Could not delete item', err.message || String(err), ICON.files); }
+            });
+          } }
+        ], name);
+      });
+      iconsEl.appendChild(b);
+    });
+    layoutIcons();
   }
   // A reload in the same tab goes straight to the desktop while byog-os.js runs, before
   // byog-os-shortcuts.js (loaded after it) exists, so that script calls this again itself.
@@ -15029,6 +15458,7 @@ window.addEventListener('DOMContentLoaded', () => {
   });
 })();
 
+
 </script>
 <script data-src="js/byog-os-shortcuts.js">
 /*
@@ -15473,7 +15903,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (fs) fs.all().forEach(function (n) {
       if (!n || n.path === '/') return;
       out['file:' + n.path] = { kind: 'file', key: n.path, fp: fileFp(n), ts: Number(n.mtime) || 0, node: n,
-        data: function () { return JSON.stringify(n.type === 'dir' ? { type: 'dir', mtime: n.mtime } : { type: 'file', mime: n.mime, data: n.data, mtime: n.mtime }); } };
+      data: function () { return JSON.stringify(n.type === 'dir' ? { id: n.id, type: 'dir', mtime: n.mtime } : { id: n.id, type: 'file', mime: n.mime, data: n.data, mtime: n.mtime }); } };
     });
     var sc = SC();
     return (sc ? sc.all() : Promise.resolve([])).then(function (list) {
@@ -15587,7 +16017,7 @@ window.addEventListener('DOMContentLoaded', () => {
           if (k === 'file') {
             if (l && l.node.type === 'file' && l.node.data && !(o && sameFile(l, it)) && !FS().isSeed(l.node) && items[id] && items[id].fp != null && l.fp !== items[id].fp) copies.push(l.node);
             if (R.deleted) dels.push(R.key);
-            else puts.push({ path: R.key, type: o.type === 'dir' ? 'dir' : 'file', mime: o.mime, data: o.data, mtime: o.mtime });
+            else puts.push({ id: o.id, path: R.key, type: o.type === 'dir' ? 'dir' : 'file', mime: o.mime, data: o.data, mtime: o.mtime });
           } else if (k === 'settings') {
             if (R.key === 'desktop') settings = R.deleted ? null : (o || null);
             else { iconsSet = true; icons = R.deleted ? null : o; }
@@ -15607,21 +16037,21 @@ window.addEventListener('DOMContentLoaded', () => {
           apply(id);
         });
         applying = true;
-        try {
-          var fs = FS();
-          if (fs && (puts.length || dels.length)) fs.syncApply(puts, dels);
+        var fs = FS();
+        return (fs && (puts.length || dels.length) ? fs.syncApply(puts, dels) : Promise.resolve()).then(function () {
           copied = copies.length;
-          copies.forEach(function (n) { var p = copyName(n.path); if (p) { try { fs.write(p, n.data, n.mime); } catch (e) {} } });
+          return Promise.all(copies.map(function (n) { var p = copyName(n.path); return p ? fs.write(p, n.data, n.mime).catch(function () {}) : Promise.resolve(); }));
+        }).then(function () {
           if (settings) {
             D.sync.applySettings(settings.os || {});
             if (typeof settings.sfx === 'boolean') D.sync.setSfx(settings.sfx);
             if (settings.theme === 'light' || settings.theme === 'dark') D.sync.setSiteLight(settings.theme === 'light');
           }
           if (iconsSet) D.sync.applyIcons(icons);
-        } finally { applying = false; }
-        var sc = SC(), waits = [];
-        if (sc) { scPut.forEach(function (s) { waits.push(sc.put(s)); }); scDel.forEach(function (id) { waits.push(sc.del(id)); }); }
-        return Promise.all(waits).then(local);
+          var sc = SC(), waits = [];
+          if (sc) { scPut.forEach(function (s) { waits.push(sc.put(s)); }); scDel.forEach(function (id) { waits.push(sc.del(id)); }); }
+          return Promise.all(waits);
+        }).then(function () { applying = false; return local(); }, function (e) { applying = false; throw e; });
       }).then(function (now) {
         // Record what this browser has after applying, so applied items do not count as local changes.
         Object.keys(items).forEach(function (id) { if (items[id].fp === '?') items[id].fp = now[id] ? now[id].fp : null; });
@@ -15746,6 +16176,7 @@ window.addEventListener('DOMContentLoaded', () => {
     else if (Date.now() - lastPull > 15000) schedule(100);
   });
 })();
+
 
 </script>
 <script data-src="js/byog-os-win10.js">
@@ -16418,4 +16849,3 @@ window.addEventListener('DOMContentLoaded', () => {
 </script>
 </body>
 </html>
-
