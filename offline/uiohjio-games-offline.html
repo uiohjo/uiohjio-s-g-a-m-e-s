@@ -16322,10 +16322,15 @@ window.addEventListener('DOMContentLoaded', () => {
   function baseWall() {
     try { var s = JSON.parse(localStorage.getItem('byog-os-settings') || '{}'); return !s.wall || s.wall === 'glow'; } catch (e) { return true; }
   }
+  // Only touch the DOM when something actually changes, so our own writes never
+  // re-trigger the observers below (an unconditional write would loop forever).
+  function toggle(el, cls, on) { on = !!on; if (el.classList.contains(cls) !== on) el.classList.toggle(cls, on); }
+  function attr(el, name, val) { if (el.getAttribute(name) !== val) el.setAttribute(name, val); }
+  function text(el, val) { if (el.textContent !== val) el.textContent = val; }
   function apply() {
     var b = document.body, id = saved(), w = find(id);
-    for (var j = 0; j < LIST.length; j++) b.classList.toggle('byog-preload-' + LIST[j].id, !!w && w.id === LIST[j].id && w.id !== 'field');
-    b.classList.toggle(CLS, !!w && w.id !== 'field' && baseWall());
+    for (var j = 0; j < LIST.length; j++) toggle(b, 'byog-preload-' + LIST[j].id, !!w && w.id === LIST[j].id && w.id !== 'field');
+    toggle(b, CLS, !!w && w.id !== 'field' && baseWall());
     refresh();
   }
   function choose(id) {
@@ -16344,11 +16349,11 @@ window.addEventListener('DOMContentLoaded', () => {
     grids.forEach(function (g) {
       Array.prototype.forEach.call(g.querySelectorAll('.byog-wp-pick'), function (btn) {
         var on = active && btn.getAttribute('data-wp') === cur;
-        btn.setAttribute('aria-checked', String(on));
-        btn.classList.toggle('is-on', on);
+        attr(btn, 'aria-checked', String(on));
+        toggle(btn, 'is-on', on);
       });
       var w = active ? find(cur) : null;
-      g._credit.textContent = w ? w.num + '. ' + w.name + ' \u2014 ' + w.credit : 'Using one of the wallpaper options above.';
+      text(g._credit, w ? w.num + '. ' + w.name + ' \u2014 ' + w.credit : 'Using one of the wallpaper options above.');
     });
   }
 
@@ -16396,7 +16401,13 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function start() {
     apply(); scan();
-    new MutationObserver(function () { scan(); refresh(); }).observe(document.body, { childList: true, subtree: true });
+    // Settings builds its Wallpaper section when the app opens; look for it (cheap id lookup) when the DOM changes.
+    var queued = false;
+    new MutationObserver(function () {
+      if (queued) return;
+      queued = true;
+      setTimeout(function () { queued = false; scan(); }, 0);
+    }).observe(document.body, { childList: true, subtree: true });
     new MutationObserver(apply).observe(document.body, { attributes: true, attributeFilter: ['class'] });
     window.addEventListener('storage', function (e) { if (!e.key || e.key === KEY || e.key === 'byog-os-settings') apply(); });
   }

@@ -54,6 +54,7 @@ var PRECACHE = [
   'css/byog-os.css',
   'css/byog-os-win10.css',
   'js/byog-os-win10.js',
+  'js/byog-wallpapers.js',
   'img/icons/alarm_clock.svg',
   'img/icons/artist_palette.svg',
   'img/icons/bell_with_slash.svg',
