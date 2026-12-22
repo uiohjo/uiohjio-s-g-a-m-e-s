@@ -699,6 +699,10 @@
   // Task view: every open window as a card. Alt+backquote (the key above Tab) switches like Alt+Tab.
   var tvEl, tvGrid, tvList = [], tvSel = 0, tvAlt = false, tvBtn;
   function openTaskView(alt) {
+    if (OS && OS.wm) {
+      if (alt) return OS.wm.openAltTab({ holdAlt: true });
+      return OS.wm.openTaskView();
+    }
     hideFlyouts(); closeMenu();
     if (!tvEl) {
       tvEl = add(h('div', 'byog-os-taskview'));
@@ -748,8 +752,12 @@
     if (focus && !tvList.length) tvEl.focus({ preventScroll: true });
   }
   function pickTv(i) { var a = tvList[i]; closeTaskView(); if (a) a.launch(); }
-  function closeTaskView(restore) { if (!tvEl || tvEl.hidden) return; tvEl.hidden = true; tvAlt = false; if (restore && tvBtn) tvBtn.focus({ preventScroll: true }); }
+  function closeTaskView(restore) {
+    if (OS && OS.wm) { OS.wm.closeTaskView(restore); OS.wm.closeAltTab(); return; }
+    if (!tvEl || tvEl.hidden) return; tvEl.hidden = true; tvAlt = false; if (restore && tvBtn) tvBtn.focus({ preventScroll: true });
+  }
   function stepTaskView(e) {
+    if (OS && OS.wm) { OS.wm.stepAltTab(e && e.shiftKey ? -1 : 1); return; }
     if (!tvEl || tvEl.hidden) openTaskView(true);
     else { tvSel = (tvSel + (e && e.shiftKey ? tvList.length - 1 : 1)) % Math.max(1, tvList.length); paintTv(true); }
   }
@@ -766,8 +774,12 @@
 
   // ----- Window snapping: drag a title bar to the left or right edge (half screen) or the top (maximize) -----
   var snapEl;
-  function snapZone(x, y) { return x <= 6 ? 'left' : x >= vw() - 6 ? 'right' : y <= 4 ? 'max' : null; }
+  function snapZone(x, y) {
+    if (OS && OS.wm) return OS.wm.detectSnapZone(x, y);
+    return x <= 6 ? 'left' : x >= vw() - 6 ? 'right' : y <= 4 ? 'max' : null;
+  }
   function showSnap(where) {
+    if (OS && OS.wm) { OS.wm.showSnapPreview(where); return; }
     if (!snapEl) { snapEl = add(h('div', 'byog-os-snap')); snapEl.setAttribute('aria-hidden', 'true'); }
     snapEl.hidden = !where;
     if (!where) return;
@@ -776,6 +788,7 @@
     s.width = (where === 'max' ? W : Math.round(W / 2)) + 'px'; s.height = H + 'px';
   }
   function snapWin(app, where) {
+    if (OS && OS.wm) { OS.wm.snap(app, where); return; }
     if (isNarrow() || !app.open) return;
     if (where === 'max') { if (!app.max) toggleMax(app); return; }
     if (app.max) { app.max = false; app.bMax.setAttribute('aria-label', 'Maximize ' + app.title); }
@@ -786,6 +799,7 @@
     place(app); focusWin(app);
   }
   function unsnap(app, px) {
+    if (OS && OS.wm) return OS.wm.unsnap(app, px);
     if (!app.snapped) return false;
     var rel = (px - app.geo.x) / Math.max(1, app.geo.w);
     app.geo.w = app.snapped.w; app.geo.h = app.snapped.h;
@@ -795,6 +809,7 @@
     return true;
   }
   function winMenu(app, x, y) {
+    if (OS && OS.wm) { showMenu(x, y, OS.wm.buildWindowMenuItems(app), app.title + ' window'); return; }
     var n = isNarrow();
     showMenu(x, y, [
       { label: 'Snap to left half', fn: function () { snapWin(app, 'left'); }, disabled: n },
@@ -1178,7 +1193,10 @@
     tvBtn.id = 'byog-os-taskview-btn';
     tvBtn.setAttribute('data-tip', 'Task view');
     tvBtn.appendChild(svg(ICON.tasks));
-    tvBtn.addEventListener('click', function () { if (tvEl && !tvEl.hidden) closeTaskView(); else openTaskView(); });
+    tvBtn.addEventListener('click', function () {
+      var el = $('byog-os-taskview');
+      if (el && !el.hidden) closeTaskView(); else openTaskView();
+    });
     dockEl.appendChild(tvBtn);
     dockEl.appendChild(h('span', 'byog-os-dock-sep'));
     var dockApps = h('div', 'byog-os-dock-apps');
@@ -1189,14 +1207,31 @@
       b.setAttribute('data-tip', app.title);
       b.appendChild(svg(app.icon));
       b.appendChild(h('span', 'byog-os-dock-dot'));
-      b.addEventListener('click', function () { app.dockClick(); });
+      b.addEventListener('click', function () {
+        if (OS && OS.wm) OS.wm.hideDockPreview(true);
+        app.dockClick();
+      });
+      b.addEventListener('pointerenter', function () {
+        if (OS && OS.wm) OS.wm.showDockPreview(app.id, b);
+      });
+      b.addEventListener('pointerleave', function () {
+        if (OS && OS.wm) OS.wm.hideDockPreview(false);
+      });
       b.addEventListener('contextmenu', function (e) {
         e.preventDefault();
+        if (OS && OS.wm) OS.wm.hideDockPreview(true);
         var r = b.getBoundingClientRect();
-        showMenu(r.left, r.top - 8 - 150, app.open ? [
-          { label: app.min ? 'Restore' : 'Minimize', fn: function () { if (app.min) app.launch(); else minimize(app); } },
-          { label: 'Close window', fn: function () { closeWin(app); } }
-        ] : [{ label: 'Open ' + app.title, fn: function () { app.launch(); } }], app.title);
+        var items = [];
+        if (app.open) {
+          items.push({ label: app.min ? 'Restore' : 'Minimize', fn: function () { if (app.min) app.launch(); else minimize(app); } });
+          if (OS && OS.wm && app.id !== 'portal' && app.id !== 'music') {
+            items.push({ label: 'New ' + app.title + ' window', fn: function () { OS.wm.openNewWindow(app.id); } });
+          }
+          items.push({ label: 'Close window', fn: function () { closeWin(app); } });
+        } else {
+          items.push({ label: 'Open ' + app.title, fn: function () { app.launch(); } });
+        }
+        showMenu(r.left, r.top - 8 - 150, items, app.title);
       });
       app.dockBtn = b;
       dockApps.appendChild(b);
@@ -1370,6 +1405,7 @@
     }
     if (OS && OS.keys) {
       function focusedApp() {
+        if (OS && OS.wm) return OS.wm.getFocused();
         return appList().filter(function (a) { return a.open && !a.min && a.frame.classList.contains('is-focused'); })[0] || null;
       }
       OS.keys.setContextProvider(function () {
@@ -1416,6 +1452,17 @@
       }
       OS.keys.registerCommand({ id: 'files.moveToFolder', title: 'Move selected files to folder (keyboard)', category: 'Keyboard DnD', defaultChord: 'Alt+Shift+M', scope: 'global', run: function () { if (OS.a11y) OS.a11y.openTransferDialog({ mode: 'move', paths: activeFilePaths() }); } });
       OS.keys.registerCommand({ id: 'files.copyToFolder', title: 'Copy selected files to folder (keyboard)', category: 'Keyboard DnD', defaultChord: 'Alt+Shift+C', scope: 'global', run: function () { if (OS.a11y) OS.a11y.openTransferDialog({ mode: 'copy', paths: activeFilePaths() }); } });
+    }
+    if (OS && OS.wm) {
+      OS.wm.init({
+        vw: vw, vh: vh, dockSpace: dockSpace, isNarrow: isNarrow,
+        dockEl: dockEl, site: site, sfx: sfx, hideFlyouts: hideFlyouts,
+        minimize: minimize, closeWin: closeWin,
+        createSecondaryWindow: function (appId, winId, num) {
+          if (!SPECS[appId]) return null;
+          return makeApp(appId, SPECS[appId].title + ' (' + num + ')', SPECS[appId].icon, { winId: winId, num: num, baseTitle: SPECS[appId].title });
+        }
+      });
     }
     if (OS && OS.events) OS.events.emit('desktop:ready', {});
   }
@@ -1546,10 +1593,15 @@
   function vh() { return window.innerHeight || document.documentElement.clientHeight; }
   function dockSpace() { return isNarrow() ? 48 : 40; } // taskbar height (Windows 10-style look)
 
-  function makeApp(id, title, icon) {
-    var app = { id: id, title: title, icon: icon, open: false, min: false, max: false, geo: null };
+  function makeApp(id, title, icon, opts) {
+    opts = opts || {};
+    var winId = opts.winId || id;
+    var isSecondary = !!opts.winId;
+    var app = { id: winId, appId: id, baseTitle: opts.baseTitle || title, title: title, icon: icon, open: false, min: false, max: false, geo: null, isSecondary: isSecondary };
     var frame = h('section', 'byog-os-win');
-    frame.id = 'byog-os-win-' + id;
+    frame.id = isSecondary ? ('byog-os-win-' + id + '-' + opts.num) : ('byog-os-win-' + id);
+    frame.setAttribute('data-app-id', id);
+    frame.setAttribute('data-win-id', winId);
     frame.setAttribute('role', 'region');
     frame.setAttribute('aria-label', title);
     frame.hidden = true;
@@ -1580,12 +1632,16 @@
     app.bMax = bMax;
     frame.addEventListener('pointerdown', function () { focusWin(app); }, true);
 
-    // Drag by the title bar (not when maximized or on a phone).
+    // Drag by the title bar (not when maximized/fullscreen or on a phone). Shift+Drag over another titlebar groups windows.
     bar.addEventListener('pointerdown', function (e) {
-      if (e.target.closest('button') || app.max || isNarrow() || e.button > 0) return;
+      if (e.target.closest('button') || app.max || app.fullscreen || isNarrow() || e.button > 0) return;
       e.preventDefault();
-      var sx = e.clientX, sy = e.clientY, g0 = { x: app.geo.x, y: app.geo.y }, zone = null, moved = false;
+      var sx = e.clientX, sy = e.clientY, g0 = { x: app.geo.x, y: app.geo.y }, zone = null, moved = false, groupTarget = null;
       body.classList.add('byog-os-dragging');
+      function clearGroupHi() {
+        if (groupTarget && groupTarget.frame) groupTarget.frame.classList.remove('is-group-target');
+        groupTarget = null;
+      }
       function mv(ev) {
         if (!moved) {
           if (Math.abs(ev.clientX - sx) + Math.abs(ev.clientY - sy) < 3) return;
@@ -1595,13 +1651,29 @@
         app.geo.x = g0.x + ev.clientX - sx;
         app.geo.y = g0.y + ev.clientY - sy;
         place(app);
-        zone = snapZone(ev.clientX, ev.clientY);
+        if (OS && OS.wm) OS.wm.syncGroupGeometry(app);
+        clearGroupHi();
+        if (ev.shiftKey && OS && OS.wm && !app.pip) {
+          var hit = OS.wm.listWindows({ visible: true }).filter(function (w) {
+            if (w === app || w.pip) return false;
+            var tb = w.frame.querySelector('.byog-os-titlebar');
+            if (!tb) return false;
+            var r = tb.getBoundingClientRect();
+            return ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+          })[0];
+          if (hit) { groupTarget = hit; hit.frame.classList.add('is-group-target'); showSnap(null); zone = null; return; }
+        }
+        zone = app.pip ? null : snapZone(ev.clientX, ev.clientY);
         showSnap(zone);
       }
       function up() {
         body.classList.remove('byog-os-dragging');
         showSnap(null);
-        if (zone) { snapWin(app, zone); zone = null; }
+        var gt = groupTarget;
+        clearGroupHi();
+        if (gt && OS && OS.wm) { OS.wm.groupWindows(gt, app); }
+        else if (zone) { snapWin(app, zone); zone = null; }
+        else if (moved && OS && OS.wm) { OS.wm.saveBounds(app); }
         window.removeEventListener('pointermove', mv);
         window.removeEventListener('pointerup', up);
         window.removeEventListener('pointercancel', up);
@@ -1611,18 +1683,20 @@
       window.addEventListener('pointercancel', up);
     });
     grip.addEventListener('pointerdown', function (e) {
-      if (app.max || isNarrow()) return;
+      if (app.max || app.fullscreen || isNarrow()) return;
       e.preventDefault();
       var sx = e.clientX, sy = e.clientY, g0 = { w: app.geo.w, h: app.geo.h };
-      app.snapped = null; frame.removeAttribute('data-snap');
+      app.snapped = null; app.snapZone = null; frame.removeAttribute('data-snap');
       body.classList.add('byog-os-dragging');
       function mv(ev) {
         app.geo.w = Math.max(app.minW || 320, g0.w + ev.clientX - sx);
         app.geo.h = Math.max(app.minH || 220, g0.h + ev.clientY - sy);
         place(app);
+        if (OS && OS.wm) OS.wm.syncGroupGeometry(app);
       }
       function up() {
         body.classList.remove('byog-os-dragging');
+        if (OS && OS.wm) OS.wm.saveBounds(app);
         window.removeEventListener('pointermove', mv);
         window.removeEventListener('pointerup', up);
       }
@@ -1635,8 +1709,13 @@
       app.closeTok = null;
       if (!app.open) {
         app.open = true;
-        if (!app.geo) app.geo = defaultGeo(id);
+        if (OS && OS.wm) app.workspaceId = OS.wm.getActiveWorkspace().id;
+        if (!app.geo) {
+          if (!(OS && OS.wm && OS.wm.restoreBounds(app))) app.geo = defaultGeo(id);
+        }
         if (app.onOpen) app.onOpen();
+      } else if (OS && OS.wm && !OS.wm.isOnActiveWs(app) && !app.pip) {
+        OS.wm.switchWorkspace(app.workspaceId);
       }
       app.min = false;
       frame.hidden = false;
@@ -1665,6 +1744,7 @@
       try { SPECS[id].build(app, api); } catch (e) { winBody.textContent = 'This program could not start.'; }
     }
     bar.addEventListener('contextmenu', function (e) { e.preventDefault(); winMenu(app, e.clientX, e.clientY); });
+    if (OS && OS.wm) OS.wm.registerWindow(app);
     return app;
   }
   function defaultGeo(id) {
@@ -1681,6 +1761,7 @@
     return { x: Math.max(110, Math.round((W - mw) / 2) + 50), y: 24, w: mw, h: mh };
   }
   function focusWin(app) {
+    if (OS && OS.wm) { OS.wm.focus(app); return; }
     if (app.z !== zTop || !app.z) { zTop += 2; app.z = zTop; }
     if (zTop > 80) {
       var open = appList().sort(function (a, b) { return (a.z || 0) - (b.z || 0); });
@@ -1704,14 +1785,21 @@
     return r && r.width ? [r.left + r.width / 2, r.top + r.height / 2] : [vw() / 2, vh()];
   }
   function toggleMax(app) {
+    if (OS && OS.wm) { OS.wm.toggleMax(app); return; }
     app.max = !app.max;
     app.bMax.setAttribute('aria-label', (app.max ? 'Restore ' : 'Maximize ') + app.title);
     place(app); focusWin(app);
   }
-  function minimize(app) {
+  function minimize(app, quiet) {
     if (!app.open || app.min) return;
+    if (app.fullscreen && OS && OS.wm) OS.wm.exitFullscreen(app);
     app.min = true;
     if (app.confirmEl) app.confirmEl.hidden = true;
+    if (quiet) {
+      app.frame.hidden = true; sync(app);
+      if (OS && OS.events) OS.events.emit('window:minimize', { id: app.id, title: app.title });
+      return;
+    }
     sfx('min');
     animate(winEls(app), [{ transform: 'none', opacity: 1 }, { transform: 'scale(.12)', opacity: 0 }], 220, dockPoint(app), function () {
       if (!app.min) return; // restored again during the animation
@@ -1725,6 +1813,9 @@
     if (!app.open || app.closeTok) return;
     if (!force && app.beforeClose && app.beforeClose() === false) return;
     if (app.confirmEl) app.confirmEl.hidden = true;
+    if (app.fullscreen && OS && OS.wm) OS.wm.exitFullscreen(app);
+    if (app.pip && OS && OS.wm) OS.wm.exitPip(app);
+    if (app.groupId && OS && OS.wm) OS.wm.ungroupWindow(app.id);
     sfx('close');
     var tok = app.closeTok = {};
     animate(winEls(app), [{ transform: 'none', opacity: 1 }, { transform: 'scale(.96)', opacity: 0 }], 160, framePoint(app), function () {
@@ -1732,6 +1823,10 @@
       app.closeTok = null;
       app.open = false; app.min = false; app.frame.hidden = true;
       if (app.onClose) app.onClose();
+      if (app.isSecondary) {
+        if (OS && OS.wm) OS.wm.unregisterWindow(app.id);
+        if (app.frame && app.frame.parentNode) app.frame.parentNode.removeChild(app.frame);
+      }
       sync(app); focusNext(app);
       if (OS && OS.events) OS.events.emit('window:close', { id: app.id, title: app.title });
       if (OS && OS.a11y) OS.a11y.announce(app.title + ' closed');
@@ -1739,6 +1834,7 @@
   }
   // After a window goes away, focus the window under it, or the closed program's desktop icon.
   function focusNext(app) {
+    if (OS && OS.wm) { OS.wm.focusNext(app); return; }
     var a = document.activeElement;
     var lost = !a || a === body || app.frame.contains(a) || (app.id === 'portal' && site.contains(a)) || a.closest('[hidden]');
     var next = appList().filter(function (x) { return x && x !== app && x.open && !x.min; })
@@ -1747,6 +1843,12 @@
     else if (lost) { var ic = $('byog-os-icon-' + app.id); if (ic) ic.focus({ preventScroll: true }); }
   }
   function sync(app) {
+    if (OS && OS.wm) {
+      OS.wm.updateDockBadges(app.appId || app.id);
+      var vis = app.open && !app.min && OS.wm.isOnActiveWs(app) && !app.frame.classList.contains('is-group-hidden');
+      if (app.onVisibility) app.onVisibility(vis);
+      return;
+    }
     if (app.dockBtn) {
       app.dockBtn.classList.toggle('is-running', app.open);
       app.dockBtn.classList.toggle('is-min', app.open && app.min);
@@ -1754,6 +1856,7 @@
     if (app.onVisibility) app.onVisibility(app.open && !app.min);
   }
   function place(app) {
+    if (OS && OS.wm) { OS.wm.place(app); return; }
     if (!app.geo) return;
     var W = vw(), H = vh() - dockSpace();
     var f = app.frame.style;
@@ -1770,7 +1873,10 @@
     }
     if (app.onPlace) app.onPlace();
   }
-  function placeAll() { appList().forEach(function (a) { if (a && a.open) place(a); }); }
+  function placeAll() {
+    if (OS && OS.wm) { OS.wm.placeAll(); return; }
+    appList().forEach(function (a) { if (a && a.open) place(a); });
+  }
   function bodyRect(app) {
     var fr = app.frame.getBoundingClientRect(), bar = app.frame.querySelector('.byog-os-titlebar');
     var top = bar ? bar.getBoundingClientRect().bottom : fr.top;
