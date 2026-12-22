@@ -5,16 +5,16 @@
 (function () {
   'use strict';
   var KEY = 'byog-preload-wall', CLS = 'byog-preload-on';
-  var MIHOYO = 'Art by miHoYo / HoYoverse artists (all rights reserved)';
+  var MIHOYO = 'Honkai: Star Rail — © All rights reserved by miHoYo / HoYoverse';
   var OWNER = 'Photo by uiohjio';
   var WP_THUMBS = [null, 'img/wallpapers/wp01-thumb.jpg', 'img/wallpapers/wp02-thumb.jpg', 'img/wallpapers/wp03-thumb.jpg', 'img/wallpapers/wp04-thumb.jpg', 'img/wallpapers/wp05-thumb.jpg', 'img/wallpapers/wp06-thumb.jpg', 'img/wallpapers/wp07-thumb.jpg', 'img/wallpapers/wp08-thumb.jpg', 'img/wallpapers/wp09-thumb.jpg', 'img/wallpapers/wp10-thumb.jpg', 'img/wallpapers/wp11-thumb.jpg', 'img/wallpapers/wp12-thumb.jpg', 'img/wallpapers/wp13-thumb.jpg', 'img/wallpapers/wp14-thumb.jpg', 'img/wallpapers/wp15-thumb.jpg', 'img/wallpapers/wp16-thumb.jpg', 'img/wallpapers/wp17-thumb.jpg', 'img/wallpapers/wp18-thumb.jpg', 'img/wallpapers/wp19-thumb.jpg', 'img/wallpapers/field-thumb.jpg']; // literal paths so the offline build can embed them
   var LIST = [];
   for (var i = 1; i <= 19; i++) {
     var n = (i < 10 ? '0' : '') + i;
     LIST.push({ id: 'wp' + n, num: i, name: 'Wallpaper ' + i, thumb: WP_THUMBS[i],
-      credit: i <= 11 ? MIHOYO : i === 12 ? "Art by Myles O'Malley (Instagram)" : i === 17 ? 'Photo by a NASA Artemis II astronaut / NASA' : OWNER });
+      credit: i <= 11 ? MIHOYO : i === 12 ? "Art by Myles O'Malley (@myles_omalley on Instagram)" : i === 17 ? 'Christina Koch aboard Orion, Artemis II (Apr 2, 2026) — Credit: NASA' : OWNER });
   }
-  LIST.push({ id: 'field', num: 20, name: 'Field (default)', thumb: WP_THUMBS[20], credit: OWNER + ', default' });
+  LIST.push({ id: 'field', num: 20, name: 'Field (default)', thumb: WP_THUMBS[20], credit: OWNER + ' (default)' });
 
   function saved() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
   function find(id) { for (var j = 0; j < LIST.length; j++) if (LIST[j].id === id) return LIST[j]; return null; }

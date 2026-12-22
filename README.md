@@ -44,9 +44,11 @@ Settings › Wallpaper has 20 preloaded backgrounds to choose from:
 
 | # | File | Credit |
 |---|------|--------|
-| 1–11 | `img/wallpapers/wp01.jpg` – `wp11.jpg` | Art by miHoYo / HoYoverse artists (official game art; all rights belong to miHoYo) |
-| 12 | `img/wallpapers/wp12.jpg` | Art by Myles O'Malley (Instagram) |
+| 1–11 | `img/wallpapers/wp01.jpg` – `wp11.jpg` | *Honkai: Star Rail* artwork — © All rights reserved by miHoYo / COGNOSPHERE PTE. LTD. (HoYoverse) |
+| 12 | `img/wallpapers/wp12.jpg` | Art by Myles O'Malley ([@myles_omalley](https://www.instagram.com/myles_omalley/) on Instagram) |
 | 13–16 | `img/wallpapers/wp13.jpg` – `wp16.jpg` | Photo by uiohjio |
-| 17 | `img/wallpapers/wp17.jpg` | Photo by a NASA Artemis II astronaut (courtesy of NASA) |
+| 17 | `img/wallpapers/wp17.jpg` | NASA astronaut Christina Koch peering out an Orion cabin window at Earth during Artemis II (April 2, 2026) — Credit: [NASA](https://www.nasa.gov/centers-and-facilities/johnson/artemis-ii-mission-milestones-an-image-and-video-recap/) (public domain) |
 | 18–19 | `img/wallpapers/wp18.jpg` – `wp19.jpg` | Photo by uiohjio |
-| 20 | `img/wallpapers/field.jpg` | Photo by uiohjio, the default |
+| 20 | `img/wallpapers/field.jpg` | Photo by uiohjio (default) |
+
+*Honkai: Star Rail notice:* Other properties and any right, title, and interest thereof and therein (intellectual property rights included) not derived from *Honkai: Star Rail* belong to their respective owners.
