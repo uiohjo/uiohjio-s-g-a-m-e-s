@@ -46,7 +46,7 @@ Settings › Wallpaper has 20 preloaded backgrounds to choose from:
 |---|------|--------|
 | 1–11 | `img/wallpapers/wp01.jpg` – `wp11.jpg` | Art by miHoYo / HoYoverse artists (official game art; all rights belong to miHoYo) |
 | 12 | `img/wallpapers/wp12.jpg` | Art by Myles O'Malley (Instagram) |
-| 13–16 | `img/wallpapers/wp13.jpg` – `wp16.jpg` | Photo by Max (uiohjio) |
-| 17 | `img/wallpapers/wp17.jpg` | Photo by a NASA Artemis II astronaut / NASA |
-| 18–19 | `img/wallpapers/wp18.jpg` – `wp19.jpg` | Photo by Max (uiohjio) |
-| 20 | `img/wallpapers/field.jpg` | Photo by Max (uiohjio), the default |
+| 13–16 | `img/wallpapers/wp13.jpg` – `wp16.jpg` | Photo by uiohjio |
+| 17 | `img/wallpapers/wp17.jpg` | Photo by a NASA Artemis II astronaut (courtesy of NASA) |
+| 18–19 | `img/wallpapers/wp18.jpg` – `wp19.jpg` | Photo by uiohjio |
+| 20 | `img/wallpapers/field.jpg` | Photo by uiohjio, the default |
