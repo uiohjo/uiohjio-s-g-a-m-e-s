@@ -275,6 +275,7 @@ body.byog-os .byog-os-svg[data-w10i="terminal"] { background-image: url(../img/i
 body.byog-os .byog-os-svg[data-w10i="calculator"] { background-image: url(../img/icons/calculator.svg); }
 body.byog-os .byog-os-svg[data-w10i="library"] { background-image: url(../img/icons/package.svg); }
 body.byog-os .byog-os-svg[data-w10i="calendar"] { background-image: url(../img/icons/calendar.svg); }
+body.byog-os .byog-os-svg[data-w10i="vault"] { background-image: url(../img/icons/locked_with_key.svg); }
 body.byog-os .byog-os-svg[data-w10i="settings"] { background-image: url(../img/icons/settings_color.svg); }
 body.byog-os .byog-os-svg[data-w10i="about"] { background-image: url(../img/icons/information.svg); }
 body.byog-os .byog-os-svg[data-w10i="f-folder"] { background-image: url(../img/icons/file_folder.svg); }

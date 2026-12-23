@@ -5,7 +5,7 @@ Bring-your-own-game site plus a browser desktop. Static HTML/CSS/JS, no framewor
 - Primary branch: `BYOG`. GitHub Pages serves the live site (https://sueur.info/) from it, so **a push to BYOG is a production release**. Work on a feature branch; merge only with the owner's OK.
 - Approved scope: https://uiohjo-os-master-roadmap-and-ntei.pages.grok.bot/ (123 features, M3-M11). Expand a milestone's section to see its spec. It loads its content in an iframe, so use a real browser, not curl.
 - Order of authority: roadmap for future features, source code for what exists, README/DESIGN for intent (both predate M2-M6).
-- Status: M1-M8 and M8.5 (outside the roadmap: Browser as an actual browser) shipped. The browser server runs on the owner's own machine. M9 (security, sync) is in progress on the development branch: steps 1 and 2 (K1-K3, K6-K10) done; then K4, K11, K12; last K5 and K13, which need Worker and D1 changes and the owner's approval.
+- Status: M1-M8 and M8.5 (outside the roadmap: Browser as an actual browser) shipped. The browser server runs on the owner's own machine. M9 (security, sync) is in progress on the development branch: steps 1 to 3 (K1-K4, K6-K12) done; last K5 and K13, which need Worker and D1 changes and the owner's approval.
 
 ## Never break
 
@@ -44,6 +44,8 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 | Browser app (tabs, server connection, simple iframe view) | `js/byog-os-browser.js`, `browser-server/` |
 | `OS.privacy` (dashboard, what is recorded, clearing) | `js/byog-os-privacy.js` |
 | `OS.security` (passcode lock, permission checks, folder limits, questions before files and links open, suspicious files) | `js/byog-os-security.js`, `css/byog-os-security.css` |
+| `OS.vault` (encryption, the Vault program for `.vault` files) | `js/byog-os-vault.js` |
+| `OS.backup` (`.byog-backup`: make, read, restore) | `js/byog-os-backup.js`, `js/byog-zip.js` |
 | `OS.time` (region, first weekday, second clock), `OS.power` (sleep, keep awake), `OS.version`, `OS.startup`, `OS.tasks` (in-page background jobs) | `js/byog-os-system.js` |
 | `OS.care` (storage use and cleanup, health check, report, restore points, reset) | `js/byog-os-care.js` |
 | `OS.history`, file operations | `js/byog-os-files-ops.js` |
@@ -70,9 +72,9 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 - Settings: everything comes from `PAGES` in `js/byog-os-settings-app.js`; a program adds its own controls with `settings: [...]` in its `registerApp`. Both then show up in Settings search and global search. Open one place with `OS.registry.open('settings', 'set:<item>' | 'app:<program>' | 'page:<id>' | '<Section title>')`. A test opens every entry.
 - `OS.version.build` must equal `VERSION` in `sw.js` (a test checks). `OS.version.os` is `2.<milestone>`.
 - A program's description, tags, version, `capabilities`, `required`, `uses` (browser features) and `data` (what a reset clears) are in its registry descriptor; the built-in ones are listed in `ABOUT` in `js/byog-os-library.js`. A test fails when one is missing.
-- Ask `OS.security.checkPermission(appId, cap, { path, write })` before a program uses files, the internet, the clipboard or opens others (`automation`); it combines `OS.grants` with the folder limits.
+- Ask `OS.security.checkPermission(appId, cap, { path, write })` before a program uses files, the internet, the clipboard or opens others (`automation`); it combines `OS.grants` with the folder limits. Built-in programs start allowed, all others start with nothing; only `ABOUT` decides what is built in. Grants stay on the device.
 - Folder limits are in `apps.paths` by node id, never by path: a renamed folder stays allowed. Terminal reaches files only through `OS.security.guardFS('terminal')`; paths from web apps go through `place()` and `may()`.
-- A new list of what someone did needs an entry in `LISTS` in `js/byog-os-privacy.js`, and asks `OS.privacy.records(kind)` before it writes. Built-in programs start allowed, all others start with nothing; only `ABOUT` decides what is built in. Grants stay on the device.
+- A new list of what someone did needs an entry in `LISTS` in `js/byog-os-privacy.js`, and asks `OS.privacy.records(kind)` before it writes.
 - Web apps: registry ids start with `web-`. They run in two nested frames with sandbox `allow-scripts allow-forms` and a strict CSP on the outer one; the CSP is what keeps an app from sending data out by navigating, so never drop a rule from `policy()` or add `allow-same-origin`, popups or top navigation. Every request goes through `OPS`, which checks the sender frame and `OS.grants` on the page's side. Package values are untrusted: use only what `clean()` returns.
 - Web apps load from IndexedDB after the page: wait for `OS.webapps.ready`. They come and go while the desktop runs, so do not cache `OS.registry.list()`. They stay on the device; pins and favorites sync.
 - Marketplace: edit `apps/src/<id>/`, raise `version`, run `python3 apps/build.py`, add a new package to `sw.js`. The format is in `apps/README.md`. A test fails when a package does not match its source.
@@ -81,6 +83,9 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 - Passcode: a hash in `byog-os-passcode`, on this device only. Never make it a preference (restore points and sync would carry it). Locking hides and blocks every child of `body`; only `#byog-os-passcode` and `#byog-os-w10-lock` stay. It covers the screen and encrypts nothing.
 - Files coming in go through `OS.security.vet(files)`, HTML that runs through `mayRun(node)`, new browser tabs through `openOutside(url)`. Show an HTML file with `OS.security.frame()`; never give a preview `allow-scripts`.
 - A repeating job in the page registers with `OS.tasks.add()` and checks `OS.tasks.on(id)`.
+- Encryption: always through `OS.vault.seal()`/`open()`. Never store, sync or log a passphrase, a key or decrypted content; the header layout and the format of `.vault` files must keep opening old ones.
+- Backup: new storage of something people made also belongs in `make()`, `read()` and `restore()` in `js/byog-os-backup.js`. A backup can come from anyone: `read()` checks every value, and permissions, `security.*`, sign-ins and the browser server's code never go in or come out.
+- Sync belongs to one account at a time (`byog-os-sync-owner`). When the owner changes, everything remembered about the new account here is dropped, and the previous account's items are held (`rev: -1`), never uploaded. Removing them is always the person's choice (`askMove`, `OS.care.leave`).
 - Wiping local data while signed in syncs as "deleted" and empties the account too. `OS.care.resetDevice()` signs out and cuts sync off first. An open game writes its save on page close, so stop it before clearing saves.
 - A new IndexedDB database must be added to `DBS` in `js/byog-os-care.js`, or erase and the storage overview miss it. Never open a database just to look: that creates it empty and breaks its owner.
 - A preference holding something people made (not a choice) belongs in `KEEP` there, or a settings reset deletes it.

@@ -187,6 +187,7 @@
     ] },
     { id: 'storage', t: 'Storage', d: 'Space used, cleanup, offline copy', secs: [
       { t: 'Space used', keywords: 'storage disk cleanup free clear quota', items: [{ build: function (box, ctx) { OS.care.storageUI(box, ctx); }, finds: [['Empty Trash', '[data-part="trash"]', 'cleanup delete'], ['Clear stored games', '[data-part="games"]', 'cleanup recent'], ['Clear saved progress', '[data-part="saves"]', 'cleanup game saves'], ['Rebuild the offline copy', '[data-part="offline"]', 'cache cleanup service worker'], ['Largest files', '.byog-os-care-big', 'big cleanup']] }] },
+      { t: 'Full backup', keywords: 'export save copy zip encrypted', items: [{ build: function (box, ctx) { OS.backup.ui(box, ctx); }, finds: [['Make a backup', '#byog-os-set-backup', 'export save everything encrypt'], ['Restore a backup', '#byog-os-set-restore', 'import load recover']] }] },
       { t: 'Storage', keywords: 'space disk', items: [{ build: storagePart, finds: [['Download offline version', '#byog-os-set-offline', 'copy file'], ['Reset Files', '#byog-os-set-resetfiles', 'delete erase']] }] }
     ] },
     { id: 'about', t: 'About', d: 'Version, health check, reset', secs: [
@@ -297,7 +298,7 @@
   var TEXT_KEYS = ['theme.accent', 'theme.window', 'icons.pack', 'pointer.pack', 'font.family', 'lock.wallpaper', 'boot.style', 'sound.pack', 'region.format', 'region.weekStart', 'clock.second', 'calendar.remind'];
   var FLAG_KEYS = ['clock24', 'widget', 'dnd', 'theme.auto', 'editor.wrap', 'editor.spellcheck'];
   function backupPart(box, ctx) {
-    box.appendChild(h('p', 'byog-os-set-note', 'Save your desktop look and preferences to a file, or load them on another browser. Files and game saves are not included.'));
+    box.appendChild(h('p', 'byog-os-set-note', 'Save your desktop look and preferences to a file, or load them on another browser. Files and game saves are not included; Storage has a full backup.'));
     var ex = btn('Export settings', null, function () {
       var o = { app: 'uiohjo-os-desktop', version: 1, sfx: A.sfxOn() };
       ['theme', 'wall', 'theme.apps', 'theme.profiles'].concat(TEXT_KEYS, FLAG_KEYS).forEach(function (k) { var v = A.get(k); if (v !== undefined) o[k] = v; });

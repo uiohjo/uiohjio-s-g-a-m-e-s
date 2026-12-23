@@ -2141,6 +2141,7 @@
         items.push({ label: 'Move to folder\u2026', fn: function () { OS.a11y.openTransferDialog({ mode: 'move', paths: selPaths, defaultDir: parent(n.path) }); } });
         items.push({ label: 'Copy to folder\u2026', fn: function () { OS.a11y.openTransferDialog({ mode: 'copy', paths: selPaths, defaultDir: parent(n.path) }); } });
       }
+      if (OS && OS.vault && !selPaths.some(function (p) { return p === '/Desktop' || p === '/' || FS.isTrashed(p); })) items.push({ label: 'Add to a vault\u2026', fn: function () { OS.registry.open('vault', { add: selPaths }); } });
       items.push({ label: multi ? 'Batch Properties & Tags\u2026' : 'Properties & Tags\u2026', fn: function () { openProperties(selPaths); } });
       if (!selPaths.some(function (p) { return p === '/Desktop' || p === '/'; })) {
         items.push('-');

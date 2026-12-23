@@ -1011,6 +1011,13 @@
     });
   }
 
+  function putLayout(snap) { // one that was saved before (a backup)
+    return openLayoutDb().then(function (db) {
+      if (!db) { var map = readFallbackLayouts(); map[snap.name] = snap; writeFallbackLayouts(map); return; }
+      return new Promise(function (yes, no) { var tx = db.transaction(LAYOUT_STORE, 'readwrite'); tx.objectStore(LAYOUT_STORE).put(snap); tx.oncomplete = function () { yes(); }; tx.onerror = tx.onabort = function () { no(new Error('The layout could not be saved.')); }; });
+    });
+  }
+
   function listLayouts() {
     return openLayoutDb().then(function (db) {
       if (!db) {
@@ -1210,6 +1217,7 @@
     saveLayout: saveLayout,
     loadLayout: loadLayout,
     listLayouts: listLayouts,
+    putLayout: putLayout,
     deleteLayout: deleteLayout,
     exportLayout: exportLayout,
     importLayout: importLayout

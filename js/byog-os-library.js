@@ -38,6 +38,7 @@
     calculator: { shelf: 'Tools', tags: ['math'], description: 'Adds, subtracts, multiplies and divides.' },
     browser: { shelf: 'Tools', tags: ['web', 'internet', 'files'], description: 'Opens web pages in tabs, with search, bookmarks and history. With a browser server of your own it opens every site.', capabilities: ['web', 'files', 'clipboard'], online: true, data: { prefs: ['browser.'], storage: ['byog-os-browser-bookmarks-v1', 'byog-os-browser-history-v1', 'byog-os-browser-server-v1'], note: 'its bookmarks, its history and the connection to your browser server' } },
     calendar: { shelf: 'Work', tags: ['events', 'reminders', 'files'], description: 'Events and reminders, kept as calendar files in your Documents.', capabilities: ['files', 'web'], required: ['files'], uses: [STORE], data: { prefs: ['calendar.'], storage: ['byog-os-calendar-reminded'] } },
+    vault: { shelf: 'Tools', tags: ['security', 'files'], description: 'Keeps files encrypted behind a passphrase only you know.', capabilities: ['files'], required: ['files'], uses: [STORE] },
     settings: { shelf: 'System', tags: ['settings'], description: 'Every setting of the desktop and its programs.' },
     library: { shelf: 'System', tags: ['programs', 'permissions'], description: 'All programs in one place: what they do, what they may use, and how to fix them.' },
     about: { shelf: 'System', tags: ['credits'], description: 'Credits, licenses and a short overview.' }

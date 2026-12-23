@@ -114,6 +114,7 @@
     put(sessionStorage, OPEN, null);
     if (locked) return true;
     locked = true;
+    OS.events.emit('security:lock', {});
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(function () {});
     if (el) el.remove();
@@ -427,7 +428,7 @@
   if (OS.keys && OS.keys.registerCommand) OS.keys.registerCommand({ id: 'os.lock', title: 'Lock', category: 'System', defaultChord: 'Alt+L', scope: 'global', allowInInput: true, run: function () { OS.power.sleep(); } });
   OS.security = Object.freeze({
     lock: lock, isLocked: function () { return locked; }, hasPasscode: hasPasscode, guard: guard, relock: relock, focus: focus, passcodeUI: passcodeUI,
-    inspect: inspect, vet: vet, mayRun: mayRun, mayDownload: mayDownload, frame: frame, view: view, openOutside: openOutside,
+    ask: askOver, inspect: inspect, vet: vet, mayRun: mayRun, mayDownload: mayDownload, frame: frame, view: view, openOutside: openOutside,
     checkPermission: checkPermission, guardFS: guardFS, scoped: scoped, foldersUI: foldersUI, dropRule: dropRule, roots: roots, mayChange: function (id) { return !rule(id).read; }, forgetAllowed: forgetAllowed
   });
 })();

@@ -1865,10 +1865,11 @@
     if (OS && OS.wm) { OS.wm.placeAll(); return; }
     appList().forEach(function (a) { if (a && a.open) place(a); });
   }
+  // Offsets, not getBoundingClientRect: that would measure a window that is still growing, and the page over it would jump at the next press.
   function bodyRect(app) {
-    var fr = app.frame.getBoundingClientRect(), bar = app.frame.querySelector('.byog-os-titlebar');
-    var top = bar ? bar.getBoundingClientRect().bottom : fr.top;
-    return { l: fr.left + 1, t: top, w: fr.width - 2, h: fr.bottom - top - 1 };
+    var f = app.frame, bar = f.querySelector('.byog-os-titlebar'), up = f.offsetParent ? f.offsetParent.getBoundingClientRect() : { left: 0, top: 0 };
+    var l = up.left + f.offsetLeft, t = up.top + f.offsetTop, top = bar ? t + f.clientTop + bar.offsetTop + bar.offsetHeight : t;
+    return { l: l + 1, t: top, w: f.offsetWidth - 2, h: t + f.offsetHeight - top - 1 };
   }
   function setVars(prefix, app) {
     var r = bodyRect(app), s = body.style;

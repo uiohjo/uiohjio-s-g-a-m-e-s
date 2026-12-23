@@ -112,7 +112,7 @@
     var id = 'file-' + (title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'app');
     return open(JSON.stringify({ format: FORMAT, id: id, name: title, version: '1.0', description: 'Added from ' + words(name, 80) + '.', html: text }), { kind: 'file', page: true });
   }
-  function fromText(from) { return from.kind === 'market' ? 'the marketplace' : from.kind === 'link' ? new URL(from.url).host : 'A file you added'; }
+  function fromText(from) { return from.backup ? 'a backup' : from.kind === 'market' ? 'the marketplace' : from.kind === 'link' ? new URL(from.url).host : 'A file you added'; }
 
   // ===================== Install, update, remove =====================
   function iconOf(m) { return m.icon ? '<image width="24" height="24" href="' + m.icon + '"/>' : OS.icons.app; } // the pattern in goodIcon() leaves no way out of the quotes
@@ -154,6 +154,17 @@
       if (x !== 'yes') return null;
       return (old ? shut(id) : Promise.resolve()).then(function () { return write(pkg); }).then(function () { OS.library.log(id, (old ? 'Replaced with version ' : 'Installed version ') + m.version + ' from ' + (pkg.from.kind === 'file' ? 'a file' : fromText(pkg.from))); return id; });
     });
+  }
+  // From a backup, which anyone could have made: checked like a new package, and nothing in it is allowed anything yet.
+  function adopt(a, over) {
+    var m = clean(Object.assign({}, a.m, { format: FORMAT })), id = PRE + m.id, f = a.from && typeof a.from === 'object' ? a.from : {}, data = Object.create(null);
+    var from = f.kind === 'market' ? { kind: 'market', backup: true } : f.kind === 'link' ? { kind: 'link', url: goodLink(f.url), backup: true } : { kind: 'file', backup: true };
+    if (typeof a.html !== 'string' || !a.html.trim() || a.html.length > MAX_HTML) return Promise.reject(new Error('The app is damaged.'));
+    if (apps[id] && !over) return Promise.resolve();
+    var no = R.list().some(function (d) { return d.id !== id && d.title.toLowerCase() === m.name.toLowerCase(); });
+    if (no) return Promise.reject(new Error('There is already a program with that name.'));
+    data = dict(a.data && typeof a.data === 'object' ? a.data : null);
+    return hash(a.html).then(function (g) { return write({ m: m, html: a.html, hash: g, from: from }); }).then(function () { return tx('data', 'readwrite', function (s) { if (sizeOf(data) <= MAX_DATA) s.put(Object.assign({}, data), m.id); }); });
   }
   function remove(id) {
     var rec = apps[id];
@@ -568,7 +579,7 @@
   }).catch(function () {});
   OS.webapps = Object.freeze({
     ready: ready, has: has, from: function (id) { return apps[id] ? fromText(apps[id].from) : ''; }, canUpdate: function (id) { return !!apps[id] && apps[id].from.kind !== 'file'; }, folder: function (id) { return FOLDER + '/' + folder(id); },
-    install: install, remove: remove, checkUpdate: checkUpdate, askUpdate: askUpdate, update: update, clearData: clearData, problems: problems, mend: mend, market: market, pickFile: function (win, name) { return pick({ win: win, name: name }); },
+    install: install, remove: remove, checkUpdate: checkUpdate, askUpdate: askUpdate, update: update, clearData: clearData, problems: problems, mend: mend, market: market, adopt: adopt, settle: flush, pickFile: function (win, name) { return pick({ win: win, name: name }); },
     stop: function () { stopped = true; frames.slice().forEach(function (f) { f.el.remove(); }); frames.length = 0; }
   });
 })();

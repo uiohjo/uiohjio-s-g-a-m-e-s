@@ -551,6 +551,38 @@
     var putsNow = Object.keys(staged).filter(function (p) { return fs[p] !== staged[p]; }).map(function (p) { return staged[p]; });
     return commitNodes(putsNow, Object.keys(removed));
   };
+  // Restoring a backup (byog-os-backup.js), in one step. replace: Files becomes exactly these nodes. Otherwise nothing here is
+  // touched: a file that differs goes next to the one here, as "name (backup)".
+  FS.restoreTree = function (nodes, replace) {
+    var puts = [], same = 0, added = 0, made = {}, to = {}, depth = function (p) { return p === '/' ? 0 : p.split('/').length; };
+    function copy(n, path, id) {
+      var m = { id: id, path: path, type: n.type, mtime: n.mtime }, k = cloneMeta(n.meta);
+      if (n.type !== 'dir') { m.mime = n.mime; m.data = n.data; added++; if (m.data.length > MAX_STORED) throw new Error(base(path) + ' is too big for Files.'); }
+      if (k) m.meta = k;
+      puts.push(m); made[path] = m;
+    }
+    nodes = nodes.slice().sort(function (a, b) { return depth(a.path) - depth(b.path); });
+    if (replace) {
+      nodes.forEach(function (n) { copy(n, n.path, n.id); });
+      ['/', '/Desktop'].forEach(function (p) { if (!made[p]) copy(fs[p] || { type: 'dir', mtime: now() }, p, entryId()); });
+      return commitNodes(puts, Object.keys(fs).filter(function (p) { return !made[p]; })).then(function () { return { added: added, same: 0 }; });
+    }
+    var ids = {}; Object.keys(fs).forEach(function (p) { ids[fs[p].id] = 1; });
+    nodes.forEach(function (n) {
+      if (n.path === '/') { to['/'] = '/'; return; }
+      var dir = to[parent(n.path)], p = norm(base(n.path), dir), old = fs[p] || made[p];
+      if (old && old.type === n.type && (n.type === 'dir' || (old.data === n.data && old.mime === n.mime))) { to[n.path] = p; if (n.type !== 'dir') same++; return; }
+      if (old) {
+        var b = base(p), e = n.type === 'dir' ? -1 : b.lastIndexOf('.'), stem = e > 0 ? b.slice(0, e) : b, x = e > 0 ? b.slice(e) : '', c;
+        for (var i = 1; fs[p] || made[p]; i++) {
+          p = norm(stem + ' (backup' + (i > 1 ? ' ' + i : '') + ')' + x, dir); c = fs[p];
+          if (c && c.type === 'file' && n.type === 'file' && c.data === n.data) { same++; return; } // restored before
+        }
+      }
+      to[n.path] = p; copy(n, p, ids[n.id] ? entryId() : n.id);
+    });
+    return commitNodes(puts, [], puts.map(function (n) { return n.path; })).then(function () { return { added: added, same: same }; });
+  };
   function fsLoaded() { fsReady = true; var w = fsWaiters; fsWaiters = []; w.forEach(function (f) { try { f(); } catch (e) {} }); emit(); }
   var frecencyMap = Object.create(null);
   function frecencyScore(rec) {
@@ -729,6 +761,7 @@
   // ----- H4: which program opens a file -----
   function typeOf(n) {
     var k = kind(n);
+    if (ext(n.path) === 'vault') return 'application/x-uiohjo-vault';
     if (k === 'game') return 'text/html';
     if (ext(n.path) === 'ics' || n.mime === 'text/calendar') return 'text/calendar';
     if (k === 'image') return 'image/*';
@@ -766,6 +799,7 @@
       A.open('settings', 'Themes and profiles');
       window.BYOG_OS_KERNEL.looks.offer(/^data:/.test(n.data) ? atob(n.data.slice(n.data.indexOf(',') + 1)) : n.data);
     }
+    else if (ext(n.path) === 'vault') A.open('vault', { path: n.path });
     else if (ext(n.path) === 'ics' || n.mime === 'text/calendar') A.open('calendar', { path: n.path });
     else if (k === 'game' && how !== 'edit') playNode(n);
     else if (k === 'text' || k === 'game') A.open('editor', { path: n.path });

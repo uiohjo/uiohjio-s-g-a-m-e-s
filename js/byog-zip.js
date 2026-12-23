@@ -48,13 +48,26 @@
     return out.join('/');
   }
 
-  async function inflateRaw(bytes) {
+  var CRC = null;
+  function crc32(b) {
+    if (!CRC) { CRC = new Uint32Array(256); for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; CRC[n] = c; } }
+    var x = -1; for (var i = 0; i < b.length; i++) x = CRC[(x ^ b[i]) & 255] ^ (x >>> 8);
+    return (x ^ -1) >>> 0;
+  }
+  // `max`: stop as soon as more than that comes out, whatever the archive says about itself.
+  async function inflateRaw(bytes, max) {
     if (typeof DecompressionStream !== 'function') throw ZipError('This browser cannot unpack .zip files. Please load the game as a single .html file.');
     var stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    return new Uint8Array(await new Response(stream).arrayBuffer());
+    if (max == null) return new Uint8Array(await new Response(stream).arrayBuffer());
+    var out = new Uint8Array(max), at = 0, r = stream.getReader(), x;
+    while (!(x = await r.read()).done) { if (at + x.value.length > max) { r.cancel().catch(function () {}); throw ZipError('This .zip archive is damaged.'); } out.set(x.value, at); at += x.value.length; }
+    if (at !== max) throw ZipError('This .zip archive is damaged.');
+    return out;
   }
 
-  async function readZip(buffer) {
+  // `own` (read() below): the caller's limits, every file kept whatever its name, and sizes and checksums verified.
+  async function readZip(buffer, own) {
+    var LIMITS = own || window.BYOGZip.LIMITS;
     var view = new DataView(buffer);
     var u8 = new Uint8Array(buffer);
     if (buffer.byteLength > LIMITS.maxZipBytes) throw ZipError('This .zip is too large (limit ' + Math.round(LIMITS.maxZipBytes / 1048576) + ' MB).');
@@ -74,7 +87,7 @@
     var dec = new TextDecoder('utf-8');
     for (var n = 0; n < count; n++) {
       if (p + 46 > buffer.byteLength || view.getUint32(p, true) !== 0x02014b50) throw ZipError('This .zip archive is damaged.');
-      var flags = view.getUint16(p + 8, true);
+      var cd = p, flags = view.getUint16(p + 8, true);
       var method = view.getUint16(p + 10, true);
       var csize = view.getUint32(p + 20, true);
       var usize = view.getUint32(p + 24, true);
@@ -89,7 +102,7 @@
       if (rawName.endsWith('/')) continue;
       var name = normalizePath(rawName);
       if (name === null || name === '') continue;
-      if (/(^|\/)__MACOSX\//.test(name) || /(^|\/)\.DS_Store$/.test(name)) continue;
+      if (!own && /(^|\/)__MACOSX\//.test(name) || !own && /(^|\/)\.DS_Store$/.test(name)) continue;
       if (method !== 0 && method !== 8) throw ZipError('This .zip uses an unsupported compression method.');
       if (csize === 0xffffffff || usize === 0xffffffff || localOff === 0xffffffff) throw ZipError('Zip64 archives are not supported.');
       total += usize;
@@ -104,11 +117,38 @@
       var out;
       if (method === 0) out = data.slice();
       else {
-        try { out = await inflateRaw(data); } catch (e) { if (e && e.byogZip) throw e; throw ZipError('This .zip archive is damaged.'); }
+        try { out = await inflateRaw(data, own ? usize : null); } catch (e) { if (e && e.byogZip) throw e; throw ZipError('This .zip archive is damaged.'); }
       }
+      if (own && (out.length !== usize || crc32(out) !== view.getUint32(cd + 16, true) || files.has(name))) throw ZipError('This .zip archive is damaged.');
       files.set(name, out);
     }
     return files;
+  }
+
+  // Makes a .zip of [{ name, data: Uint8Array, store: true when it is packed already }]. Gives its bytes.
+  async function write(entries) {
+    var parts = [], dir = [], at = 0, enc = new TextEncoder(), d = new Date();
+    var time = d.getHours() << 11 | d.getMinutes() << 5 | d.getSeconds() >> 1, day = (d.getFullYear() - 1980) << 9 | (d.getMonth() + 1) << 5 | d.getDate();
+    if (entries.length > 65000) throw ZipError('There are too many files for one .zip.');
+    for (var i = 0; i < entries.length; i++) {
+      var e = entries[i], name = enc.encode(e.name), body = e.data, method = 0;
+      if (!e.store && body.length > 200 && typeof CompressionStream === 'function') {
+        var small = new Uint8Array(await new Response(new Blob([body]).stream().pipeThrough(new CompressionStream('deflate-raw'))).arrayBuffer());
+        if (small.length < body.length) { body = small; method = 8; }
+      }
+      var h = new DataView(new ArrayBuffer(46)); // the record in the directory; bytes 4 to 30 are the same in the local header
+      h.setUint32(0, 0x02014b50, true); h.setUint16(4, 20, true); h.setUint16(6, 20, true); h.setUint16(8, 0x800, true); h.setUint16(10, method, true); h.setUint16(12, time, true); h.setUint16(14, day, true);
+      h.setUint32(16, crc32(e.data), true); h.setUint32(20, body.length, true); h.setUint32(24, e.data.length, true); h.setUint16(28, name.length, true); h.setUint32(42, at, true);
+      var l = new Uint8Array(30); l.set([0x50, 0x4b, 3, 4]); l.set(new Uint8Array(h.buffer, 6, 24), 4);
+      parts.push(l, name, body); dir.push(new Uint8Array(h.buffer), name);
+      at += 30 + name.length + body.length;
+      if (at > 0xf0000000) throw ZipError('That is too much for one .zip.');
+    }
+    var size = dir.reduce(function (n, x) { return n + x.length; }, 0), end = new DataView(new ArrayBuffer(22));
+    end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true); end.setUint32(12, size, true); end.setUint32(16, at, true);
+    var out = new Uint8Array(at + size + 22), p = 0;
+    parts.concat(dir, [new Uint8Array(end.buffer)]).forEach(function (x) { out.set(x, p); p += x.length; });
+    return out;
   }
 
   var isHtml = function (n) { return /\.html?$/i.test(n); };
@@ -665,5 +705,5 @@
     return buildHtml(files, entry);
   }
 
-  window.BYOGZip = Object.freeze({ unpack: unpack, LIMITS: LIMITS });
+  window.BYOGZip = Object.freeze({ unpack: unpack, LIMITS: LIMITS, read: readZip, write: write });
 })();

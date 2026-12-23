@@ -175,10 +175,12 @@
     if (!user) return Promise.resolve();
     if (busy) { again = true; return Promise.resolve(); }
     busy = true; again = false;
-    var u = user, st = readState(u), first = !st, owner = ls(OWNER_KEY) || '';
+    var u = user, owner = ls(OWNER_KEY) || '', moved = !!owner && owner !== u;
+    // After another account was here, what this browser remembers about this one is out of date: nothing counts as deleted here.
+    var st = moved ? null : readState(u), first = !st;
     var items = st ? st.items : {};
     var remote = {}, L = null, copied = 0;
-    return call('/desktop', 'GET').then(function (r) {
+    return (moved && !settledFor[u] ? askMove(u, owner) : Promise.resolve()).then(function () { return call('/desktop', 'GET'); }).then(function (r) {
       if (r.status === 404) { featuresOk = false; throw new Error('off'); }
       if (!r.ok) throw new Error(r.data.error || 'Could not reach your account desktop.');
       featuresOk = true;
@@ -189,10 +191,10 @@
     }).then(function (loc) {
       if (user !== u) throw new Error('switched');
       L = loc;
-      // A different account synced this browser before: its items here stay here but are not uploaded.
-      if (first && owner && owner !== u) {
+      // A different account synced this browser before: its items here stay here but are not uploaded, not even when they changed since.
+      if (moved) {
         var prev = readState(owner);
-        if (prev) Object.keys(L).forEach(function (id) { var p = prev.items[id]; if (p && p.fp === L[id].fp) items[id] = { rev: -1, fp: L[id].fp }; });
+        if (prev) Object.keys(L).forEach(function (id) { var p = prev.items[id], R = remote[id]; if (p && (p.fp === L[id].fp || !R || R.deleted)) items[id] = { rev: -1, fp: L[id].fp }; });
       }
       var push = [], need = [], cmp = [];
       var ids = {};
@@ -274,16 +276,42 @@
       if (user !== u) return;
       writeState(u, { v: 1, items: items });
       lsPut(OWNER_KEY, u);
+      if (moved) lsPut(STATE_PREFIX + owner, null);
       lastOk = Date.now(); lastErr = '';
       if (first && !welcomed[u]) { welcomed[u] = 1; D.sync.notify('Desktop synced', 'Your desktop settings and files are saved to your account (' + u + ').'); }
     }).catch(function (e) {
       var m = e && e.message;
-      if (m !== 'off' && m !== 'switched') lastErr = m || 'Sync failed.';
+      if (m === 'wait') again = true; else if (m !== 'off' && m !== 'switched') lastErr = m || 'Sync failed.';
       if (user === u && st) writeState(u, { v: 1, items: items });
     }).then(function () {
       busy = false;
       announce();
-      if (again && user) schedule(300);
+      if (again && user) schedule(moved && !settledFor[u] ? 2000 : 300);
+    });
+  }
+  // The desktop here came from another account: ask before anything of this one comes in. Dismissing keeps everything.
+  var settledFor = {};
+  function askMove(u, owner) {
+    var OS = window.BYOG_OS_KERNEL, prev = readState(owner), fs = FS();
+    if (!prev || !fs) return Promise.resolve();
+    return local().then(function (L) {
+      var theirs = Object.keys(prev.items).filter(function (id) { var p = prev.items[id], l = L[id]; return l && p.rev > 0 && p.fp === l.fp && !(l.kind === 'file' && fs.isSeed(l.node)); });
+      if (!theirs.some(function (id) { return id.indexOf('settings:') !== 0; })) return;
+      if (D.phase() !== 'desktop' || OS.security.isLocked()) throw new Error('wait');
+      return OS.security.ask({ title: 'This desktop was used with another account', text: 'Files and shortcuts of the account that was signed in before are still in this browser.\n\nShow only mine: they are removed here, and that account keeps its copy. Anything it had not saved yet stays.\nKeep both: they stay here and are not added to the account you use now.',
+        choices: [{ id: 'mine', label: 'Show only mine', primary: true }, { id: 'both', label: 'Keep both' }] }).then(function (x) {
+        if (user !== u) throw new Error('switched');
+        if (x !== 'mine') { settledFor[u] = 1; return; }
+        return local().then(function (now) {
+          var go = theirs.filter(function (id) { return now[id] && now[id].fp === prev.items[id].fp; }), sc = SC();
+          applying = true;
+          return fs.syncApply([], go.filter(function (id) { return id.indexOf('file:') === 0; }).map(function (id) { return id.slice(5); })).then(function () {
+            if (prev.items['settings:desktop']) { D.sync.applySettings({}); D.sync.setSfx(true); }
+            if (prev.items['settings:icons']) D.sync.applyIcons(null);
+            return Promise.all(go.filter(function (id) { return id.indexOf('shortcut:') === 0; }).map(function (id) { return sc && sc.del(id.slice(9)); }));
+          }).then(function () { applying = false; settledFor[u] = 1; }, function (e) { applying = false; throw e; });
+        });
+      });
     });
   }
   function pushAll(list, now, items, remote) {
@@ -361,9 +389,20 @@
       if (!lastOk) return 'Account sync: syncing your desktop with ' + user + '\u2026';
       return 'Account sync: your settings, Files and game shortcuts are saved to ' + user + '. Last synced ' + new Date(lastOk).toLocaleTimeString(window.BYOG_OS_KERNEL.time.locale(), { hour: 'numeric', minute: '2-digit' }) + '.';
     },
-    now: function () { return run(); }
+    now: function () { return run(); },
+    // Names of files and shortcuts here that the account does not have in this form: too big, not sent yet, or another account's.
+    unsaved: function () {
+      var st = user && readState(user);
+      return local().then(function (L) {
+        return Object.keys(L).filter(function (id) { var l = L[id], s = st && st.items[id]; return l.kind !== 'settings' && !(l.kind === 'file' && (l.node.type === 'dir' || FS().isSeed(l.node))) && !(s && s.rev > 0 && s.fp === l.fp); }).map(function (id) { var l = L[id]; return l.sc ? l.sc.name : l.key.slice(l.key.lastIndexOf('/') + 1); });
+      });
+    }
   });
 
+  window.addEventListener('byog:account-deleted', function (e) {
+    var u = String(e.detail && e.detail.username || '').toLowerCase();
+    lsPut(STATE_PREFIX + u, null); if (ls(OWNER_KEY) === u) lsPut(OWNER_KEY, null);
+  });
   window.addEventListener('byog:account', function (e) { setUser(e && e.detail ? e.detail.user : null); });
   if (window.BYOGAccounts && window.BYOGAccounts.user) setUser(window.BYOGAccounts.user());
   function hookLater() {

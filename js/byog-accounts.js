@@ -327,7 +327,13 @@
         }, function () { setError('Could not reach the account server. Try again later.'); })
         .then(function () { busy(false); });
     });
-    out.addEventListener('click', function () {
+    // On the desktop: ask what happens to the files here. Gives false when it is cancelled or done there.
+    function leaving(everywhere) {
+      var OS = window.BYOG_OS_KERNEL;
+      return OS && OS.care && document.body.classList.contains('byog-os-desk') ? OS.care.leave(everywhere) : Promise.resolve(true);
+    }
+    out.addEventListener('click', async function () {
+      if (!(await leaving(false))) return;
       out.disabled = true;
       request('/logout', 'POST', {}).then(function () {}, function () {}).then(function () {
         storeToken('');
@@ -405,6 +411,7 @@
         .then(function (r) {
           delIn.value = '';
           if (r.ok && r.data.ok) {
+            var gone = user && user.username;
             storeToken('');
             user = null;
             mode = 'signin';
@@ -412,6 +419,7 @@
             resetSubForms();
             render();
             announce();
+            window.dispatchEvent(new CustomEvent('byog:account-deleted', { detail: { username: gone } })); // what is here belongs to nobody's account now
             open(false);
             btn.focus();
           } else if (!sessionGone(r)) {
@@ -421,7 +429,8 @@
         .then(function () { delBtn.disabled = !confirmBox.checked; deleteCancel.disabled = false; });
     });
 
-    allOut.addEventListener('click', function () {
+    allOut.addEventListener('click', async function () {
+      if (!(await leaving(true))) return;
       setAcctError('');
       setStatus('');
       allOut.disabled = true;
