@@ -47,6 +47,7 @@
 
   registerApp({
     id: 'browser', title: 'Browser', icon: icon, w: 900, h: 620, minW: 380,
+    settings: [{ button: 'Clear Browser history', keywords: 'web pages visited', run: function () { try { localStorage.removeItem(HISTORY_KEY); } catch (e) {} window.BYOG_OS_KERNEL.events.emit('browser:clearHistory'); } }],
     keywords: 'web browser internet address website',
     build: function (app, api) {
       var root = document.createElement('div'); root.className = 'byog-os-app byog-os-browser';
@@ -145,12 +146,13 @@
         historyItems.slice(0, 12).forEach(function (item, index) {
           var row = document.createElement('div'); row.className = 'byog-os-browser-history-row';
           var open = button(item.url, 'Open ' + item.url, 'byog-os-browser-history-open'); open.addEventListener('click', function () { navigate(item.url, true); });
-          var time = document.createElement('time'); time.textContent = new Date(item.time).toLocaleString();
+          var time = document.createElement('time'); time.textContent = new Date(item.time).toLocaleString(window.BYOG_OS_KERNEL.time.locale());
           var remove = button('×', 'Remove from history', 'byog-os-browser-remove'); remove.addEventListener('click', function () { historyItems.splice(index, 1); saveHistory(historyItems); renderHistory(); });
           row.appendChild(open); row.appendChild(time); row.appendChild(remove); historyList.appendChild(row);
         });
         var clear = button('Clear history', 'Clear all local browsing history'); clear.addEventListener('click', function () { historyItems = []; saveHistory(historyItems); renderHistory(); }); historyList.appendChild(clear);
       }
+      window.BYOG_OS_KERNEL.events.on('browser:clearHistory', function () { historyItems = []; renderHistory(); });
       function addBookmark() {
         if (!current) return;
         var existing = bookmarks.filter(function (b) { return b.url === current; })[0];

@@ -328,7 +328,7 @@
     if (!loginEl || loginEl.hidden) return;
     var d = new Date();
     loginTime.textContent = timeText(d);
-    loginDate.textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+    loginDate.textContent = d.toLocaleDateString(OS.time.locale(), { weekday: 'long', month: 'long', day: 'numeric' });
   }
   function showLogin() {
     phase = 'login';
@@ -500,7 +500,7 @@
     if (!appId && icon) OS.registry.list().some(function (d) { if (d.icon === icon) appId = d.id; return !!appId; });
     OS.notify.push({ appId: appId || 'desktop', title: title, body: text });
   }
-  function timeText(d) { return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: !getSet('clock24', false) }); }
+  function timeText(d) { return d.toLocaleTimeString(OS.time.locale(), { hour: 'numeric', minute: '2-digit', hour12: !getSet('clock24', false) }); }
   // ----- Flyouts (notifications, calendar), pop-up menus and task view -----
   var flyouts = [];
   function hideFlyouts(except) { flyouts.forEach(function (f) { if (f.el !== except && !f.el.hidden) f.hide(); }); }
@@ -510,7 +510,7 @@
     el.style.left = Math.max(8, Math.min(vw() - w - 8, r.right - w + 20)) + 'px';
     el.style.bottom = Math.max(8, vh() - r.top + 14) + 'px';
   }
-  var calEl, calMonth, calTitle, calGrid, calTime, calDate, calDay, calSel, calAgenda;
+  var calEl, calMonth, calTitle, calGrid, calTime, calDate, calDay, calSel, calAgenda, calSecond;
   function buildCalendar(anchor) {
     calEl = add(h('div', 'byog-os-flyout byog-os-cal'));
     calEl.id = 'byog-os-calendar';
@@ -518,7 +518,8 @@
     calEl.setAttribute('role', 'dialog');
     calEl.setAttribute('aria-label', 'Calendar');
     calTime = h('div', 'byog-os-cal-time'); calDate = h('div', 'byog-os-cal-date');
-    calEl.appendChild(calTime); calEl.appendChild(calDate);
+    calSecond = h('div', 'byog-os-cal-date byog-os-cal-second');
+    calEl.appendChild(calTime); calEl.appendChild(calDate); calEl.appendChild(calSecond);
     var head = h('div', 'byog-os-cal-head');
     var prev = btn('byog-os-winbtn', '\u2039', 'Previous month'), next = btn('byog-os-winbtn', '\u203a', 'Next month');
     prev.id = 'byog-os-cal-prev'; next.id = 'byog-os-cal-next';
@@ -550,10 +551,11 @@
     if (!calEl) return;
     var now = new Date(), m = calMonth || new Date(now.getFullYear(), now.getMonth(), 1);
     calTime.textContent = timeText(now);
-    calDate.textContent = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-    calTitle.textContent = m.toLocaleDateString([], { month: 'long', year: 'numeric' });
+    calDate.textContent = now.toLocaleDateString(OS.time.locale(), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+    calSecond.textContent = OS.time.second(now); calSecond.hidden = !calSecond.textContent;
+    calTitle.textContent = m.toLocaleDateString(OS.time.locale(), { month: 'long', year: 'numeric' });
     OS.calendar.month(calGrid, { month: m, selected: calDay, onSelect: function (d) { calDay = d; calMonth = new Date(d.getFullYear(), d.getMonth(), 1); paintCal(); } });
-    calSel.textContent = calDay.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+    calSel.textContent = calDay.toLocaleDateString(OS.time.locale(), { weekday: 'long', month: 'long', day: 'numeric' });
     OS.calendar.agenda(calAgenda, calDay);
   }
 
@@ -884,7 +886,7 @@
     list.forEach(function (b) { iconsEl.appendChild(b); });
     resetIcons();
   }
-  function deskSettings(cat) { openApp('settings'); if (window.__byogW10 && window.__byogW10.settingsCat) window.__byogW10.settingsCat(cat); }
+  function deskSettings(cat) { openApp('settings', 'page:' + cat); }
   function deskMenu(x, y) {
     var sz = getSet('iconSize', 'm');
     showMenu(x, y, [
@@ -1170,6 +1172,7 @@
           items.push('-');
           items.push({ label: isPin ? 'Unpin from Dock' : 'Pin to Dock', fn: function () { if (isPin) OS.launcher.unpin(app.id); else OS.launcher.pin(app.id); } });
         }
+        if (OS && OS.settings && OS.settings.hasPage(app.appId || app.id)) items.push({ label: 'Settings for ' + app.title, fn: function () { openApp('settings', 'app:' + (app.appId || app.id)); } });
         showMenu(r.left, r.top - 8 - 150, items, app.title);
       });
       app.dockBtn = b;
@@ -1502,7 +1505,7 @@
     if (!clockEl) return;
     var d = new Date();
     clockEl.textContent = timeText(d);
-    clockEl.title = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+    clockEl.title = d.toLocaleDateString(OS.time.locale(), { weekday: 'long', month: 'long', day: 'numeric' });
     if (widgetTime) { widgetTime.textContent = clockEl.textContent; widgetDate.textContent = clockEl.title; }
   }
   function selectIcon(b) {

@@ -18,7 +18,7 @@
  */
 'use strict';
 
-var VERSION = 'v15';
+var VERSION = 'v16';
 var CACHE = 'byog-offline-' + VERSION;
 var PREFIX = 'byog-offline-';
 
@@ -49,6 +49,7 @@ var PRECACHE = [
   // BYOG desktop files, so the desktop also starts offline.
   'js/byog-os-icons.js',
   'js/byog-os-prefs.js',
+  'js/byog-os-system.js',
   'js/byog-os-registry.js',
   'js/byog-os-keys.js',
   'js/byog-os-a11y.js',
@@ -64,6 +65,7 @@ var PRECACHE = [
   'js/byog-os-files-ops.js',
   'js/byog-os-files-ui.js',
   'js/byog-os-apps.js',
+  'js/byog-os-settings-app.js',
   'js/byog-os-browser.js',
   'js/byog-os-capture.js',
   'js/byog-os-calendar.js',
@@ -94,6 +96,7 @@ var PRECACHE = [
   'img/icons/red_circle.svg',
   'img/icons/glossy/calendar.svg',
   'img/icons/computer_disk.svg',
+  'img/icons/computer_mouse.svg', 'img/icons/globe_with_meridians.svg', 'img/icons/locked.svg', 'img/icons/puzzle_piece.svg',
   'img/icons/crescent_moon.svg',
   'img/icons/desktop_computer.svg',
   'img/icons/file_folder.svg',

@@ -275,7 +275,7 @@
     var pick = h('input'); pick.type = 'file'; pick.accept = '.json,application/json'; pick.hidden = true; pick.id = 'byog-os-looks-file';
     pick.addEventListener('change', function () { var f = pick.files && pick.files[0]; pick.value = ''; if (f) f.text().then(offer); });
     bSave.id = 'byog-os-looks-save'; bBack.id = 'byog-os-looks-back';
-    var bImport = btn('Import theme', null, function () { pick.click(); });
+    var bImport = btn('Import theme', null, function () { pick.click(); }); bImport.id = 'byog-os-looks-import';
     [bSave, bImport, bBack, pick].forEach(function (b) { row.appendChild(b); });
     s.appendChild(list); s.appendChild(empty); s.appendChild(row);
 

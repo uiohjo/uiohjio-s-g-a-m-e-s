@@ -301,7 +301,8 @@
       title: entry.title,
       section: entry.section || 'Settings',
       description: entry.description || '',
-      keywords: entry.keywords || ''
+      keywords: entry.keywords || '',
+      target: entry.target || ''
     });
   }
 
@@ -433,7 +434,7 @@
             path: node.path,
             type: node.type,
             mime: node.mime || '',
-            mtime: node.mtime ? new Date(node.mtime).toLocaleString() : '',
+            mtime: node.mtime ? new Date(node.mtime).toLocaleString(OS.time.locale()) : '',
             tags: fileTags,
             snippet: (node.type === 'file' && typeof node.data === 'string' && node.data.indexOf('data:') !== 0) ? node.data.slice(0, 220) : ''
           },
@@ -460,13 +461,11 @@
     var q = ctx.text.toLowerCase();
     if (!q && ctx.filters.type !== 'setting' && ctx.filters.type !== 'settings') return [];
     var out = [];
-    var seen = Object.create(null);
-
-    // Registered settings sections
-    registeredSettings.forEach(function (s) {
+    // Everything Settings can show (js/byog-os-settings-app.js)
+    registeredSettings.concat(OS.settings.index()).forEach(function (s) {
       var hay = (s.title + ' ' + s.section + ' ' + s.description + ' ' + s.keywords).toLowerCase();
-      if (q && hay.indexOf(q) === -1) return;
-      seen[s.id] = true;
+      if (q && !q.split(/\s+/).every(function (w) { return hay.indexOf(w) !== -1; })) return;
+      var go = function () { if (OS.registry) OS.registry.open('settings', s.target || s.section); };
       out.push({
         id: 'setting:' + s.id,
         group: 'Settings',
@@ -475,34 +474,13 @@
         subtitle: 'Settings › ' + s.section,
         description: s.description || ('Open ' + s.section + ' in Settings'),
         icon: '⚙️',
-        score: 85,
-        action: function () { if (OS.registry) OS.registry.open('settings', s.section); },
-        quickActions: [{ label: 'Open Settings', fn: function () { if (OS.registry) OS.registry.open('settings', s.section); } }]
+        score: q && s.title.toLowerCase().indexOf(q) !== -1 ? 95 : 85,
+        action: go,
+        quickActions: [{ label: 'Open Settings', fn: go }]
       });
     });
 
-    // Also index OS.prefs.schema() keys
-    if (OS.prefs && OS.prefs.schema) {
-      var schema = OS.prefs.schema();
-      Object.keys(schema).forEach(function (key) {
-        if (seen[key]) return;
-        var hay = (key + ' ' + schema[key].scope + ' ' + schema[key].type).toLowerCase();
-        if (q && hay.indexOf(q) === -1) return;
-        out.push({
-          id: 'pref:' + key,
-          group: 'Settings',
-          type: 'setting',
-          title: key,
-          subtitle: 'Preference (' + schema[key].scope + ')',
-          description: 'Current value: ' + JSON.stringify(getPref(key, schema[key].default)),
-          icon: '🔧',
-          score: 60,
-          action: function () { if (OS.registry) OS.registry.open('settings'); },
-          quickActions: [{ label: 'Open Settings', fn: function () { if (OS.registry) OS.registry.open('settings'); } }]
-        });
-      });
-    }
-    return out.slice(0, 15);
+    return out.sort(function (a, b) { return b.score - a.score; }).slice(0, 15);
   }, { group: 'Settings', priority: 40 });
 
   // 5. App-Content Search provider (E7: VFS text content + Browser bookmarks/history)
@@ -911,7 +889,7 @@
             subtitle: n.path,
             description: (n.meta && n.meta.description) || 'Recent file',
             icon: '📄',
-            preview: { path: n.path, mtime: n.mtime ? new Date(n.mtime).toLocaleString() : '' },
+            preview: { path: n.path, mtime: n.mtime ? new Date(n.mtime).toLocaleString(OS.time.locale()) : '' },
             action: function () { if (FS.openNode) FS.openNode(n.path); },
             quickActions: [{ label: 'Open', fn: function () { if (FS.openNode) FS.openNode(n.path); } }]
           };
@@ -1023,25 +1001,6 @@
       });
     }
 
-    // Seed built-in Settings sections so Global Search indexes them immediately
-    [
-      { id: 'appearance', title: 'Appearance & Wallpapers', section: 'Appearance', keywords: 'theme dark light automatic accent colors title bar transparency blur animation wallpaper slideshow solid gradient photo' },
-      { id: 'desktop', title: 'Desktop Icons, Widgets & Layouts', section: 'Desktop', keywords: 'icons size hide show auto-arrange widgets sticky notes layouts profiles' },
-      { id: 'looks', title: 'Themes & Appearance Profiles', section: 'Themes and profiles', keywords: 'theme pack import export share switch look save' },
-      { id: 'applook', title: 'App Appearance', section: 'App appearance', keywords: 'program window own theme dark light accent color' },
-      { id: 'icons', title: 'Icons, Pointer & Font', section: 'Icons, pointer and font', keywords: 'icon pack cursor mouse typeface size scale' },
-      { id: 'lock', title: 'Lock Screen Picture', section: 'Lock screen', keywords: 'wallpaper background sign in' },
-      { id: 'startup', title: 'Startup & Fast Boot', section: 'Startup', keywords: 'boot animation splash skip quick' },
-      { id: 'dock', title: 'Taskbar, Dock & Launcher', section: 'Dock & Launcher', keywords: 'dock style floating compact transparency position bottom left right top size auto-hide magnify pin launcher grid' },
-      { id: 'search', title: 'Global Search & History', section: 'Search', keywords: 'search engine history clear duckduckgo google bing' },
-      { id: 'sound', title: 'Volume & Sound Effects', section: 'Sound', keywords: 'audio sfx mute volume sound pack custom' },
-      { id: 'clock', title: 'Clock Format', section: 'Clock', keywords: '24-hour time date' },
-      { id: 'notifications', title: 'Notifications & Do Not Disturb', section: 'Notifications', keywords: 'alerts dnd silent quiet block priority apps' },
-      { id: 'focus', title: 'Focus Modes & Quiet Hours', section: 'Focus modes', keywords: 'dnd do not disturb schedule gaming allow' },
-      { id: 'accessibility', title: 'Accessibility', section: 'Accessibility', keywords: 'high contrast scale text reduced motion pointer targets' },
-      { id: 'shortcuts', title: 'Keyboard Shortcuts', section: 'Keyboard shortcuts', keywords: 'hotkeys keybindings rebind chords' },
-      { id: 'storage', title: 'Storage & Backup', section: 'Storage', keywords: 'backup export import reset clear' }
-    ].forEach(registerSetting);
 
     emit('search:ready', { version: 1 });
   }

@@ -359,7 +359,7 @@
       if (featuresOk === false) return 'Account sync for the desktop isn\u2019t available yet. Your desktop stays in this browser.';
       if (lastErr) return 'Account sync: couldn\u2019t sync just now (' + lastErr + '). Your changes stay here and sync later.';
       if (!lastOk) return 'Account sync: syncing your desktop with ' + user + '\u2026';
-      return 'Account sync: your settings, Files and game shortcuts are saved to ' + user + '. Last synced ' + new Date(lastOk).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + '.';
+      return 'Account sync: your settings, Files and game shortcuts are saved to ' + user + '. Last synced ' + new Date(lastOk).toLocaleTimeString(window.BYOG_OS_KERNEL.time.locale(), { hour: 'numeric', minute: '2-digit' }) + '.';
     },
     now: function () { return run(); }
   });

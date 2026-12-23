@@ -1,0 +1,79 @@
+/*
+ * Uiohjo OS — Region and power (Milestone 8, H8).
+ *
+ * window.BYOG_OS_KERNEL.time (OS.time): locale() for every date and time on screen, weekStart(), second(now), zoneName(id)
+ * window.BYOG_OS_KERNEL.power (OS.power): sleep() / check(now)
+ *
+ * The browser cannot turn off the screen or change this device's clock. Sleep shows the desktop's own lock screen
+ * after a quiet time (no password: that is Milestone 9). Dates use the device's time zone; one more clock can be added.
+ * Plain JS, no build step.
+ */
+(function () {
+  'use strict';
+  var OS = window.BYOG_OS_KERNEL = window.BYOG_OS_KERNEL || {};
+  if (OS.time || !OS.prefs) return;
+  var P = OS.prefs;
+  function goodLocale(v) { try { return v === '' || Intl.getCanonicalLocales(v).length === 1; } catch (e) { return false; } }
+  function goodZone(v) { try { return v === '' || !!new Intl.DateTimeFormat('en', { timeZone: v }); } catch (e) { return false; } }
+
+  P.define('region.format', { type: 'string', scope: 'accountSynced', default: '', validate: goodLocale });
+  P.define('region.weekStart', { type: 'enum', scope: 'accountSynced', default: 'sunday', values: ['sunday', 'monday', 'saturday'] });
+  P.define('clock.second', { type: 'string', scope: 'accountSynced', default: '', validate: goodZone });
+  P.define('power.sleep', { type: 'number', scope: 'deviceLocal', default: 0, min: 0, max: 240 });   // minutes; 0 is never
+  P.define('power.awake', { type: 'boolean', scope: 'deviceLocal', default: false });
+
+  // ===================== Region =====================
+  function locale() { return P.get('region.format') || undefined; } // undefined: as the browser is set
+  function zoneName(id) { return id.split('/').pop().replace(/_/g, ' '); }
+  function second(now) {
+    var z = P.get('clock.second');
+    if (!z) return '';
+    return zoneName(z) + ': ' + now.toLocaleString(locale(), { timeZone: z, weekday: 'short', hour: 'numeric', minute: '2-digit', hour12: !P.get('clock24', false) });
+  }
+  OS.time = Object.freeze({
+    locale: locale, second: second, zoneName: zoneName,
+    weekStart: function () { return { sunday: 0, monday: 1, saturday: 6 }[P.get('region.weekStart')]; }
+  });
+
+  // ===================== Sleep =====================
+  var last = Date.now();
+  ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(function (t) { window.addEventListener(t, function () { last = Date.now(); }, { capture: true, passive: true }); });
+  // Games and web pages in a frame, films, music and recordings do not tell this page that someone is there.
+  function busy() {
+    var a = document.activeElement, game = document.getElementById('game-iframe');
+    if (a && a.tagName === 'IFRAME') return true;
+    if (game && !game.hidden && game.offsetWidth) return true;
+    if (OS.capture && OS.capture.recording()) return true;
+    return Array.prototype.some.call(document.querySelectorAll('audio, video'), function (m) { return !m.paused; });
+  }
+  function sleep() {
+    if (!document.body.classList.contains('byog-os-desk') || !window.__byogW10) return;
+    window.__byogW10.showLock(true);
+  }
+  function check(now) {
+    var m = P.get('power.sleep');
+    if (!m) return;
+    if (busy()) { last = Date.now(); return; }
+    if ((now || Date.now()) - last >= m * 60000) { last = Date.now(); sleep(); }
+  }
+  setInterval(check, 10000, 0);
+
+  // ===================== Keep the screen on =====================
+  var lock = null, asking = false;
+  function awake() {
+    var want = P.get('power.awake') && !document.hidden && document.body.classList.contains('byog-os');
+    if (!navigator.wakeLock) return;
+    if (!want) { if (lock) { lock.release().catch(function () {}); lock = null; } return; }
+    if (lock || asking) return;
+    asking = true;
+    navigator.wakeLock.request('screen').then(function (l) {
+      asking = false; lock = l;
+      l.addEventListener('release', function () { if (lock === l) lock = null; }); // the browser lets go when the tab is hidden
+      if (!P.get('power.awake')) awake();
+    }, function () { asking = false; }); // refused, for example on a low battery
+  }
+  P.watch('power.awake', awake);
+  document.addEventListener('visibilitychange', awake);
+  if (OS.events) OS.events.on('desktop:envReady', awake);
+  OS.power = Object.freeze({ sleep: sleep, check: check, canStayAwake: function () { return !!navigator.wakeLock; } });
+})();

@@ -758,8 +758,8 @@
       var body = h('div', 'byog-os-widget-body');
       if (w.type === 'clock') {
         var now = new Date();
-        var tEl = h('div', 'byog-os-w-clock-time', now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: !getPref('clock24', false) }));
-        var dEl = h('div', 'byog-os-w-clock-date', now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }));
+        var tEl = h('div', 'byog-os-w-clock-time', now.toLocaleTimeString(OS.time.locale(), { hour: '2-digit', minute: '2-digit', hour12: !getPref('clock24', false) }));
+        var dEl = h('div', 'byog-os-w-clock-date', now.toLocaleDateString(OS.time.locale(), { weekday: 'long', month: 'short', day: 'numeric' }));
         body.appendChild(tEl);
         body.appendChild(dEl);
       } else if (w.type === 'calendar') {
@@ -1102,7 +1102,7 @@
   function importLayout(jsonStr) {
     var parsed = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
     if (!parsed || !parsed.desktop) return Promise.reject(new Error('Invalid layout snapshot'));
-    if (!parsed.name) parsed.name = 'Imported ' + new Date().toLocaleTimeString();
+    if (!parsed.name) parsed.name = 'Imported ' + new Date().toLocaleTimeString(OS.time.locale());
     return openLayoutDb().then(function (db) {
       if (!db) {
         var map = readFallbackLayouts();
@@ -1158,7 +1158,7 @@
       OS.prefs.watch('desktop.wallpaperGradient', applyWallpaper);
       OS.prefs.watch('desktop.slideshowIds', applyWallpaper);
       OS.prefs.watch('desktop.slideshowInterval', applyWallpaper);
-      OS.prefs.watch('desktop.widgets', renderWidgets);
+      ['desktop.widgets', 'clock24', 'region.format'].forEach(function (k) { OS.prefs.watch(k, renderWidgets); });
       OS.prefs.watch('desktop.groups', renderGroups);
       OS.prefs.watch('desktop.customShortcuts', renderCustomShortcuts);
     }

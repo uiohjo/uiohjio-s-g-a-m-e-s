@@ -2277,6 +2277,13 @@
       render();
     });
 
+    // The same choices are in Settings; changes made there show here at once.
+    if (OS && OS.prefs) {
+      OS.prefs.watch('files.showHidden', function (v) { if (v !== showHidden) { showHidden = v; render(); } });
+      OS.prefs.watch('files.showExtensions', function (v) { if (v !== showExtensions) { showExtensions = v; render(); } });
+      OS.prefs.watch('files.previewPane', function (v) { if (v !== previewOpen) { previewOpen = v; syncActionButtons(); renderPreviewPane(); } });
+      OS.prefs.watch('files.view', function (v) { if (v !== prefs.view) { prefs.view = v; render(); } });
+    }
     function setViewMode(v) {
       prefs.view = v;
       if (Ops) Ops.savePrefs(prefs);

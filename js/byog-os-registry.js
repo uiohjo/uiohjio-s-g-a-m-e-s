@@ -60,6 +60,7 @@
       start: raw.start !== undefined ? !!raw.start : (existing.start !== undefined ? existing.start : true),
       mimeTypes: Array.isArray(raw.mimeTypes) ? raw.mimeTypes.slice() : (existing.mimeTypes ? existing.mimeTypes.slice() : []),
       capabilities: Array.isArray(raw.capabilities) ? raw.capabilities.slice() : (existing.capabilities ? existing.capabilities.slice() : []),
+      settings: Array.isArray(raw.settings) ? raw.settings.slice() : (existing.settings || []), // shown in Settings, see js/byog-os-settings-app.js
       startup: raw.startup !== undefined ? !!raw.startup : !!existing.startup,
       order: typeof raw.order === 'number' ? raw.order : (typeof existing.order === 'number' ? existing.order : null),
       build: typeof raw.build === 'function' ? raw.build : (existing.build || null),

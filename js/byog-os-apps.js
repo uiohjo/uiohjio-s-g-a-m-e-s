@@ -712,7 +712,9 @@
     a.href = url; a.download = base(n.path); document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
   }
-  (window.BYOG_OS_KERNEL).appKit = { dialog: dialog, download: download }; // for apps in their own files
+  window.BYOG_OS_KERNEL.appKit = {
+    dialog: dialog, download: download, fail: fail, readFile: readFile, uniqueName: uniqueName, fmtSize: fmtSize, setWallpaper: setWallpaper, showPictureWall: showPictureWall, el: el, button: button, max: MAX_FILE
+  }; // for apps in their own files
   function openNode(n, how) {
     if (!n) return;
     var k = kind(n);
@@ -746,7 +748,13 @@
 
   // ======================= Files =======================
   registerApp({
-    id: 'files', title: 'Files', icon: IC.files, w: 820, h: 540, keywords: 'file manager explorer folders documents finder',
+    id: 'files', title: 'Files', icon: IC.files, w: 820, h: 540,
+    settings: [
+      { key: 'files.view', label: 'View', options: [['grid', 'Grid'], ['list', 'List'], ['tree', 'Tree'], ['column', 'Columns'], ['gallery', 'Gallery']] },
+      { key: 'files.showHidden', label: 'Show hidden files' }, { key: 'files.showExtensions', label: 'Show file name endings', keywords: 'extensions' },
+      { key: 'files.previewPane', label: 'Show the preview pane' }
+    ],
+    keywords: 'file manager explorer folders documents finder',
     ready: function (app, api) {
       A = api;
       FS.ready(function () {
@@ -1449,9 +1457,21 @@
     }
   });
 
+  (function (P) {
+    P.define('editor.wrap', { type: 'boolean', scope: 'accountSynced', default: true });
+    P.define('editor.spellcheck', { type: 'boolean', scope: 'accountSynced', default: true });
+    P.define('editor.textSize', { type: 'number', scope: 'deviceLocal', default: 100, min: 70, max: 220 });
+    P.define('terminal.textSize', { type: 'number', scope: 'deviceLocal', default: 100, min: 70, max: 220 });
+  })(window.BYOG_OS_KERNEL.prefs);
+
   // ======================= Text Editor =======================
   registerApp({
-    id: 'editor', title: 'Text Editor', icon: IC.editor, w: 680, h: 480, mimeTypes: ['text/*'], keywords: 'notepad notes write text document txt',
+    id: 'editor', title: 'Text Editor', icon: IC.editor, w: 680, h: 480, mimeTypes: ['text/*'],
+    settings: [
+      { key: 'editor.wrap', label: 'Wrap long lines' }, { key: 'editor.spellcheck', label: 'Check spelling while typing' },
+      { key: 'editor.textSize', label: 'Text size', min: 70, max: 220, step: 10, unit: '%', keywords: 'font zoom' }
+    ],
+    keywords: 'notepad notes write text document txt',
     build: function (app, api) {
       A = api;
       var file = null, dirty = false;
@@ -1464,6 +1484,9 @@
       var ta = el('textarea', 'byog-os-textarea'); ta.id = 'byog-os-editor-text'; ta.spellcheck = true; ta.setAttribute('aria-label', 'Text');
       var status = el('div', 'byog-os-statusbar');
       root.appendChild(tb); root.appendChild(ta); root.appendChild(status);
+      var P = window.BYOG_OS_KERNEL.prefs;
+      function look() { ta.style.zoom = P.get('editor.textSize') / 100; ta.wrap = P.get('editor.wrap') ? 'soft' : 'off'; ta.spellcheck = P.get('editor.spellcheck'); }
+      ['editor.textSize', 'editor.wrap', 'editor.spellcheck'].forEach(function (k) { P.watch(k, look); }); look();
       app.body.appendChild(root);
       function paint() {
         name.textContent = (file ? base(file) : 'Untitled') + (dirty ? ' \u2022 edited' : '');
@@ -1603,7 +1626,9 @@
 
   // ======================= Terminal =======================
   registerApp({
-    id: 'terminal', title: 'Terminal', icon: IC.terminal, w: 680, h: 420, keywords: 'command line shell console prompt cli',
+    id: 'terminal', title: 'Terminal', icon: IC.terminal, w: 680, h: 420,
+    settings: [{ key: 'terminal.textSize', label: 'Text size', min: 70, max: 220, step: 10, unit: '%', keywords: 'font zoom' }],
+    keywords: 'command line shell console prompt cli',
     build: function (app, api) {
       A = api;
       var cwd = '/', hist = [], hi = 0;
@@ -1614,6 +1639,8 @@
       var inp = el('input', 'byog-os-term-in'); inp.id = 'byog-os-term-input'; inp.autocomplete = 'off'; inp.spellcheck = false; inp.setAttribute('aria-label', 'Command'); inp.setAttribute('autocapitalize', 'off');
       line.appendChild(ps); line.appendChild(inp);
       root.appendChild(out); root.appendChild(line);
+      var P = window.BYOG_OS_KERNEL.prefs, size = function () { out.style.zoom = line.style.zoom = P.get('terminal.textSize') / 100; };
+      P.watch('terminal.textSize', size); size();
       app.body.appendChild(root);
       root.addEventListener('click', function () { if (!window.getSelection || !String(window.getSelection())) inp.focus(); });
       function who() { var u = api.user(); return u && u.username ? String(u.username) : 'guest'; }
@@ -1779,360 +1806,8 @@
 
   // ======================= Settings =======================
   registerApp({
-    id: 'settings', title: 'Settings', icon: IC.settings, w: 560, h: 560, group: 'system', keywords: 'preferences options theme wallpaper sound clock notifications personalize control panel dark light',
-    build: function (app, api) {
-      A = api;
-      var root = el('div', 'byog-os-app byog-os-settings');
-      app.body.appendChild(root);
-      function section(t) { var s = el('section', 'byog-os-set-sec'); s.appendChild(el('h3', '', t)); root.appendChild(s); return s; }
-      function check(sec, id, label, get, set) {
-        var l = el('label', 'byog-os-check'), i = el('input'); i.type = 'checkbox'; i.id = id;
-        l.appendChild(i); l.appendChild(el('span', '', label)); sec.appendChild(l);
-        i.addEventListener('change', function () { set(i.checked); });
-        syncers.push(function () { i.checked = !!get(); });
-        return i;
-      }
-      function radios(sec, name, label, opts, get, set) {
-        var g = el('div', 'byog-os-radios'); g.setAttribute('role', 'radiogroup'); g.setAttribute('aria-label', label);
-        opts.forEach(function (o) {
-          var l = el('label', 'byog-os-radio'), i = el('input'); i.type = 'radio'; i.name = name; i.value = o.id; i.id = 'byog-os-set-' + name + '-' + o.id;
-          l.appendChild(i); l.appendChild(el('span', '', o.label)); g.appendChild(l);
-          i.addEventListener('change', function () { if (i.checked) set(o.id); });
-        });
-        sec.appendChild(el('p', 'byog-os-set-label', label)); sec.appendChild(g);
-        syncers.push(function () { var v = get(); Array.prototype.forEach.call(g.querySelectorAll('input'), function (i) { i.checked = i.value === v; }); });
-      }
-      var syncers = [];
-      var s1 = section('Appearance');
-      radios(s1, 'mode', 'Theme (also changes the Game Portal page)', [{ id: 'dark', label: 'Dark' }, { id: 'light', label: 'Light' }, { id: 'auto', label: 'Automatic (follows this device)' }],
-        function () { return themes.mode(); }, function (v) { themes.setMode(v); sync(); });
-      var themes = window.BYOG_OS_KERNEL.themes, look = el('div');
-      s1.appendChild(look);
-      themes.settingsUI(look, syncers);
-      radios(s1, 'fxmotion', 'Animations', [{ id: 'none', label: 'Off' }, { id: 'subtle', label: 'Quick' }, { id: 'full', label: 'Full' }],
-        function () { return api.get('a11y.animationIntensity', 'full'); }, function (v) { api.set('a11y.animationIntensity', v); });
-      var wallOpts = api.walls.slice();
-      wallOpts.push({ id: 'photo', label: 'Photo' });
-      radios(s1, 'wall', 'Wallpaper', wallOpts, function () { return api.get('wall', 'glow'); }, function (v) {
-        if (v === 'photo') {
-          var n = FS.get(api.get('wallPath', ''));
-          if (!n) { sync(); api.open('photos'); api.notify('Pick a photo', 'Open a picture in Photos and choose Set as wallpaper.', IC.photos); return; }
-          api.setWallImage(n.data);
-        }
-        showPictureWall();
-        api.set('wall', v);
-      });
-      var up = button('byog-os-btn byog-os-btn--ghost', 'Upload a wallpaper picture');
-      up.id = 'byog-os-set-wallupload';
-      var upIn = el('input'); upIn.type = 'file'; upIn.accept = 'image/*'; upIn.hidden = true;
-      up.addEventListener('click', function () { upIn.click(); });
-      upIn.addEventListener('change', function () {
-        var f = upIn.files && upIn.files[0]; upIn.value = '';
-        if (!f) return;
-        if (f.size > MAX_FILE) { fail(app, new Error(f.name + ' is too big (the limit is 64 MB).')); return; }
-        readFile(f).then(function (d) { return new Promise(function (resolve) { FS.ready(function () { resolve(FS.create(uniqueName('/Pictures', f.name), d, f.type)); }); }); }).then(function (n) { setWallpaper(n); }).catch(function (e) { fail(app, e); });
-      });
-      s1.appendChild(up); s1.appendChild(upIn);
-      window.BYOG_OS_KERNEL.studio.settingsUI({ section: section, radios: radios, check: check, syncers: syncers, api: api, fs: FS, fail: function (e) { fail(app, e); }, readFile: readFile, uniqueName: uniqueName, max: MAX_FILE });
-      window.BYOG_OS_KERNEL.looks.settingsUI({ section: section, syncers: syncers, app: app, fail: function (e) { fail(app, e); } });
-      var s2 = section('Sound');
-      s2.appendChild(el('p', 'byog-os-set-note', 'Volume of desktop sounds and audio files on this device. Games and Spotify have their own.'));
-      s2.appendChild(window.BYOG_OS_KERNEL.quick.volumeRow('byog-os-set-volume'));
-      check(s2, 'byog-os-set-sfx', 'Sound effects for windows and menus', api.sfxOn, function (v) { api.setSfx(v); });
-      window.BYOG_OS_KERNEL.sounds.settingsUI(s2, { radios: radios, syncers: syncers, fs: FS, fail: function (e) { fail(app, e); }, readFile: readFile, uniqueName: uniqueName, max: MAX_FILE });
-      var s3 = section('Clock');
-      check(s3, 'byog-os-set-clock24', 'Use 24-hour time', function () { return api.get('clock24', false); }, function (v) { api.set('clock24', v); });
-      check(s3, 'byog-os-set-widget', 'Show the clock and welcome card on the desktop', function () { return api.get('widget', true) !== false; }, function (v) { api.set('widget', v); });
-      var s4 = section('Notifications');
-      check(s4, 'byog-os-set-dnd', 'Do not disturb (keep them in the notification center, no pop-ups)', function () { return api.get('dnd', false); }, function (v) { api.set('dnd', v); });
-      var test = button('byog-os-btn byog-os-btn--ghost', 'Send a test notification');
-      test.addEventListener('click', function () { api.notify('Test notification', 'Notifications show here and in the bell menu.', IC.settings); });
-      s4.appendChild(test);
-      var sFocus = section('Focus modes');
-      if (window.BYOG_OS_KERNEL && window.BYOG_OS_KERNEL.notify) {
-        var ruleBox = el('div', 'byog-os-nrules'), focusBox = el('div');
-        s4.appendChild(ruleBox); sFocus.appendChild(focusBox);
-        window.BYOG_OS_KERNEL.notify.settingsUI(ruleBox, focusBox);
-      }
-      var s5 = section('Desktop');
-      var arr = button('byog-os-btn byog-os-btn--ghost', 'Arrange desktop icons');
-      arr.addEventListener('click', function () { api.resetIcons(); if (window.BYOG_OS_KERNEL && window.BYOG_OS_KERNEL.desktop) window.BYOG_OS_KERNEL.desktop.arrangeIcons('name'); });
-      s5.appendChild(arr);
-      (function () {
-        var OS = window.BYOG_OS_KERNEL;
-        if (!OS || !OS.prefs) return;
-        radios(s5, 'deskIconSize', 'Desktop icon size', [
-          { id: 'small', label: 'Small' }, { id: 'medium', label: 'Medium' }, { id: 'large', label: 'Large' }
-        ], function () { return OS.prefs.get('desktop.iconSize', 'medium'); }, function (v) { if (OS.desktop) OS.desktop.setIconSize(v); });
-        check(s5, 'byog-os-set-showicons', 'Show desktop icons', function () { return OS.prefs.get('desktop.showIcons', true) !== false; }, function (v) { if (OS.desktop) OS.desktop.setShowIcons(v); });
-        radios(s5, 'wallMode', 'Wallpaper mode', [
-          { id: 'preset', label: 'Preset' }, { id: 'solid', label: 'Solid Color' }, { id: 'gradient', label: 'Gradient' }, { id: 'slideshow', label: 'Slideshow' }
-        ], function () { return OS.prefs.get('desktop.wallpaperMode', 'preset'); }, function (v) { if (OS.desktop) OS.desktop.setWallpaper({ mode: v }); });
-        var wRow = el('div', 'byog-os-set-row');
-        var addClk = button('byog-os-btn byog-os-btn--ghost', '+ Clock Widget');
-        addClk.addEventListener('click', function () { if (OS.desktop) OS.desktop.addWidget('clock'); });
-        var addStk = button('byog-os-btn byog-os-btn--ghost', '+ Sticky Note');
-        addStk.addEventListener('click', function () { if (OS.desktop) OS.desktop.addWidget('sticky'); });
-        var saveLay = button('byog-os-btn byog-os-btn--ghost', 'Save Layout Profile');
-        saveLay.addEventListener('click', function () {
-          if (OS.desktop) OS.desktop.saveLayout('Profile ' + new Date().toLocaleTimeString()).then(function (s) {
-            api.notify('Layout saved', 'Saved desktop layout "' + s.name + '".', IC.settings);
-          });
-        });
-        wRow.appendChild(addClk); wRow.appendChild(addStk); wRow.appendChild(saveLay);
-        s5.appendChild(wRow);
-
-        var sDock = section('Dock & Launcher');
-        radios(sDock, 'dockStyle', 'Dock style (this device)', [{ id: 'taskbar', label: 'Taskbar' }, { id: 'floating', label: 'Floating Dock' }, { id: 'compact', label: 'Compact bar' }],
-          function () { return OS.prefs.get('dock.style', 'taskbar'); }, function (v) { OS.launcher.setDockStyle(v); });
-        radios(sDock, 'dockPos', 'Dock position', [
-          { id: 'bottom', label: 'Bottom' }, { id: 'left', label: 'Left' }, { id: 'right', label: 'Right' }, { id: 'top', label: 'Top' }
-        ], function () { return OS.prefs.get('dock.position', 'bottom'); }, function (v) { if (OS.launcher) OS.launcher.setDockPosition(v); });
-        radios(sDock, 'dockSize', 'Dock size', [
-          { id: 'small', label: 'Small' }, { id: 'medium', label: 'Medium' }, { id: 'large', label: 'Large' }
-        ], function () { return OS.prefs.get('dock.size', 'medium'); }, function (v) { if (OS.launcher) OS.launcher.setDockSize(v); });
-        radios(sDock, 'dockDensity', 'Space between Dock icons', [{ id: 'tight', label: 'Tight' }, { id: 'normal', label: 'Normal' }, { id: 'roomy', label: 'Roomy' }],
-          function () { return OS.prefs.get('dock.density', 'normal'); }, function (v) { OS.prefs.set('dock.density', v); });
-        OS.studio.dockUI(sDock, syncers);
-        check(sDock, 'byog-os-set-dockhide', 'Auto-hide Dock', function () { return !!OS.prefs.get('dock.autoHide', false); }, function (v) { if (OS.launcher) OS.launcher.setDockAutoHide(v); });
-        check(sDock, 'byog-os-set-dockmag', 'Dock icon magnification', function () { return !!OS.prefs.get('dock.magnify', false); }, function (v) { if (OS.launcher) OS.launcher.setDockMagnify(v); });
-
-        var sSearch = section('Search');
-        radios(sSearch, 'searchEngine', 'Web search engine', [
-          { id: 'duckduckgo', label: 'DuckDuckGo' }, { id: 'google', label: 'Google' }, { id: 'bing', label: 'Bing' }
-        ], function () { return OS.prefs.get('search.webEngine', 'duckduckgo'); }, function (v) { OS.prefs.set('search.webEngine', v); });
-        var clrHist = button('byog-os-btn byog-os-btn--ghost', 'Clear search history');
-        clrHist.addEventListener('click', function () { if (OS.search) { OS.search.clearHistory(); api.notify('Search history cleared', 'Your local search history was cleared.', IC.settings); } });
-        sSearch.appendChild(clrHist);
-      })();
-      var sA11y = section('Accessibility');
-      (function () {
-        var OS = window.BYOG_OS_KERNEL;
-        function pGet(k, d) { return OS && OS.prefs ? OS.prefs.get(k, d) : api.get(k, d); }
-        function pSet(k, v) { if (OS && OS.prefs) OS.prefs.set(k, v); else api.set(k, v); }
-        function range(id, label, key, min, max, step) {
-          sA11y.appendChild(el('p', 'byog-os-set-label', label));
-          var row = el('div', 'byog-os-range-row');
-          var inp = el('input');
-          inp.type = 'range'; inp.id = id; inp.min = String(min); inp.max = String(max); inp.step = String(step);
-          inp.setAttribute('aria-label', label);
-          var val = el('span', 'byog-os-range-val', '100%');
-          inp.addEventListener('input', function () {
-            var n = Number(inp.value);
-            val.textContent = n + '%';
-            pSet(key, n);
-          });
-          row.appendChild(inp); row.appendChild(val);
-          sA11y.appendChild(row);
-          syncers.push(function () {
-            var cur = Number(pGet(key, 100)) || 100;
-            inp.value = String(cur);
-            val.textContent = cur + '%';
-          });
-        }
-        check(sA11y, 'byog-os-set-hc', 'High-contrast mode (WCAG AAA borders and text)', function () { return !!pGet('a11y.highContrast', false); }, function (v) {
-          pSet('a11y.highContrast', v);
-          if (OS && OS.a11y) OS.a11y.announce('High-contrast mode ' + (v ? 'enabled' : 'disabled'));
-        });
-        range('byog-os-set-uiscale', 'UI scale (85% – 150%, this device)', 'a11y.uiScale', 85, 150, 5);
-        range('byog-os-set-textscale', 'Text scale (85% – 150%, this device)', 'a11y.textScale', 85, 150, 5);
-        check(sA11y, 'byog-os-set-rm', 'Reduced motion (disable transitions and animations)', function () { return !!pGet('a11y.reducedMotion', false); }, function (v) {
-          pSet('a11y.reducedMotion', v);
-          if (OS && OS.a11y) OS.a11y.announce('Reduced motion ' + (v ? 'enabled' : 'disabled'));
-        });
-        radios(sA11y, 'motion', 'Animation intensity', [
-          { id: 'none', label: 'None' },
-          { id: 'subtle', label: 'Subtle' },
-          { id: 'full', label: 'Full' }
-        ], function () { return pGet('a11y.animationIntensity', 'full'); }, function (v) { pSet('a11y.animationIntensity', v); });
-        radios(sA11y, 'pointer', 'Pointer style', [
-          { id: 'default', label: 'Default' },
-          { id: 'large', label: 'Large' },
-          { id: 'high-vis', label: 'High-visibility' }
-        ], function () { return pGet('a11y.pointerMode', 'default'); }, function (v) { pSet('a11y.pointerMode', v); });
-        check(sA11y, 'byog-os-set-targets', 'Larger click targets (44px minimum, this device)', function () { return !!pGet('a11y.largeTargets', false); }, function (v) { pSet('a11y.largeTargets', v); });
-      })();
-
-      var sk = section('Keyboard shortcuts');
-      (function () {
-        var OS = window.BYOG_OS_KERNEL;
-        var msg = el('p', 'byog-os-keys-msg', '');
-        msg.setAttribute('role', 'status');
-        msg.setAttribute('aria-live', 'polite');
-        sk.appendChild(msg);
-        var listEl = el('div', 'byog-os-keys-list');
-        sk.appendChild(listEl);
-        var capturingId = null;
-
-        function renderKeys() {
-          listEl.textContent = '';
-          if (!OS || !OS.keys) return;
-          OS.keys.listCommands().forEach(function (cmd) {
-            var row = el('div', 'byog-os-keys-row');
-            row.setAttribute('data-cmd', cmd.id);
-            var info = el('div', 'byog-os-keys-info');
-            info.appendChild(el('div', 'byog-os-keys-title', cmd.title));
-            row.appendChild(info);
-            var chordEl = el('span', 'byog-os-keys-chord', capturingId === cmd.id ? 'Press keys…' : (cmd.chord || 'Unbound'));
-            row.appendChild(chordEl);
-            var bRebind = button('byog-os-btn byog-os-btn--ghost', capturingId === cmd.id ? 'Cancel' : 'Rebind');
-            bRebind.setAttribute('aria-label', 'Rebind ' + cmd.title);
-            bRebind.addEventListener('click', function () {
-              if (capturingId === cmd.id) {
-                capturingId = null;
-                OS.keys.setPaused(false);
-                msg.textContent = '';
-                msg.classList.remove('is-error');
-                renderKeys();
-                return;
-              }
-              capturingId = cmd.id;
-              OS.keys.setPaused(true);
-              msg.classList.remove('is-error');
-              msg.textContent = 'Press a new shortcut for "' + cmd.title + '" (Esc to cancel)…';
-              renderKeys();
-            });
-            row.appendChild(bRebind);
-            if (cmd.customized) {
-              var bReset = button('byog-os-btn byog-os-btn--ghost', 'Reset');
-              bReset.setAttribute('aria-label', 'Reset ' + cmd.title);
-              bReset.addEventListener('click', function () {
-                OS.keys.resetBinding(cmd.id);
-                msg.classList.remove('is-error');
-                msg.textContent = 'Reset "' + cmd.title + '" to ' + (cmd.defaultChord || 'default') + '.';
-                if (OS.a11y) OS.a11y.announce(msg.textContent);
-                renderKeys();
-              });
-              row.appendChild(bReset);
-            }
-            listEl.appendChild(row);
-          });
-        }
-
-        document.addEventListener('keydown', function (e) {
-          if (!capturingId || !OS || !OS.keys) return;
-          e.preventDefault();
-          e.stopPropagation();
-          if (e.key === 'Escape') {
-            capturingId = null;
-            OS.keys.setPaused(false);
-            msg.classList.remove('is-error');
-            msg.textContent = 'Rebind cancelled.';
-            renderKeys();
-            return;
-          }
-          var chord = OS.keys.eventToChord(e);
-          if (!chord) return;
-          var res = OS.keys.rebind(capturingId, chord);
-          capturingId = null;
-          OS.keys.setPaused(false);
-          if (!res.ok) {
-            msg.classList.add('is-error');
-            msg.textContent = res.error || 'Could not assign shortcut.';
-            if (OS.a11y) OS.a11y.announce(msg.textContent, 'assertive');
-          } else {
-            msg.classList.remove('is-error');
-            msg.textContent = 'Shortcut updated to ' + res.chord + '.';
-            if (OS.a11y) OS.a11y.announce(msg.textContent, 'polite');
-          }
-          renderKeys();
-        }, true);
-
-        var resetAllBtn = button('byog-os-btn byog-os-btn--ghost', 'Reset all shortcuts');
-        resetAllBtn.id = 'byog-os-set-keys-reset';
-        resetAllBtn.addEventListener('click', function () {
-          if (OS && OS.keys) OS.keys.resetAllBindings();
-          msg.classList.remove('is-error');
-          msg.textContent = 'All keyboard shortcuts reset to defaults.';
-          if (OS && OS.a11y) OS.a11y.announce(msg.textContent);
-          renderKeys();
-        });
-        sk.appendChild(resetAllBtn);
-        syncers.push(renderKeys);
-        if (OS && OS.events) {
-          OS.events.on('keys:rebind', renderKeys);
-          OS.events.on('keys:reset', renderKeys);
-          OS.events.on('keys:registered', renderKeys);
-        }
-      })();
-      var sb = section('Back up desktop settings');
-      sb.appendChild(el('p', 'byog-os-set-note', 'Save your desktop look and preferences to a file, or load them on another browser. Files and game saves are not included.'));
-      var bEx = button('byog-os-btn byog-os-btn--ghost', 'Export settings'), bIm = button('byog-os-btn byog-os-btn--ghost', 'Import settings');
-      bEx.id = 'byog-os-set-export'; bIm.id = 'byog-os-set-import';
-      var imIn = el('input'); imIn.type = 'file'; imIn.accept = '.json,application/json'; imIn.hidden = true;
-      var KEYS = ['theme', 'theme.accent', 'theme.window', 'theme.auto', 'wall', 'clock24', 'widget', 'dnd', 'icons.pack', 'pointer.pack', 'font.family', 'lock.wallpaper', 'boot.style', 'sound.pack', 'theme.apps', 'theme.profiles'];
-      bEx.addEventListener('click', function () {
-        var o = { app: 'uiohjo-os-desktop', version: 1, sfx: api.sfxOn() };
-        KEYS.forEach(function (k) { var v = api.get(k); if (v !== undefined) o[k] = v; });
-        download({ path: '/desktop-settings.json', mime: 'application/json', data: JSON.stringify(o, null, 2) });
-      });
-      bIm.addEventListener('click', function () { imIn.click(); });
-      imIn.addEventListener('change', function () {
-        var f = imIn.files && imIn.files[0]; imIn.value = '';
-        if (!f) return;
-        f.text().then(function (t) {
-          var o = JSON.parse(t);
-          if (!o || o.app !== 'uiohjo-os-desktop') throw new Error('That isn’t a desktop settings file.');
-          if (typeof o.theme === 'string') themes.setPreset(o.theme);
-          ['theme.accent', 'theme.window', 'icons.pack', 'pointer.pack', 'font.family', 'lock.wallpaper', 'boot.style', 'sound.pack'].forEach(function (k) { if (typeof o[k] === 'string') api.set(k, o[k]); }); // bad colors are refused
-          if (o['theme.apps']) api.set('theme.apps', themes.cleanApps(o['theme.apps']));
-          if (Array.isArray(o['theme.profiles'])) api.set('theme.profiles', o['theme.profiles']); // checked whenever it is read
-          if (typeof o.wall === 'string' && (o.wall !== 'photo' || FS.get(api.get('wallPath', ''))) && (o.wall === 'photo' || api.walls.some(function (x) { return x.id === o.wall; }))) api.set('wall', o.wall);
-          ['clock24', 'widget', 'dnd', 'theme.auto'].forEach(function (k) { if (typeof o[k] === 'boolean') api.set(k, o[k]); });
-          if (typeof o.sfx === 'boolean') api.setSfx(o.sfx);
-          api.notify('Settings imported', f.name, IC.settings);
-        }).catch(function (e) { fail(app, e instanceof SyntaxError ? new Error('That file couldn’t be read.') : e); });
-      });
-      sb.appendChild(bEx); sb.appendChild(bIm); sb.appendChild(imIn);
-      var s6 = section('Storage');
-      var used = el('p', 'byog-os-set-note');
-      s6.appendChild(used);
-      // Account sync status (byog-os-sync.js).
-      var syncNote = el('p', 'byog-os-set-note byog-os-set-sync');
-      syncNote.id = 'byog-os-set-sync';
-      var paintSync = function () {
-        if (!syncNote.isConnected && syncNote.parentNode) { window.removeEventListener('byog:desktop-sync', paintSync); return; }
-        var t = window.__byogOSSync ? window.__byogOSSync.status() : '';
-        syncNote.textContent = t; syncNote.hidden = !t;
-      };
-      paintSync();
-      window.addEventListener('byog:desktop-sync', paintSync);
-      s6.appendChild(syncNote);
-      // Offline copy of the site (built by /workspace/byog-offline/build.py). Hidden when opened from disk.
-      if (location.protocol !== 'file:') {
-        var offBox = el('div', 'byog-os-set-offline');
-        var offA = el('a', 'byog-os-btn byog-os-set-offline-link', 'Download offline version');
-        offA.href = 'offline/uiohjio-games-offline.html';
-        offA.setAttribute('download', 'uiohjio-games-offline.html');
-        offA.id = 'byog-os-set-offline';
-        offBox.appendChild(offA);
-        offBox.appendChild(el('p', 'byog-os-set-note', 'The offline version is one file that runs from your computer. Sign-in, sync and Spotify need the internet.'));
-        s6.appendChild(offBox);
-      }
-      var reset = button('byog-os-btn byog-os-btn--danger', 'Reset Files');
-      reset.id = 'byog-os-set-resetfiles';
-      reset.addEventListener('click', function () {
-        dialog(app, { title: 'Reset Files?', text: 'All files and folders you made in Files will be deleted from this browser, and the starting folders come back. Game saves are not affected.' + (window.__byogOSSync && window.__byogOSSync.on() ? ' You\u2019re signed in, so your account\u2019s desktop files are reset too.' : ''), choices: [{ id: 'reset', label: 'Reset', primary: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (c) {
-          if (c !== 'reset') return;
-          FS.reset().then(function () {
-            if (api.get('wall', 'glow') === 'photo') { api.setWallImage(null); api.set('wall', 'glow'); }
-            api.notify('Files reset', 'The starting folders are back.', IC.files);
-          }).catch(function (e) { fail(app, e); });
-        });
-      });
-      s6.appendChild(reset);
-      function sync() {
-        syncers.forEach(function (f) { f(); });
-        used.textContent = 'Your desktop files use ' + fmtSize(FS.total()) + ' in this browser' + (FS.persistent() ? '.' : ' (not saved: browser storage is unavailable).') + ' Games can\u2019t read them.';
-      }
-      api.watch(sync); FS.watch(sync); window.addEventListener('byog:theme', sync);
-      new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-      window.BYOG_OS_KERNEL.events.on('sound:effects', sync);
-      app.onOpen = sync;
-      // Search results open Settings at one section: OS.registry.open('settings', 'Notifications').
-      app.onArg = function (name) { if (window.__byogW10 && window.__byogW10.settingsSection) window.__byogW10.settingsSection(String(name)); };
-      FS.ready(sync);
-    }
+    id: 'settings', title: 'Settings', icon: IC.settings, w: 860, h: 620, minW: 320, group: 'system', keywords: 'preferences options control panel configure',
+    build: function (app, api) { A = api; window.BYOG_OS_KERNEL.settings.build(app, api); } // js/byog-os-settings-app.js
   });
 
   // ======================= About =======================

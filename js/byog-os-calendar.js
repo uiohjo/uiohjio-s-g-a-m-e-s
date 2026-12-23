@@ -22,6 +22,7 @@
   var DIR = '/Documents/Calendars', OWN = DIR + '/My calendar.ics', DAY = 864e5;
   var COLORS = ['#c239b3', '#e3a21a', '#00a3a3', '#8e8cd8', '#d13438', '#5a9e2f'];
   var DOW = { SU: 0, MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6 };
+  P.define('calendar.remind', { type: 'enum', scope: 'accountSynced', default: '', values: ['', '0', '10', '60', '1440'] });
   P.define('calendar.hidden', { type: 'array', scope: 'accountSynced', default: [] }); // file names of calendars switched off
   var FIRED_KEY = 'byog-os-calendar-reminded'; // this device only
 
@@ -32,7 +33,7 @@
   function addDays(d, n) { return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); }
   function dayKey(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function fromKey(s) { var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ''); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; }
-  function timeText(d) { return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: !P.get('clock24', false) }); }
+  function timeText(d) { return d.toLocaleTimeString(OS.time.locale(), { hour: 'numeric', minute: '2-digit', hour12: !P.get('clock24', false) }); }
 
   // ===================== Time zones =====================
   // A "wall" time is what a clock shows, kept as Date.UTC(...) so it can be counted with.
@@ -338,17 +339,17 @@
   }
   function month(el, o) {
     var had = el.contains(document.activeElement), today = dayKey(new Date()), m = o.month, sel = o.selected ? dayKey(o.selected) : '';
-    var lead = new Date(m.getFullYear(), m.getMonth(), 1).getDay(), n = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+    var first = OS.time.weekStart(), lead = (new Date(m.getFullYear(), m.getMonth(), 1).getDay() - first + 7) % 7, n = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
     var list = events(new Date(m.getFullYear(), m.getMonth(), 1), new Date(m.getFullYear(), m.getMonth() + 1, 1));
     el.textContent = '';
-    for (var i = 0; i < 7; i++) { var w = h('span', 'byog-os-cal-dow', new Date(2024, 0, 7 + i).toLocaleDateString([], { weekday: o.big ? 'short' : 'narrow' })); w.setAttribute('aria-hidden', 'true'); el.appendChild(w); }
+    for (var i = 0; i < 7; i++) { var w = h('span', 'byog-os-cal-dow', new Date(2024, 0, 7 + first + i).toLocaleDateString(OS.time.locale(), { weekday: o.big ? 'short' : 'narrow' })); w.setAttribute('aria-hidden', 'true'); el.appendChild(w); }
     for (var j = 0; j < lead; j++) el.appendChild(h('span', 'byog-os-cal-day is-blank'));
     var tabDay = sel.slice(0, 7) === dayKey(m).slice(0, 7) ? sel : today.slice(0, 7) === dayKey(m).slice(0, 7) ? today : dayKey(new Date(m.getFullYear(), m.getMonth(), 1));
     for (var d = 1; d <= n; d++) (function (date) {
       var key = dayKey(date), evs = onDay(list, date), c = btn('byog-os-cal-day');
       c.setAttribute('data-date', key); c.tabIndex = key === tabDay ? 0 : -1;
       c.appendChild(h('span', 'byog-os-cal-num', String(date.getDate())));
-      c.setAttribute('aria-label', date.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }) + (evs.length ? ', ' + evs.length + (evs.length === 1 ? ' event' : ' events') : ''));
+      c.setAttribute('aria-label', date.toLocaleDateString(OS.time.locale(), { weekday: 'long', month: 'long', day: 'numeric' }) + (evs.length ? ', ' + evs.length + (evs.length === 1 ? ' event' : ' events') : ''));
       if (key === today) { c.classList.add('is-today'); c.setAttribute('aria-current', 'date'); }
       if (sel) { c.classList.toggle('is-selected', key === sel); c.setAttribute('aria-pressed', String(key === sel)); }
       var dots = h('span', 'byog-os-cal-dots');
@@ -390,7 +391,7 @@
   function fillWidget(body) {
     var now = new Date(), grid = h('div', 'byog-os-w-cal-grid'), ag = h('div', 'byog-os-cal-agenda');
     body.textContent = '';
-    body.appendChild(h('div', 'byog-os-w-cal-month', now.toLocaleDateString([], { month: 'long', year: 'numeric' })));
+    body.appendChild(h('div', 'byog-os-w-cal-month', now.toLocaleDateString(OS.time.locale(), { month: 'long', year: 'numeric' })));
     month(grid, { month: now, onSelect: function (d) { OS.registry.open('calendar', { date: dayKey(d) }); } });
     body.appendChild(grid); body.appendChild(ag);
     agenda(ag, now, null, 'Nothing planned today.');
@@ -412,7 +413,7 @@
       done[key] = now;
       try { localStorage.setItem(FIRED_KEY, JSON.stringify(done)); } catch (x) {}
       var same = dayKey(e.start) === dayKey(new Date());
-      OS.notify.push({ appId: 'calendar', priority: 'high', title: e.title, body: (same ? 'Today' : e.start.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })) + (e.allDay ? '' : ', ' + timeText(e.start)) + (e.place ? ' \u00b7 ' + e.place : ''), actions: [{ label: 'Open Calendar', open: 'calendar', args: { date: dayKey(e.start) } }] });
+      OS.notify.push({ appId: 'calendar', priority: 'high', title: e.title, body: (same ? 'Today' : e.start.toLocaleDateString(OS.time.locale(), { weekday: 'long', month: 'short', day: 'numeric' })) + (e.allDay ? '' : ', ' + timeText(e.start)) + (e.place ? ' \u00b7 ' + e.place : ''), actions: [{ label: 'Open Calendar', open: 'calendar', args: { date: dayKey(e.start) } }] });
     });
   }
 
@@ -427,7 +428,7 @@
     if (now !== last) { last = now; changed(); }
   }
   FS.ready(function () { check(); FS.watch(check); setInterval(function () { remind(); if (dayKey(new Date()) !== today) { today = dayKey(new Date()); changed(); } }, 20000); setTimeout(remind, 3000); });
-  ['calendar.hidden', 'clock24'].forEach(function (k) { P.watch(k, changed); });
+  ['calendar.hidden', 'clock24', 'region.format', 'region.weekStart'].forEach(function (k) { P.watch(k, changed); });
 
   // ===================== The app =====================
   function buildApp(app, api) {
@@ -452,9 +453,9 @@
     side.appendChild(h('p', 'byog-os-calapp-note', 'Imported calendars are read-only copies. Reminders appear while this desktop is open.'));
 
     function paint() {
-      title.textContent = view.toLocaleDateString([], { month: 'long', year: 'numeric' });
+      title.textContent = view.toLocaleDateString(OS.time.locale(), { month: 'long', year: 'numeric' });
       month(grid, { month: view, selected: sel, big: true, onSelect: pickDay, onOpen: function (d) { pickDay(d); edit(null); } });
-      dayTitle.textContent = sel.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+      dayTitle.textContent = sel.toLocaleDateString(OS.time.locale(), { weekday: 'long', month: 'long', day: 'numeric' });
       agenda(ag, sel, details);
       cals.textContent = '';
       calendars().forEach(function (c) {
@@ -488,7 +489,7 @@
     }
     function details(e) {
       if (e.own && ownEvent(e.uid)) { edit(e); return; }
-      ask({ title: e.title, text: [e.start.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) + ', ' + whenText(e, e.start), e.place, e.notes, 'From ' + e.calendar + ' (read-only)'].filter(Boolean).join('\n'), choices: [{ id: 'ok', label: 'Close', primary: true }] });
+      ask({ title: e.title, text: [e.start.toLocaleDateString(OS.time.locale(), { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) + ', ' + whenText(e, e.start), e.place, e.notes, 'From ' + e.calendar + ' (read-only)'].filter(Boolean).join('\n'), choices: [{ id: 'ok', label: 'Close', primary: true }] });
     }
 
     // ----- the event form -----
@@ -516,7 +517,7 @@
       var mins = src && src.alarm !== null ? Math.round(-src.alarm / 6e4) + (src.allDay ? 540 : 0) : '';
       var opts = [['', 'None'], ['0', 'At the start (9:00 for all-day events)'], ['10', '10 minutes before'], ['60', '1 hour before'], ['1440', '1 day before']];
       if (mins !== '' && !opts.some(function (o) { return o[0] === String(mins); })) opts.push([String(mins), mins + ' minutes before']);
-      var rem = field('Reminder', select(opts, src ? String(mins) : ''), 'remind');
+      var rem = field('Reminder', select(opts, src ? String(mins) : P.get('calendar.remind')), 'remind');
       var place = field('Place', input('text', src ? src.place : ''), 'place');
       var notes = h('textarea', 'byog-os-input'); notes.value = src ? src.notes : ''; field('Notes', notes, 'notes');
       if (src && src.rule) f.appendChild(h('p', '', 'Changes apply to every repeat.'));
@@ -547,7 +548,7 @@
       });
       name.focus({ preventScroll: true });
       function drop(ev, s) {
-        ask(s.rule ? { title: 'Delete ' + ev.title + '?', text: 'It repeats.', choices: [{ id: 'one', label: 'Only ' + ev.start.toLocaleDateString([], { month: 'short', day: 'numeric' }), primary: true }, { id: 'all', label: 'Every repeat', danger: true }, { id: 'cancel', label: 'Cancel' }] }
+        ask(s.rule ? { title: 'Delete ' + ev.title + '?', text: 'It repeats.', choices: [{ id: 'one', label: 'Only ' + ev.start.toLocaleDateString(OS.time.locale(), { month: 'short', day: 'numeric' }), primary: true }, { id: 'all', label: 'Every repeat', danger: true }, { id: 'cancel', label: 'Cancel' }] }
           : { title: 'Delete ' + ev.title + '?', choices: [{ id: 'all', label: 'Delete', danger: true }, { id: 'cancel', label: 'Cancel' }] })
           .then(function (c) { if (c !== 'cancel') return remove(ev.uid, c === 'one' ? ev.start : null).then(close); }).catch(oops);
       }
@@ -571,7 +572,12 @@
     };
     FS.ready(paint);
   }
-  OS.registry.register({ id: 'calendar', title: 'Calendar', icon: OS.icons.calendar, w: 960, h: 640, minW: 320, mimeTypes: ['text/calendar'], keywords: 'events agenda appointments schedule reminders ics month date', build: buildApp });
+  OS.registry.register({ id: 'calendar', title: 'Calendar', icon: OS.icons.calendar, w: 960, h: 640, minW: 320, mimeTypes: ['text/calendar'],
+    settings: [
+      { key: 'calendar.remind', label: 'Reminder for new events', options: [['', 'None'], ['0', 'When it starts'], ['10', '10 minutes before'], ['60', '1 hour before'], ['1440', '1 day before']] },
+      { key: 'region.weekStart', label: 'First day of the week', options: [['sunday', 'Sunday'], ['monday', 'Monday'], ['saturday', 'Saturday']] }
+    ],
+    keywords: 'events agenda appointments schedule reminders ics month date', build: buildApp });
 
   OS.calendar = Object.freeze({ events: events, save: save, remove: remove, importText: importText, parse: parse, month: month, agenda: agenda, widget: widget, remind: remind, dayKey: dayKey });
 })();

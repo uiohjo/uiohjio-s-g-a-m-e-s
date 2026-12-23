@@ -321,7 +321,7 @@
   function when(t) {
     var d = new Date(t), now = new Date();
     if (d.toDateString() === now.toDateString()) return host.timeText(d);
-    return d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + host.timeText(d);
+    return d.toLocaleDateString(OS.time.locale(), { month: 'short', day: 'numeric' }) + ', ' + host.timeText(d);
   }
   function render() {
     // Rebuilding the list must not lose the keyboard position.
