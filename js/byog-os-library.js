@@ -34,9 +34,9 @@
     files: { shelf: 'Work', tags: ['files', 'folders'], description: 'Your folders: sort, search, tag, preview and move files.', capabilities: ['files'], required: ['files'], uses: [STORE] },
     editor: { shelf: 'Work', tags: ['writing', 'files'], description: 'Writes and edits plain text files.', capabilities: ['files'], uses: [STORE], data: { prefs: ['editor.'] } },
     photos: { shelf: 'Media', tags: ['pictures', 'video'], description: 'Shows pictures and videos from your files, and sets wallpapers.', capabilities: ['files'], uses: [STORE] },
-    terminal: { shelf: 'Tools', tags: ['commands', 'files'], description: 'Works with files and programs by typing commands.', capabilities: ['files'], uses: [STORE], data: { prefs: ['terminal.'] } },
+    terminal: { shelf: 'Tools', tags: ['commands', 'files'], description: 'Works with files and programs by typing commands.', capabilities: ['files', 'automation'], uses: [STORE], data: { prefs: ['terminal.'] } },
     calculator: { shelf: 'Tools', tags: ['math'], description: 'Adds, subtracts, multiplies and divides.' },
-    browser: { shelf: 'Tools', tags: ['web', 'internet', 'files'], description: 'Opens web pages in tabs, with search, bookmarks and history. With a browser server of your own it opens every site.', capabilities: ['web', 'files'], online: true, data: { prefs: ['browser.'], storage: ['byog-os-browser-bookmarks-v1', 'byog-os-browser-history-v1', 'byog-os-browser-server-v1'], note: 'its bookmarks, its history and the connection to your browser server' } },
+    browser: { shelf: 'Tools', tags: ['web', 'internet', 'files'], description: 'Opens web pages in tabs, with search, bookmarks and history. With a browser server of your own it opens every site.', capabilities: ['web', 'files', 'clipboard'], online: true, data: { prefs: ['browser.'], storage: ['byog-os-browser-bookmarks-v1', 'byog-os-browser-history-v1', 'byog-os-browser-server-v1'], note: 'its bookmarks, its history and the connection to your browser server' } },
     calendar: { shelf: 'Work', tags: ['events', 'reminders', 'files'], description: 'Events and reminders, kept as calendar files in your Documents.', capabilities: ['files', 'web'], required: ['files'], uses: [STORE], data: { prefs: ['calendar.'], storage: ['byog-os-calendar-reminded'] } },
     settings: { shelf: 'System', tags: ['settings'], description: 'Every setting of the desktop and its programs.' },
     library: { shelf: 'System', tags: ['programs', 'permissions'], description: 'All programs in one place: what they do, what they may use, and how to fix them.' },
@@ -50,6 +50,8 @@
   var CAPS = {
     files: { title: 'Your files', text: 'Read and change what is in Files.', deny: 'can\u2019t use your files' },
     web: { title: 'The internet', text: 'Connect to other sites.', deny: 'can\u2019t use the internet' },
+    clipboard: { title: 'The clipboard', text: 'Copy text to your device\u2019s clipboard, and paste from it.' },
+    automation: { title: 'Automation', text: 'Open other programs by itself.' },
     notifications: { title: 'Notifications', text: 'Show messages in the corner and in the notification center.' }
   };
   function web(id) { return !!(OS.webapps && OS.webapps.has(id)); } // runs in a closed frame, see js/byog-os-appstore.js
@@ -118,7 +120,8 @@
       key = now;
       var at = box.contains(document.activeElement) && document.activeElement.getAttribute('data-grant');
       box.textContent = '';
-      ['files', 'web'].forEach(function (c) {
+      ['files', 'web', 'clipboard', 'automation'].forEach(function (c) {
+        if (!R.list().some(function (d) { return caps(d.id).indexOf(c) !== -1; })) return;
         box.appendChild(h('p', 'byog-os-set-label', CAPS[c].title));
         R.list().filter(function (d) { return caps(d.id).indexOf(c) !== -1; }).forEach(function (d) { box.appendChild(grantSwitch(d.id, c, d.title)); });
       });
@@ -220,6 +223,7 @@
       mine.storage.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
       OS.themes.setApp(id, {}); OS.notify.setRule(id, { mode: 'allow', priority: 'normal' });
       if (own(g, id)) { delete g[id]; P.set('apps.grants', g); }
+      OS.security.dropRule(id);
       dropBounds(id); D().rebuild(id);
       return web(id) ? OS.webapps.clearData(id) : null;
     }).then(function () {
@@ -227,7 +231,9 @@
     });
   }
 
-  OS.library = Object.freeze({ favorites: favorites, isFavorite: isFavorite, setFavorite: setFavorite, compat: compat, problems: problems, reset: reset, repair: repair, log: log, history: history, clearHistory: clearHistory });
+  function hasData(id) { var d = R.get(id), m = d && dataOf(d); return !!d && (web(id) || m.prefs.length > 0 || m.storage.length > 0); }
+
+  OS.library = Object.freeze({ hasData: hasData, favorites: favorites, isFavorite: isFavorite, setFavorite: setFavorite, compat: compat, problems: problems, reset: reset, repair: repair, log: log, history: history, clearHistory: clearHistory });
 
   // ===================== The App Library window (I1, I3) =====================
   R.register({
@@ -287,7 +293,11 @@
         });
 
         s = part('Permissions');
-        caps(id).forEach(function (cap) { s.appendChild(grantSwitch(id, cap, CAPS[cap].title)); s.appendChild(h('p', 'byog-os-set-note', web(id) && cap === 'files' ? 'Open files you pick, and save into ' + OS.webapps.folder(id) + '. It never sees the rest.' : CAPS[cap].text)); });
+        caps(id).forEach(function (cap) {
+          s.appendChild(grantSwitch(id, cap, CAPS[cap].title));
+          s.appendChild(h('p', 'byog-os-set-note', web(id) && cap === 'files' ? 'Open files you pick, and use ' + OS.webapps.folder(id) + '. It never sees the rest, unless you add a folder here.' : CAPS[cap].text));
+          if (cap === 'files' && OS.security.scoped(id)) s.appendChild(OS.security.foldersUI(id, app));
+        });
         if (web(id)) s.appendChild(h('p', 'byog-os-set-note', (caps(id).length ? '' : 'It asks for none. ') + 'This app runs in a closed frame. It can\u2019t see your account, settings or other programs.'));
         if (builtIn(id)) s.appendChild(h('p', 'byog-os-set-note', 'This program is part of Uiohjo OS. Permissions are kept on this device; notifications follow your account.'));
 

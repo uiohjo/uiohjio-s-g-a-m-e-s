@@ -7615,6 +7615,15 @@ body.byog-os-locked > :not(#byog-os-passcode):not(#byog-os-w10-lock) * { visibil
 body.byog-os .byog-os-dlg-card.byog-os-safeview { width: min(900px, 100%); height: min(720px, 100%); display: flex; flex-direction: column; }
 .byog-os-safeview iframe { flex: 1 1 auto; min-height: 0; width: 100%; border: 1px solid var(--os-line); background: #fff; }
 
+/* Privacy dashboard and lists */
+.byog-os-dash { list-style: none; margin: 0 0 12px; padding: 0; border-top: 1px solid var(--os-line); }
+.byog-os-dash li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--os-line); }
+.byog-os-dash li > div { flex: 1 1 auto; min-width: 0; }
+.byog-os-dash strong { display: block; font-size: .88rem; font-weight: 600; }
+.byog-os-dash li > div > span { display: block; color: var(--os-muted); font-size: .82rem; line-height: 1.4; overflow-wrap: anywhere; }
+.byog-os-dash .byog-os-check { margin: 4px 0 0; }
+.byog-os-scope { margin: 0 0 12px 26px; }
+
 </style>
   <style data-src="css/byog-os-events.css">
 /* Uiohjo OS — Calendar and screen capture (Milestone 7, js/byog-os-calendar.js and js/byog-os-capture.js) */
@@ -7865,6 +7874,7 @@ body.byog-os .byog-os-quick-look[aria-pressed="true"] { background: var(--os-acc
   
   
 
+  
   
   
   
@@ -15893,7 +15903,7 @@ window.addEventListener('DOMContentLoaded', () => {
   var OS = window.BYOG_OS_KERNEL = window.BYOG_OS_KERNEL || {};
   if (OS.time || !OS.prefs) return;
   var P = OS.prefs;
-  OS.version = Object.freeze({ os: '2.9', build: 'v21' }); // 2.<milestone>
+  OS.version = Object.freeze({ os: '2.9', build: 'v22' }); // 2.<milestone>
   function goodLocale(v) { try { return v === '' || Intl.getCanonicalLocales(v).length === 1; } catch (e) { return false; } }
   function goodZone(v) { try { return v === '' || !!new Intl.DateTimeFormat('en', { timeZone: v }); } catch (e) { return false; } }
 
@@ -20203,7 +20213,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   // ===================== D3: Frecency Tracking =====================
   function recordLaunch(appId) {
-    if (!appId) return;
+    if (!appId || !OS.privacy.records('programs')) return;
     var map = Object.assign({}, getPref('launcher.frecency', {}) || {});
     var cur = map[appId] || { count: 0, lastUsed: 0 };
     map[appId] = { count: (cur.count || 0) + 1, lastUsed: Date.now() };
@@ -21222,7 +21232,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   function recordHistory(q) {
     var s = String(q || '').trim();
-    if (!s || s.length < 2) return;
+    if (!s || s.length < 2 || !OS.privacy.records('search')) return;
     var hist = getHistory().filter(function (x) { return x !== s; });
     hist.unshift(s);
     if (hist.length > 20) hist = hist.slice(0, 20);
@@ -21839,9 +21849,9 @@ window.addEventListener('DOMContentLoaded', () => {
 
     // Recent Files
     var FS = window.__byogOSFS;
-    if (FS && FS.all) {
+    if (FS && FS.all && OS.privacy.records('folders')) {
       var files = FS.all().filter(function (n) {
-        return n && n.type === 'file' && n.path.indexOf('/Trash') !== 0 && !(n.meta && n.meta.hidden);
+        return n && n.type === 'file' && !FS.isTrashed(n.path) && !(n.meta && n.meta.hidden);
       }).sort(function (a, b) { return (b.mtime || 0) - (a.mtime || 0); }).slice(0, 5);
       if (files.length) {
         listEl.appendChild(h('div', 'byog-os-search-group-head', 'Recent Files'));
@@ -27925,7 +27935,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   FS.frecency = {
     record: function (nodeId) {
-      if (!nodeId) return;
+      if (!nodeId || !window.BYOG_OS_KERNEL.privacy.records('folders')) return;
       var cur = frecencyMap[nodeId] || { nodeId: nodeId, visits: 0, lastVisited: 0 };
       cur.visits = (cur.visits || 0) + 1;
       cur.lastVisited = now();
@@ -29038,6 +29048,7 @@ window.addEventListener('DOMContentLoaded', () => {
     build: function (app, api) {
       A = api;
       var cwd = '/', hist = [], hi = 0;
+      var SEC = window.BYOG_OS_KERNEL.security, FS = SEC.guardFS('terminal'); // only what the person lets Terminal use
       var root = el('div', 'byog-os-app byog-os-term');
       var out = el('div', 'byog-os-term-out'); out.setAttribute('role', 'log'); out.setAttribute('aria-live', 'polite');
       var line = el('form', 'byog-os-term-line');
@@ -29095,10 +29106,12 @@ window.addEventListener('DOMContentLoaded', () => {
         }],
         open: ['open <file|program>', 'open a file or a program', function (a) {
           need(a, 1, 'open <file|program>');
-          var p = norm(a[0], cwd), n = FS.get(p);
+          var p = norm(a[0], cwd), n = null, no = null;
+          try { n = FS.get(p); } catch (e) { no = e; }
           if (n) { openNode(n); return; }
           var q = a.join(' ').toLowerCase(), hit = api.programs().filter(function (x) { return x.id === q || x.title.toLowerCase() === q || x.title.toLowerCase().split(' ')[0] === q; })[0];
-          if (!hit) throw new Error(a[0] + ': no such file or program');
+          if (!hit) throw no || new Error(a[0] + ': no such file or program');
+          if (!SEC.checkPermission('terminal', 'automation')) throw new Error('Terminal may not open programs (see its page in App Library)');
           api.open(hit.id);
         }],
         edit: ['edit <file>', 'open a file in Text Editor', function (a) { need(a, 1, 'edit <file>'); var p = norm(a[0], cwd); return (!FS.get(p) ? FS.create(p, '', 'text/plain') : Promise.resolve()).then(function () { api.open('editor', { path: p }); }); }],
@@ -29129,7 +29142,8 @@ window.addEventListener('DOMContentLoaded', () => {
           var parts = inp.value.split(' '), last = parts[parts.length - 1];
           if (parts.length === 1) { var cm = Object.keys(CMDS).filter(function (k) { return k.indexOf(last) === 0; }); if (cm.length === 1) inp.value = cm[0] + ' '; else if (cm.length) print(cm.join('   ')); return; }
           var d = last.lastIndexOf('/'), dirp = norm(d >= 0 ? last.slice(0, d + 1) || '/' : '.', cwd), pre = d >= 0 ? last.slice(d + 1) : last;
-          var m = FS.get(dirp) ? FS.list(dirp).filter(function (n) { return base(n.path).toLowerCase().indexOf(pre.toLowerCase()) === 0; }) : [];
+          var m = [];
+          try { if (FS.get(dirp)) m = FS.list(dirp).filter(function (n) { return base(n.path).toLowerCase().indexOf(pre.toLowerCase()) === 0; }); } catch (x) {} // a folder Terminal may not use
           if (m.length === 1) { parts[parts.length - 1] = (d >= 0 ? last.slice(0, d + 1) : '') + base(m[0].path) + (m[0].type === 'dir' ? '/' : ''); inp.value = parts.join(' '); }
           else if (m.length) print(m.map(function (n) { return base(n.path); }).join('   '));
         }
@@ -29656,9 +29670,9 @@ window.addEventListener('DOMContentLoaded', () => {
     files: { shelf: 'Work', tags: ['files', 'folders'], description: 'Your folders: sort, search, tag, preview and move files.', capabilities: ['files'], required: ['files'], uses: [STORE] },
     editor: { shelf: 'Work', tags: ['writing', 'files'], description: 'Writes and edits plain text files.', capabilities: ['files'], uses: [STORE], data: { prefs: ['editor.'] } },
     photos: { shelf: 'Media', tags: ['pictures', 'video'], description: 'Shows pictures and videos from your files, and sets wallpapers.', capabilities: ['files'], uses: [STORE] },
-    terminal: { shelf: 'Tools', tags: ['commands', 'files'], description: 'Works with files and programs by typing commands.', capabilities: ['files'], uses: [STORE], data: { prefs: ['terminal.'] } },
+    terminal: { shelf: 'Tools', tags: ['commands', 'files'], description: 'Works with files and programs by typing commands.', capabilities: ['files', 'automation'], uses: [STORE], data: { prefs: ['terminal.'] } },
     calculator: { shelf: 'Tools', tags: ['math'], description: 'Adds, subtracts, multiplies and divides.' },
-    browser: { shelf: 'Tools', tags: ['web', 'internet', 'files'], description: 'Opens web pages in tabs, with search, bookmarks and history. With a browser server of your own it opens every site.', capabilities: ['web', 'files'], online: true, data: { prefs: ['browser.'], storage: ['byog-os-browser-bookmarks-v1', 'byog-os-browser-history-v1', 'byog-os-browser-server-v1'], note: 'its bookmarks, its history and the connection to your browser server' } },
+    browser: { shelf: 'Tools', tags: ['web', 'internet', 'files'], description: 'Opens web pages in tabs, with search, bookmarks and history. With a browser server of your own it opens every site.', capabilities: ['web', 'files', 'clipboard'], online: true, data: { prefs: ['browser.'], storage: ['byog-os-browser-bookmarks-v1', 'byog-os-browser-history-v1', 'byog-os-browser-server-v1'], note: 'its bookmarks, its history and the connection to your browser server' } },
     calendar: { shelf: 'Work', tags: ['events', 'reminders', 'files'], description: 'Events and reminders, kept as calendar files in your Documents.', capabilities: ['files', 'web'], required: ['files'], uses: [STORE], data: { prefs: ['calendar.'], storage: ['byog-os-calendar-reminded'] } },
     settings: { shelf: 'System', tags: ['settings'], description: 'Every setting of the desktop and its programs.' },
     library: { shelf: 'System', tags: ['programs', 'permissions'], description: 'All programs in one place: what they do, what they may use, and how to fix them.' },
@@ -29672,6 +29686,8 @@ window.addEventListener('DOMContentLoaded', () => {
   var CAPS = {
     files: { title: 'Your files', text: 'Read and change what is in Files.', deny: 'can\u2019t use your files' },
     web: { title: 'The internet', text: 'Connect to other sites.', deny: 'can\u2019t use the internet' },
+    clipboard: { title: 'The clipboard', text: 'Copy text to your device\u2019s clipboard, and paste from it.' },
+    automation: { title: 'Automation', text: 'Open other programs by itself.' },
     notifications: { title: 'Notifications', text: 'Show messages in the corner and in the notification center.' }
   };
   function web(id) { return !!(OS.webapps && OS.webapps.has(id)); } // runs in a closed frame, see js/byog-os-appstore.js
@@ -29740,7 +29756,8 @@ window.addEventListener('DOMContentLoaded', () => {
       key = now;
       var at = box.contains(document.activeElement) && document.activeElement.getAttribute('data-grant');
       box.textContent = '';
-      ['files', 'web'].forEach(function (c) {
+      ['files', 'web', 'clipboard', 'automation'].forEach(function (c) {
+        if (!R.list().some(function (d) { return caps(d.id).indexOf(c) !== -1; })) return;
         box.appendChild(h('p', 'byog-os-set-label', CAPS[c].title));
         R.list().filter(function (d) { return caps(d.id).indexOf(c) !== -1; }).forEach(function (d) { box.appendChild(grantSwitch(d.id, c, d.title)); });
       });
@@ -29842,6 +29859,7 @@ window.addEventListener('DOMContentLoaded', () => {
       mine.storage.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
       OS.themes.setApp(id, {}); OS.notify.setRule(id, { mode: 'allow', priority: 'normal' });
       if (own(g, id)) { delete g[id]; P.set('apps.grants', g); }
+      OS.security.dropRule(id);
       dropBounds(id); D().rebuild(id);
       return web(id) ? OS.webapps.clearData(id) : null;
     }).then(function () {
@@ -29849,7 +29867,9 @@ window.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  OS.library = Object.freeze({ favorites: favorites, isFavorite: isFavorite, setFavorite: setFavorite, compat: compat, problems: problems, reset: reset, repair: repair, log: log, history: history, clearHistory: clearHistory });
+  function hasData(id) { var d = R.get(id), m = d && dataOf(d); return !!d && (web(id) || m.prefs.length > 0 || m.storage.length > 0); }
+
+  OS.library = Object.freeze({ hasData: hasData, favorites: favorites, isFavorite: isFavorite, setFavorite: setFavorite, compat: compat, problems: problems, reset: reset, repair: repair, log: log, history: history, clearHistory: clearHistory });
 
   // ===================== The App Library window (I1, I3) =====================
   R.register({
@@ -29909,7 +29929,11 @@ window.addEventListener('DOMContentLoaded', () => {
         });
 
         s = part('Permissions');
-        caps(id).forEach(function (cap) { s.appendChild(grantSwitch(id, cap, CAPS[cap].title)); s.appendChild(h('p', 'byog-os-set-note', web(id) && cap === 'files' ? 'Open files you pick, and save into ' + OS.webapps.folder(id) + '. It never sees the rest.' : CAPS[cap].text)); });
+        caps(id).forEach(function (cap) {
+          s.appendChild(grantSwitch(id, cap, CAPS[cap].title));
+          s.appendChild(h('p', 'byog-os-set-note', web(id) && cap === 'files' ? 'Open files you pick, and use ' + OS.webapps.folder(id) + '. It never sees the rest, unless you add a folder here.' : CAPS[cap].text));
+          if (cap === 'files' && OS.security.scoped(id)) s.appendChild(OS.security.foldersUI(id, app));
+        });
         if (web(id)) s.appendChild(h('p', 'byog-os-set-note', (caps(id).length ? '' : 'It asks for none. ') + 'This app runs in a closed frame. It can\u2019t see your account, settings or other programs.'));
         if (builtIn(id)) s.appendChild(h('p', 'byog-os-set-note', 'This program is part of Uiohjo OS. Permissions are kept on this device; notifications follow your account.'));
 
@@ -30001,6 +30025,8 @@ window.addEventListener('DOMContentLoaded', () => {
  *   mayRun(node) / mayDownload(node)      asks before a web page's own code runs, or a suspicious file leaves
  *   view(node)                            shows a web page without code, links or anything from outside
  *   openOutside(url)                      asks before a new browser tab opens
+ *   checkPermission(app, cap, { path, write })   the one question before a program uses something (K1, K6)
+ *   guardFS(app)                          Files as that program may see it; everything else throws
  *
  * The lock covers the screen; it does not encrypt anything. Whoever can use the browser's developer tools gets past it.
  * The passcode is kept as a salted PBKDF2 hash on this device only: never in a preference, which would sync it or
@@ -30289,6 +30315,90 @@ window.addEventListener('DOMContentLoaded', () => {
       return open();
     });
   }
+  // ===================== K1 and K6: what a program may use, and in which folders =====================
+  // { app: { only: true (Terminal: chosen folders instead of all), dirs: [node ids], read: true (look, don't change) } }
+  // Folders are kept by node id: a renamed one stays allowed, another one that takes its old name does not become allowed.
+  P.define('apps.paths', { type: 'object', scope: 'deviceLocal', default: {} });
+  function FS() { return window.__byogOSFS; }
+  function isWeb(id) { return !!(OS.webapps && OS.webapps.has(id)); }
+  function scoped(id) { return id === 'terminal' || isWeb(id); }
+  function rule(id) { var all = P.get('apps.paths'), r = Object.prototype.hasOwnProperty.call(all, id) ? all[id] : null; r = r && typeof r === 'object' ? r : {}; return { only: isWeb(id) || r.only === true, read: r.read === true, dirs: Array.isArray(r.dirs) ? r.dirs.filter(function (x) { return typeof x === 'string'; }) : [] }; }
+  function setRule(id, change) { var all = P.get('apps.paths'); all[id] = Object.assign(rule(id), change); P.set('apps.paths', all); }
+  function roots(id) { return rule(id).dirs.map(function (x) { return FS().getById(x); }).filter(function (n) { return n && n.type === 'dir' && n.path !== '/' && !FS().isTrashed(n.path); }).map(function (n) { return n.path; }); }
+  function within(p, dir) { return p === dir || p.indexOf(dir + '/') === 0; }
+  function mayPath(id, p, write) {
+    if (!scoped(id)) return true;
+    var r = rule(id);
+    if (isWeb(id) && within(p, OS.webapps.folder(id))) return true; // its own folder, always
+    if (write && r.read) return false;
+    return !r.only || roots(id).some(function (d) { return within(p, d); });
+  }
+  function checkPermission(id, cap, detail) {
+    if (!OS.grants.check(id, cap)) return false;
+    return cap !== 'files' || !detail || typeof detail.path !== 'string' || mayPath(id, detail.path, detail.write);
+  }
+  function guardFS(id) {
+    var F = FS();
+    function inside(p) { if (!checkPermission(id, 'files', { path: p })) refuse(p, false); }
+    function refuse(p, look) { throw new Error(p + ': ' + OS.registry.get(id).title + (look ? ' may look here but not change anything' : ' may not use this folder') + ' (see its page in App Library)'); }
+    function on(p) { return p === '/' || mayPath(id, p, false) || roots(id).some(function (d) { return within(d, p); }); } // the way to an allowed folder shows, its other contents do not
+    function need(p, write) {
+      if (write ? checkPermission(id, 'files', { path: p, write: true }) : OS.grants.check(id, 'files') && on(p)) return;
+      refuse(p, write && checkPermission(id, 'files', { path: p }));
+    }
+    return {
+      get: function (p) { need(p); return F.get(p); },
+      list: function (p) { need(p); return F.list(p).filter(function (n) { return on(n.path); }); },
+      write: function (p, d, m) { need(p, true); return F.write(p, d, m); }, create: function (p, d, m) { need(p, true); return F.create(p, d, m); }, mkdir: function (p) { need(p, true); return F.mkdir(p); },
+      remove: function (p, r) { need(p, true); return F.remove(p, r); },
+      move: function (a, b, copy) { if (copy) inside(a); else need(a, true); need(b, true); return F.move(a, b, copy); }
+    };
+  }
+  function pickFolder(win, who) {
+    var F = FS(), all = F.all().filter(function (n) { return n.type === 'dir' && n.path !== '/' && !F.isTrashed(n.path); }).sort(function (a, b) { return a.path < b.path ? -1 : 1; });
+    return new Promise(function (done) {
+      var back = h('div', 'byog-os-dlg'), card = h('div', 'byog-os-dlg-card byog-os-webapp-pick'), find = h('input', 'byog-os-input'), list = h('div', 'byog-os-webapp-files'), acts = h('div', 'byog-os-dlg-actions'), no = h('button', 'byog-os-btn byog-os-btn--ghost', 'Cancel');
+      function end(v) { back.remove(); done(v); }
+      function paint() {
+        var q = find.value.trim().toLowerCase(), hits = all.filter(function (n) { return n.path.toLowerCase().indexOf(q) !== -1; }).slice(0, 100);
+        list.textContent = '';
+        hits.forEach(function (n) { var b = h('button', 'byog-os-tool'); b.type = 'button'; b.setAttribute('data-path', n.path); b.appendChild(h('strong', '', base(n.path))); b.appendChild(h('span', '', n.path)); b.addEventListener('click', function () { end(n); }); list.appendChild(b); });
+        if (!hits.length) list.appendChild(h('p', 'byog-os-set-note', 'No folder fits.'));
+      }
+      card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.setAttribute('aria-label', 'Choose a folder for ' + who);
+      card.appendChild(h('h3', '', 'Choose a folder for ' + who)); find.type = 'search'; find.placeholder = 'Find a folder'; find.setAttribute('aria-label', 'Find a folder'); no.type = 'button';
+      no.addEventListener('click', function () { end(null); }); find.addEventListener('input', paint); acts.appendChild(no);
+      [find, list, acts].forEach(function (x) { card.appendChild(x); });
+      card.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(null); } });
+      back.appendChild(card); win.body.appendChild(back); paint(); setTimeout(function () { find.focus(); }, 0);
+    });
+  }
+  function foldersUI(id, win) { // on the program's page in App Library
+    var box = h('div', 'byog-os-scope'), title = OS.registry.get(id).title;
+    box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Folders');
+    function toggle(label, on, key, fn) { var l = h('label', 'byog-os-check'), i = h('input'); i.type = 'checkbox'; i.checked = on; i.setAttribute('data-scope', key); i.addEventListener('change', function () { fn(i.checked); paint(); box.querySelector('[data-scope="' + key + '"]').focus(); }); l.appendChild(i); l.appendChild(h('span', '', label)); box.appendChild(l); }
+    function paint() {
+      var r = rule(id); box.textContent = '';
+      if (!isWeb(id)) toggle('Only the folders I choose', r.only, 'only', function (v) { setRule(id, { only: v }); });
+      if (r.only) {
+        var list = h('ul', 'byog-os-set-list'), here = r.dirs.map(function (x) { return FS().getById(x); }).filter(function (n) { return n && !FS().isTrashed(n.path); });
+        here.forEach(function (n) {
+          var li = h('li'), x = h('button', 'byog-os-tool', 'Remove'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + n.path);
+          x.addEventListener('click', function () { setRule(id, { dirs: rule(id).dirs.filter(function (y) { return y !== n.id; }) }); paint(); box.querySelector('[data-scope="add"]').focus(); });
+          li.appendChild(h('span', '', n.path)); li.appendChild(x); list.appendChild(li);
+        });
+        if (here.length) box.appendChild(list);
+        else box.appendChild(h('p', 'byog-os-set-note', isWeb(id) ? 'No other folders. You can let it into one, so it does not have to ask for each file there.' : 'None yet, so it can\u2019t open anything.'));
+        var add = h('button', 'byog-os-btn byog-os-btn--ghost', 'Add a folder'); add.type = 'button'; add.setAttribute('data-scope', 'add');
+        add.addEventListener('click', function () { pickFolder(win, title).then(function (n) { if (n) setRule(id, { dirs: rule(id).dirs.filter(function (y) { return y !== n.id; }).concat(n.id).slice(-50) }); paint(); box.querySelector('[data-scope="add"]').focus(); }); });
+        box.appendChild(add);
+      }
+      if (!isWeb(id) || r.dirs.length) toggle('It may look but not change anything' + (isWeb(id) ? ' in these folders' : ''), r.read, 'read', function (v) { setRule(id, { read: v }); });
+    }
+    paint(); return box;
+  }
+  function dropRule(id) { var all = P.get('apps.paths'); if (Object.prototype.hasOwnProperty.call(all, id)) { delete all[id]; P.set('apps.paths', all); } }
+
   function forgetAllowed() { put(localStorage, ALLOWED, null); P.set('security.linkSites', []); }
 
   // ===================== Settings =====================
@@ -30335,8 +30445,144 @@ window.addEventListener('DOMContentLoaded', () => {
   if (OS.keys && OS.keys.registerCommand) OS.keys.registerCommand({ id: 'os.lock', title: 'Lock', category: 'System', defaultChord: 'Alt+L', scope: 'global', allowInInput: true, run: function () { OS.power.sleep(); } });
   OS.security = Object.freeze({
     lock: lock, isLocked: function () { return locked; }, hasPasscode: hasPasscode, guard: guard, relock: relock, focus: focus, passcodeUI: passcodeUI,
-    inspect: inspect, vet: vet, mayRun: mayRun, mayDownload: mayDownload, frame: frame, view: view, openOutside: openOutside, forgetAllowed: forgetAllowed
+    inspect: inspect, vet: vet, mayRun: mayRun, mayDownload: mayDownload, frame: frame, view: view, openOutside: openOutside,
+    checkPermission: checkPermission, guardFS: guardFS, scoped: scoped, foldersUI: foldersUI, dropRule: dropRule, roots: roots, mayChange: function (id) { return !rule(id).read; }, forgetAllowed: forgetAllowed
   });
+})();
+
+</script>
+<script data-src="js/byog-os-privacy.js">
+/*
+ * Uiohjo OS — privacy controls, dashboard and clearing (Milestone 9: K2, K9, K10): window.BYOG_OS_KERNEL.privacy (OS.privacy).
+ *
+ *   records(what)        may this list be written? 'folders', 'programs', 'search' or 'browser'
+ *   lists()              every list kept about what was done here: { id, title, count(), clear() }
+ *   dashboardUI, activityUI, programDataUI   parts of Settings, Privacy
+ *
+ * These lists stay in this browser, and so do the switches: they are never synced.
+ * Plain JS, no build step.
+ */
+(function () {
+  'use strict';
+  var OS = window.BYOG_OS_KERNEL = window.BYOG_OS_KERNEL || {};
+  if (OS.privacy || !OS.prefs) return;
+  var P = OS.prefs, MARKS = 'byog-os-browser-bookmarks-v1', PAGES = 'byog-os-browser-history-v1';
+  ['folders', 'programs', 'search', 'browser'].forEach(function (k) { P.define('privacy.' + k, { type: 'boolean', scope: 'deviceLocal', default: true }); });
+  function h(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function btn(text, fn, cls) { var b = h('button', cls || 'byog-os-tool', text); b.type = 'button'; b.addEventListener('click', fn); return b; }
+  function FS() { return window.__byogOSFS; }
+  function many(n, one, more) { return n + ' ' + (n === 1 ? one : more); }
+  function records(what) { return P.get('privacy.' + what) !== false; }
+  function stored(key) { try { var a = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(a) ? a.length : 0; } catch (e) { return 0; } }
+  function drop(key) { try { localStorage.removeItem(key); } catch (e) {} OS.events.emit('browser:clearHistory'); }
+
+  // [id, title, one, many, count, clear, the switch it has, own confirmation]
+  var LISTS = [
+    { id: 'folders', title: 'Recent folders and files', unit: ['folder', 'folders'], keep: 'folders', count: function () { return FS().frecency.recent(1e4).length; }, clear: function () { FS().frecency.clear(); OS.events.emit('files:recentCleared', {}); } },
+    { id: 'recent', title: 'Recent programs', unit: ['program', 'programs'], keep: 'programs', count: function () { return Object.keys(P.get('launcher.frecency', {}) || {}).length; }, clear: function () { P.set('launcher.frecency', {}); } },
+    { id: 'search', title: 'Search history', unit: ['search', 'searches'], keep: 'search', count: function () { return OS.search.getHistory().length; }, clear: function () { OS.search.clearHistory(); } },
+    { id: 'browser', title: 'Browser history', unit: ['page', 'pages'], keep: 'browser', count: function () { return stored(PAGES); }, clear: function () { drop(PAGES); } },
+    { id: 'notes', title: 'Notification history', unit: ['notification', 'notifications'], count: function () { return OS.notify.list().length; }, clear: function () { OS.notify.clear(); } },
+    { id: 'library', title: 'Program history', unit: ['entry', 'entries'], count: function () { return OS.library.history().length; }, clear: function () { OS.library.clearHistory(); } },
+    { id: 'marks', title: 'Browser bookmarks', unit: ['bookmark', 'bookmarks'], made: true, count: function () { return stored(MARKS); }, clear: function () { drop(MARKS); } }
+  ];
+  function lists() { return LISTS.slice(); }
+
+  function refresher(ctx, name, fn) { // redrawn when the page opens and when a control changes
+    ctx.enter['privacy ' + name] = fn; fn();
+  }
+  var painters = [];
+  function repaint() { painters.forEach(function (f) { f(); }); }
+
+  // ===================== K9: the dashboard =====================
+  function dashboardUI(box, ctx) {
+    var list = h('ul', 'byog-os-dash'), rows = {}, turn = 0;
+    [['lock', 'Passcode', 'Change', 'Passcode'], ['sync', 'Account and sync', 'Open', 'Sync'], ['store', 'Stored in this browser', 'Open', 'page:storage'], ['grants', 'What programs may use', 'Open', 'App permissions'], ['lists', 'Activity lists', 'Open', 'Activity on this device']].forEach(function (r) {
+      var li = h('li'), text = h('div'), say = h('span'), b = btn(r[2], function () { ctx.go(r[3]); });
+      li.setAttribute('data-dash', r[0]); b.setAttribute('aria-label', r[2] + ': ' + r[1]);
+      text.appendChild(h('strong', '', r[1])); text.appendChild(say); li.appendChild(text); li.appendChild(b); list.appendChild(li); rows[r[0]] = say;
+    });
+    function paint() {
+      var mine = ++turn, sync = window.__byogOSSync, all = OS.registry.list(), total = 0, off = LISTS.filter(function (l) { return l.keep && !records(l.keep); }).length;
+      rows.lock.textContent = OS.security.hasPasscode() ? 'On.' : 'Off. Anyone who opens this browser sees your desktop.';
+      rows.sync.textContent = (sync && sync.status()) || 'You are not signed in, so nothing leaves this browser.';
+      rows.grants.textContent = Object.keys(OS.grants.CAPS).map(function (c) {
+        var n = all.filter(function (d) { return OS.grants.check(d.id, c); }).length; return OS.grants.CAPS[c].title + ': ' + (n ? many(n, 'program', 'programs') : 'none');
+      }).join(' \u00b7 ');
+      LISTS.forEach(function (l) { if (!l.made) total += l.count(); });
+      rows.lists.textContent = many(total, 'entry', 'entries') + ' about what you did here.' + (off ? ' ' + many(off, 'list is', 'lists are') + ' switched off.' : '');
+      if (!rows.store.textContent) rows.store.textContent = 'Measuring\u2026';
+      OS.care.usage().then(function (u) {
+        if (mine !== turn) return;
+        var most = u.parts.slice().sort(function (a, b) { return b.bytes - a.bytes; })[0], sum = u.parts.reduce(function (a, p) { return a + p.bytes; }, 0);
+        rows.store.textContent = 'About ' + OS.appKit.fmtSize(sum) + ', most of it ' + most.title.charAt(0).toLowerCase() + most.title.slice(1) + '.';
+      }).catch(function () { rows.store.textContent = 'Could not be measured.'; });
+    }
+    box.appendChild(list);
+    painters.push(paint); refresher(ctx, 'dash', paint);
+  }
+
+  // ===================== K2 and K10: what is recorded, and clearing it =====================
+  function activityUI(box, ctx) {
+    var list = h('ul', 'byog-os-dash'), rows = {};
+    LISTS.forEach(function (l) {
+      var li = h('li'), text = h('div'), say = h('span'), b = btn('Clear', function () {
+        (l.made ? OS.appKit.dialog(ctx.app, { title: 'Delete all bookmarks?', text: 'They can\u2019t be brought back.', choices: [{ id: 'yes', label: 'Delete', danger: true }, { id: 'no', label: 'Cancel', primary: true }] }) : Promise.resolve('yes')).then(function (x) {
+          if (x !== 'yes') return;
+          l.clear(); repaint(); OS.a11y.announce(l.title + ' cleared');
+        }).catch(ctx.fail);
+      });
+      li.setAttribute('data-list', l.id); b.id = 'byog-os-set-clear-' + l.id; b.setAttribute('aria-label', 'Clear: ' + l.title);
+      text.appendChild(h('strong', '', l.title)); text.appendChild(say);
+      if (l.keep) {
+        var lab = h('label', 'byog-os-check'), i = h('input'); i.type = 'checkbox'; i.id = 'byog-os-set-keep-' + l.keep; i.setAttribute('aria-label', 'Remember: ' + l.title);
+        i.addEventListener('change', function () { P.set('privacy.' + l.keep, i.checked); repaint(); });
+        lab.appendChild(i); lab.appendChild(h('span', '', 'Remember')); text.appendChild(lab); rows[l.id + ' keep'] = i;
+      }
+      li.appendChild(text); li.appendChild(b); list.appendChild(li); rows[l.id] = say; rows[l.id + ' clear'] = b;
+    });
+    function paint() {
+      LISTS.forEach(function (l) {
+        var n = l.count(), on = !l.keep || records(l.keep);
+        rows[l.id].textContent = (n ? many(n, l.unit[0], l.unit[1]) : 'Empty') + (on ? '.' : '. Nothing new is added.');
+        if (l.keep) rows[l.id + ' keep'].checked = on;
+      });
+    }
+    var all = btn('Clear all of these except bookmarks', function () { LISTS.forEach(function (l) { if (!l.made) l.clear(); }); repaint(); window.__byogOSDesk.notify('Activity cleared', 'The lists on this device are empty. Bookmarks, files and saves stayed.'); }, 'byog-os-btn byog-os-btn--ghost');
+    all.id = 'byog-os-set-clear-all';
+    box.appendChild(h('p', 'byog-os-set-note', 'These lists stay in this browser. Switching one off stops it from growing; clear it to remove what is there. Recent games are under Storage.'));
+    box.appendChild(list); box.appendChild(all);
+    painters.push(paint); refresher(ctx, 'lists', paint); ctx.syncers.push(paint);
+  }
+
+  // K10: what single programs keep
+  function programDataUI(box, ctx) {
+    var list = h('ul', 'byog-os-dash'), shown = '';
+    function paint() { // drawn again only when the programs change: Settings may be on its way to one of these buttons
+      var now = OS.registry.list().filter(function (d) { return OS.library.hasData(d.id); }).map(function (d) { return d.id + d.title; }).join('|');
+      if (now === shown) return;
+      shown = now;
+      var at = list.contains(document.activeElement) && document.activeElement.id;
+      list.textContent = '';
+      OS.registry.list().filter(function (d) { return OS.library.hasData(d.id); }).forEach(function (d) {
+        var li = h('li'), text = h('div'), app = OS.webapps && OS.webapps.has(d.id), b = btn('Clear', function () {
+          OS.appKit.dialog(ctx.app, { title: 'Clear the data of ' + d.title + '?', text: 'This removes its settings, its permissions and ' + (app ? 'everything it saved inside itself' : 'what it remembers') + ' on this device. Files in your folders stay.', choices: [{ id: 'yes', label: 'Clear', danger: true }, { id: 'no', label: 'Cancel', primary: true }] }).then(function (x) {
+            if (x !== 'yes') return;
+            return OS.library.reset(d.id).then(function () { repaint(); window.__byogOSDesk.notify('Data cleared', d.title + ' starts fresh.'); });
+          }).catch(ctx.fail);
+        });
+        b.id = 'byog-os-set-data-' + d.id; b.setAttribute('aria-label', 'Clear the data of ' + d.title);
+        text.appendChild(h('strong', '', d.title)); text.appendChild(h('span', '', app ? 'Settings, permissions and what it saved inside itself.' : 'Settings, permissions and what it remembers.'));
+        li.appendChild(text); li.appendChild(b); list.appendChild(li);
+      });
+      if (at && document.getElementById(at)) document.getElementById(at).focus({ preventScroll: true });
+    }
+    box.appendChild(list);
+    refresher(ctx, 'data', paint);
+    OS.events.on('registry:change', function () { if (box.offsetHeight) paint(); });
+  }
+
+  OS.privacy = Object.freeze({ records: records, lists: lists, dashboardUI: dashboardUI, activityUI: activityUI, programDataUI: programDataUI });
 })();
 
 </script>
@@ -30371,7 +30617,7 @@ window.addEventListener('DOMContentLoaded', () => {
   if (OS.webapps || !OS.registry || !OS.library) return;
   var R = OS.registry, P = OS.prefs, DB = 'byog-os-webapps', PRE = 'web-', FORMAT = 'uiohjo-app-1';
   var MAX_HTML = 3e6, MAX_ICON = 9e4, MAX_DATA = 1e6, MAX_SAVE = 5e6, FOLDER = '/Documents/Apps';
-  var SHELVES = ['Games', 'Media', 'Work', 'Tools'], CAPS = ['files', 'web', 'notifications'];
+  var SHELVES = ['Games', 'Media', 'Work', 'Tools'], CAPS = ['files', 'web', 'clipboard', 'notifications'];
   var apps = Object.create(null); // registry id: { m: manifest, html, hash, from, added, updated }
   var frames = [], stopped = false;
   function h(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -30473,7 +30719,7 @@ window.addEventListener('DOMContentLoaded', () => {
     if (now && (now.from.kind !== pkg.from.kind || now.from.url !== pkg.from.url)) return now.m.name + ' is already installed from another place (' + fromText(now.from) + '). Remove that one first.';
     return '';
   }
-  var ASKS = { files: 'open files you pick and save into its own folder', web: 'use the internet', notifications: 'show notifications' };
+  var ASKS = { files: 'open files you pick and use its own folder', web: 'use the internet', clipboard: 'copy text to your clipboard', notifications: 'show notifications' };
   function asks(list) { return list.map(function (c) { return ASKS[c]; }).join(', ').replace(/, ([^,]*)$/, ' and $1'); }
   function write(pkg) {
     var id = PRE + pkg.m.id, old = apps[id], rec = { m: pkg.m, html: pkg.html, hash: pkg.hash, from: pkg.from, added: old ? old.added : Date.now(), updated: Date.now() };
@@ -30504,6 +30750,7 @@ window.addEventListener('DOMContentLoaded', () => {
     return shut(id).then(function () { return tx('apps', 'readwrite', function (s) { s.delete(rec.m.id); }); }).then(function () { return clearData(id); }).then(function () {
       var g = P.get('apps.grants'), b = P.get('wm.bounds');
       if (g[id]) { delete g[id]; P.set('apps.grants', g); }
+      OS.security.dropRule(id);
       if (b && b[id]) { delete b[id]; P.set('wm.bounds', b); }
       OS.startup.set(id, false);
       delete apps[id]; R.unregister(id);
@@ -30555,12 +30802,15 @@ window.addEventListener('DOMContentLoaded', () => {
 
   // ===================== What an app keeps =====================
   // Only changed keys are written, so two tabs of the site do not undo each other.
+  // A page that closes cannot finish a database write. What is not written yet then goes to localStorage, and is written at the next start.
+  var UNSAVED = 'byog-os-webapps-unsaved:', note = UNSAVED + Date.now().toString(36) + Math.random().toString(36).slice(2), noted = false, going = [];
   var waiting = Object.create(null), timer = null, last = Promise.resolve();
   function sizeOf(map) { return Object.keys(map).reduce(function (n, k) { return n + k.length + map[k].length; }, 0); }
   function dict(o) { var out = Object.create(null); if (o) Object.keys(o).forEach(function (k) { if (typeof o[k] === 'string') out[k] = o[k]; }); return out; }
   function flush() {
     clearTimeout(timer); timer = null;
     var now = waiting; waiting = Object.create(null);
+    if (Object.keys(now).length) going.push(now);
     Object.keys(now).forEach(function (id) {
       if (stopped || !apps[id]) return;
       var key = apps[id].m.id, job = tx('data', 'readwrite', function (s) {
@@ -30573,6 +30823,7 @@ window.addEventListener('DOMContentLoaded', () => {
       }).catch(function () { frames.filter(function (f) { return f.id === id && !f.warned; }).forEach(function (f) { f.warned = true; K().fail(f.win, new Error('This browser\u2019s storage is full, so ' + apps[id].m.name + ' can\u2019t save.')); }); });
       last = Promise.all([last, job]);
     });
+    last = last.then(function () { var i = going.indexOf(now); if (i !== -1) going.splice(i, 1); if (noted && !going.length) { noted = false; try { localStorage.removeItem(note); } catch (e) {} } });
     return last;
   }
   function keep(id, k, v) {
@@ -30581,8 +30832,29 @@ window.addEventListener('DOMContentLoaded', () => {
     if (!timer) timer = setTimeout(flush, 60);
   }
   function readData(id) { return flush().then(function () { return tx('data', 'readonly', function (s) { return s.get(apps[id].m.id); }); }).then(dict); }
-  function clearData(id) { delete waiting[id]; return tx('data', 'readwrite', function (s) { s.delete(apps[id].m.id); }); }
-  window.addEventListener('pagehide', flush);
+  function clearData(id) { delete waiting[id]; going.forEach(function (g) { delete g[id]; }); return tx('data', 'readwrite', function (s) { s.delete(apps[id].m.id); }); }
+  function put(all, id, w) { // the later change wins
+    var to = all[id] || (all[id] = { clear: false, set: Object.create(null) });
+    if (w.clear) { to.clear = true; to.set = Object.create(null); }
+    Object.keys(w.set).forEach(function (k) { to.set[k] = w.set[k]; });
+  }
+  window.addEventListener('pagehide', function () {
+    if (stopped) return;
+    flush();
+    if (!going.length) return;
+    var all = Object.create(null);
+    going.forEach(function (g) { Object.keys(g).forEach(function (id) { put(all, id, g[id]); }); });
+    try { localStorage.setItem(note, JSON.stringify(all)); noted = true; } catch (e) {}
+  });
+  function catchUp() { // before any app starts
+    var found = [];
+    try { found = Object.keys(localStorage).filter(function (k) { return k.indexOf(UNSAVED) === 0; }); } catch (e) {}
+    if (!found.length) return;
+    found.forEach(function (k) {
+      try { var all = JSON.parse(localStorage.getItem(k)); Object.keys(all).forEach(function (id) { if (apps[id]) put(waiting, id, all[id]); }); } catch (e) {}
+    });
+    return flush().then(function () { found.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} }); });
+  }
 
   // ===================== Inside the frame =====================
   // Runs in the app's own page before the app does. Everything it needs comes in `cfg`; nothing here is trusted by the desktop.
@@ -30616,7 +30888,10 @@ window.addEventListener('DOMContentLoaded', () => {
     put('uiohjo', Object.freeze({
       // files.open({ types: ['txt'] }): the person picks one. Gives { name, text } or { name, dataUrl }, or null when they cancel.
       // files.save(name, text or data URL): into the app's own folder. Gives { path }.
-      files: Object.freeze({ open: function (o) { return ask('open', { types: o && o.types }); }, save: function (name, data) { return ask('save', { name: name, data: data }); } }),
+      files: Object.freeze({ open: function (o) { return ask('open', { types: o && o.types }); }, save: function (name, data, o) { return ask('save', { name: name, data: data, folder: o && o.folder }); },
+        // files.list(): folders it may use, [{ path, change }]. files.list(path): [{ name, path, folder }]. files.read(path): like open.
+        list: function (path) { return ask('list', { path: path }); }, read: function (path) { return ask('read', { path: path }); } }),
+      copy: function (text) { return ask('copy', { text: String(text) }); },
       notify: function (title, body) { return ask('notify', { title: title, body: body }); },
       can: Object.freeze({ web: cfg.web }),
       get theme() { return look; }, // { mode: 'light' | 'dark', accent, onAccent }, also as data-theme, --accent and --on-accent
@@ -30678,13 +30953,24 @@ window.addEventListener('DOMContentLoaded', () => {
   function allow(f, cap) {
     if (OS.grants.check(f.id, cap)) return Promise.resolve(true);
     if (apps[f.id].m.capabilities.indexOf(cap) === -1 || f.no[cap]) return Promise.resolve(false);
-    return K().dialog(f.win, { title: 'Let ' + apps[f.id].m.name + ' ' + ASKS[cap] + '?', text: (cap === 'files' ? 'You pick each file it opens. What it saves goes to ' + FOLDER + '/' + folder(f.id) + '. ' : cap === 'web' ? 'It can then send what you enter in it to any site. ' : '') + 'You can change this in App Library.', choices: [{ id: 'yes', label: 'Allow', primary: true }, { id: 'cancel', label: 'Not now' }] }).then(function (x) {
+    return K().dialog(f.win, { title: 'Let ' + apps[f.id].m.name + ' ' + ASKS[cap] + '?', text: (cap === 'files' ? 'You pick each other file it opens. Its own folder is ' + FOLDER + '/' + folder(f.id) + '. ' : cap === 'web' ? 'It can then send what you enter in it to any site. ' : '') + 'You can change this in App Library.', choices: [{ id: 'yes', label: 'Allow', primary: true }, { id: 'cancel', label: 'Not now' }] }).then(function (x) {
       if (x !== 'yes') { f.no[cap] = true; return false; }
       if (!apps[f.id] || !f.win.open) return false;
       OS.grants.set(f.id, cap, true); return OS.grants.check(f.id, cap);
     });
   }
-  function folder(id) { return apps[id].m.name.replace(/[\\/:*?"<>|]/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '').replace(/\s+/g, ' ') || apps[id].m.id; }
+  // Two installed apps never share a folder: the one that came later gets its id in the name.
+  function folder(id) {
+    var name = plain(id), first = Object.keys(apps).filter(function (x) { return plain(x).toLowerCase() === name.toLowerCase(); }).sort(function (a, b) { return (apps[a].added || 0) - (apps[b].added || 0) || (a < b ? -1 : 1); })[0];
+    return first === id ? name : name + ' (' + apps[id].m.id + ')';
+  }
+  function place(p) { // an absolute path in Files, or an error
+    if (typeof p !== 'string' || p.length > 1000 || !/^\/[^\/]/.test(p) || p.split('/').slice(1).some(function (x) { return !x || x === '.' || x === '..'; })) throw new Error('That is not a path in Files.');
+    return p;
+  }
+  function may(f, p, write) { if (!OS.security.checkPermission(f.id, 'files', { path: p, write: write })) throw new Error('This app may not ' + (write ? 'save' : 'look') + ' there.'); return p; }
+  function asked4files(f) { return allow(f, 'files').then(function (yes) { if (!yes) throw new Error('You did not allow this app to use files.'); }); }
+  function plain(id) { return apps[id].m.name.replace(/[\\/:*?"<>|]/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '').replace(/\s+/g, ' ') || apps[id].m.id; }
   function dir(p) { var F = window.__byogOSFS, n = F.get(p); if (n) { if (n.type !== 'dir') throw new Error(p + ' is not a folder.'); return Promise.resolve(); } return F.mkdir(p); }
   function pick(f, types) { // f: { win, id } for a web app, { win, name } for others
     var F = window.__byogOSFS, who = f.name || apps[f.id].m.name;
@@ -30707,26 +30993,60 @@ window.addEventListener('DOMContentLoaded', () => {
       back.appendChild(card); f.win.body.appendChild(back); paint(); setTimeout(function () { find.focus(); }, 0);
     });
   }
+  function handOver(n) {
+    var d = String(n.data == null ? '' : n.data), name = n.path.split('/').pop();
+    return /^data:/.test(d) ? { name: name, dataUrl: d } : { name: name, text: d };
+  }
   var OPS = {
     open: function (f, a) {
       return allow(f, 'files').then(function (yes) {
         if (!yes) throw new Error('You did not allow this app to use files.');
         return pick(f, a.types);
       }).then(function (n) {
-        if (!n) return null;
-        var d = String(n.data == null ? '' : n.data), name = n.path.split('/').pop();
-        return /^data:/.test(d) ? { name: name, dataUrl: d } : { name: name, text: d };
+        return n ? handOver(n) : null;
       });
     },
     save: function (f, a) {
       var name = words(a.name, 100).replace(/[\\/:*?"<>|]/g, ' ').replace(/^[.\s]+/, '').trim();
       if (!name || typeof a.data !== 'string') throw new Error('The app did not say what to save.');
       if (a.data.length > MAX_SAVE) throw new Error('That file is too big for an app to save (the limit is 5 MB).');
+      if (a.folder != null) return asked4files(f).then(function () { // a folder the person added for it
+        var F = window.__byogOSFS, to = may(f, place(a.folder), true), n = F.get(to), at = to + '/' + name, old = F.get(at);
+        if (!n || n.type !== 'dir') throw new Error('That folder is not there.');
+        if (old && old.type === 'dir') throw new Error('A folder has that name.');
+        return F.write(at, a.data).then(function () { return { path: at }; });
+      });
       return allow(f, 'files').then(function (yes) {
         if (!yes) throw new Error('You did not allow this app to use files.');
         var F = window.__byogOSFS, home = FOLDER + '/' + folder(f.id);
         return dir('/Documents').then(function () { return dir(FOLDER); }).then(function () { return dir(home); }).then(function () { return F.write(home + '/' + name, a.data); }).then(function () { return { path: home + '/' + name }; });
       });
+    },
+    // Without a path: the folders the app may use. With one: what is directly inside.
+    list: function (f, a) {
+      return asked4files(f).then(function () {
+        var F = window.__byogOSFS, home = FOLDER + '/' + folder(f.id);
+        if (a.path == null) return [{ path: home, change: true }].concat(OS.security.roots(f.id).filter(function (p) { return p !== home; }).map(function (p) { return { path: p, change: OS.security.mayChange(f.id) }; }));
+        var p = may(f, place(a.path)), n = F.get(p);
+        if (!n && p === home) return [];
+        if (!n || n.type !== 'dir') throw new Error('That folder is not there.');
+        return F.list(p).slice(0, 2000).map(function (x) { return { name: x.path.split('/').pop(), path: x.path, folder: x.type === 'dir' }; });
+      });
+    },
+    read: function (f, a) {
+      return asked4files(f).then(function () {
+        var n = window.__byogOSFS.get(may(f, place(a.path)));
+        if (!n || n.type !== 'file') throw new Error('That file is not there.');
+        return handOver(n);
+      });
+    },
+    copy: function (f, a) {
+      if (typeof a.text !== 'string' || !a.text || a.text.length > 1e6) throw new Error('There is no text to copy, or too much.');
+      return allow(f, 'clipboard').then(function (yes) {
+        if (!yes) throw new Error('You did not allow this app to use the clipboard.');
+        if (!navigator.clipboard) throw new Error('Copying needs a secure connection.');
+        return navigator.clipboard.writeText(a.text);
+      }).then(function () { return true; });
     },
     notify: function (f, a) {
       var title = words(a.title, 100), body = words(a.body, 300);
@@ -30808,7 +31128,7 @@ window.addEventListener('DOMContentLoaded', () => {
         var card = h('div', 'byog-os-lib-card byog-os-market-card'), pic = h('img'), txt = h('div'), tags = h('p', 'byog-os-lib-badges');
         card.setAttribute('data-market', a.m.id); pic.src = a.m.icon; pic.alt = ''; pic.width = pic.height = 40;
         txt.appendChild(h('strong', '', a.m.name)); txt.appendChild(h('span', '', a.m.description));
-        [['Verified', 'The download is checked against the marketplace list before it is installed'], ['Works offline', 'Once it is installed']].concat(a.m.capabilities.map(function (c) { return [{ files: 'May ask for files', web: 'May ask for internet', notifications: 'May ask to notify' }[c], '']; })).forEach(function (b) { if (b[0] === 'Works offline' && a.m.capabilities.indexOf('web') !== -1) return; var s = h('span', '', b[0]); if (b[1]) s.title = b[1]; tags.appendChild(s); });
+        [['Verified', 'The download is checked against the marketplace list before it is installed'], ['Works offline', 'Once it is installed']].concat(a.m.capabilities.map(function (c) { return [{ files: 'May ask for files', web: 'May ask for internet', clipboard: 'May ask to copy text', notifications: 'May ask to notify' }[c], '']; })).forEach(function (b) { if (b[0] === 'Works offline' && a.m.capabilities.indexOf('web') !== -1) return; var s = h('span', '', b[0]); if (b[1]) s.title = b[1]; tags.appendChild(s); });
         txt.appendChild(tags);
         var acts = h('div', 'byog-os-set-row'), b;
         if (up) b = btn('Update to ' + a.m.version, 'byog-os-btn', function () { askUpdate(app, id, { version: a.m.version, ask: a.m.capabilities.filter(function (c) { return have.m.capabilities.indexOf(c) === -1; }), get: function () { return fetchMarket(a); } }).then(function (yes) { tell(yes ? a.m.name + ' was updated.' : ''); }, function (e) { tell(e.message); }).then(paint); });
@@ -30833,6 +31153,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
   var ready = tx('apps', 'readonly', function (s) { return s.getAll(); }).then(function (l) {
     (l || []).forEach(function (r) { try { r.m = clean(Object.assign({ format: FORMAT }, r.m)); if (typeof r.html === 'string' && r.from) register(r); } catch (e) {} });
+    return catchUp();
   }).catch(function () {});
   OS.webapps = Object.freeze({
     ready: ready, has: has, from: function (id) { return apps[id] ? fromText(apps[id].from) : ''; }, canUpdate: function (id) { return !!apps[id] && apps[id].from.kind !== 'file'; }, folder: function (id) { return FOLDER + '/' + folder(id); },
@@ -30922,7 +31243,7 @@ window.addEventListener('DOMContentLoaded', () => {
       ] },
       { t: 'Search', items: [
         { key: 'search.webEngine', name: 'searchEngine', label: 'Web search engine', options: [['duckduckgo', 'DuckDuckGo'], ['google', 'Google'], ['bing', 'Bing']] },
-        { link: 'Clear search history', to: 'set:clear-search' }
+        { link: 'Clear search history', to: 'find:Clear search history' }
       ] }
     ] },
     { id: 'personalization', t: 'Personalization', d: 'Theme, background, icons, taskbar', secs: [
@@ -31011,6 +31332,7 @@ window.addEventListener('DOMContentLoaded', () => {
       ] }
     ] },
     { id: 'privacy', t: 'Privacy', d: 'Passcode, app permissions, clear activity', secs: [
+      { t: 'Privacy dashboard', keywords: 'overview stored permissions sync status', items: [{ build: function (box, ctx) { OS.privacy.dashboardUI(box, ctx); }, finds: [['Privacy overview', '[data-dash="grants"]', 'dashboard stored data']] }] },
       { t: 'Passcode', keywords: 'lock password pin security sign in', items: [{ build: function (box, ctx) { OS.security.passcodeUI(box, ctx); }, finds: [['Set or change the passcode', '#byog-os-set-passcode', 'lock password pin security']] }] },
       { t: 'Opening files and links', keywords: 'security safe virus warning', items: [
         { key: 'security.askHtml', id: 'askhtml', label: 'Ask before a web page or game from Files runs (this device)', keywords: 'html safe' },
@@ -31022,13 +31344,8 @@ window.addEventListener('DOMContentLoaded', () => {
         { note: 'What each program may use on this device. A program that needs something you turn off says so when you open it. For notifications, see System.' },
         { build: function (box, ctx) { OS.grants.settingsUI(box, ctx); }, finds: [['Which programs may use your files', '[data-grant="files:files"]', 'permission access documents'], ['Which programs may use the internet', '[data-grant="browser:web"]', 'permission access network']] }
       ] },
-      { t: 'Activity on this device', items: [
-        { button: 'Clear search history', id: 'clear-search', run: function () { OS.search.clearHistory(); say('Search history cleared', 'Your local search history was cleared.'); } },
-        { button: 'Clear Browser history', id: 'clear-browser', keywords: 'web pages visited', run: function () { try { localStorage.removeItem('byog-os-browser-history-v1'); } catch (e) {} OS.events.emit('browser:clearHistory'); say('Browser history cleared', 'Bookmarks are still there.'); } },
-        { button: 'Clear recent programs', id: 'clear-recent', keywords: 'start menu frequent', run: function () { P.set('launcher.frecency', {}); say('Recent programs cleared', 'The Start menu starts a new list.'); } },
-        { button: 'Clear program history', id: 'clear-library', keywords: 'app library log', run: function () { OS.library.clearHistory(); say('Program history cleared', 'App Library starts a new list.'); } },
-        { button: 'Clear notification history', id: 'clear-notes', run: function () { OS.notify.clear(); } }
-      ] },
+      { t: 'Activity on this device', keywords: 'history recent clear record tracking', items: [{ build: function (box, ctx) { OS.privacy.activityUI(box, ctx); }, finds: [['Clear search history', '#byog-os-set-clear-search'], ['Clear Browser history', '#byog-os-set-clear-browser', 'web pages visited'], ['Clear Browser bookmarks', '#byog-os-set-clear-marks'], ['Clear recent folders', '#byog-os-set-clear-folders', 'files'], ['Clear recent programs', '#byog-os-set-clear-recent', 'start menu frequent'], ['Clear program history', '#byog-os-set-clear-library', 'app library log'], ['Clear notification history', '#byog-os-set-clear-notes'], ['Clear all activity', '#byog-os-set-clear-all', 'everything'], ['Remember recent folders and files', '#byog-os-set-keep-folders', 'record tracking'], ['Remember recent programs', '#byog-os-set-keep-programs', 'record tracking'], ['Remember searches', '#byog-os-set-keep-search', 'record tracking'], ['Remember visited pages', '#byog-os-set-keep-browser', 'record tracking history private']] }] },
+      { t: 'Program data', keywords: 'clear reset app storage', items: [{ build: function (box, ctx) { OS.privacy.programDataUI(box, ctx); }, finds: [['Clear the data of a program', '#byog-os-set-data-terminal', 'reset app storage']] }] },
       { t: 'What is kept where', keywords: 'data cookies tracking', items: [
         { note: 'Search, Browser, notification and program history and the list of recent programs stay in this browser. Files, settings and game shortcuts also go to your account while you are signed in.' },
         { note: 'Games and web pages run in a closed frame and can\u2019t read your files, settings or account.' }
@@ -31558,13 +31875,14 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   function server() { var s = load(SERVER); return s && typeof s.url === 'string' && typeof s.key === 'string' ? s : null; }
   function record(url, title) {
-    if (!/^https?:/.test(url)) return;
+    if (!/^https?:/.test(url) || !OS.privacy.records('browser')) return;
     var all = past(), first = all[0];
     if (first && first.url === url) { if (title && first.title !== title) { first.title = title; store(HISTORY, all); } return; }
     all.unshift({ url: url, title: title || '', time: Date.now() });
     store(HISTORY, all.slice(0, 500));
   }
-  function mayUseFiles() { return !OS.grants || OS.grants.check('browser', 'files'); }
+  function mayUseFiles() { return OS.security.checkPermission('browser', 'files'); }
+  function mayClip() { return OS.security.checkPermission('browser', 'clipboard'); }
 
   function build(app, api) {
     var K = OS.appKit, root = h('div', 'byog-os-app byog-os-browser'), tabs = [], active = null, count = 0, closed = [], open = false;
@@ -31597,7 +31915,9 @@ window.addEventListener('DOMContentLoaded', () => {
       noticeText.textContent = text || ''; noticeBtns.textContent = ''; notice.hidden = !text;
       if (text) (actions || []).concat([['Close', function () { notice.hidden = true; }]]).forEach(function (a) { noticeBtns.appendChild(btn(a[0], 'byog-os-tool', a[1])); });
     }
+    function noClip() { say('Browser may not use the clipboard.', [['Change this', function () { OS.registry.open('library', 'browser'); }]]); }
     function copy(text) {
+      if (!mayClip()) { noClip(); return; }
       if (!navigator.clipboard) { say('Copying needs a secure connection.'); return; }
       navigator.clipboard.writeText(text).catch(function () { say('Your browser did not allow copying.', [['Copy', function () { notice.hidden = true; copy(text); }]]); });
     }
@@ -31849,7 +32169,7 @@ window.addEventListener('DOMContentLoaded', () => {
       e.preventDefault(); e.stopPropagation(); key(e, false);
     });
     typing.addEventListener('keyup', function (e) { if (e.isComposing || e.keyCode === 229 || !seen() || /^(F\d+|Dead|Process|Unidentified|OS|Meta)$/.test(e.key)) return; key(e, true); });
-    typing.addEventListener('paste', function (e) { e.preventDefault(); var t = e.clipboardData && e.clipboardData.getData('text/plain'); if (t) link_.send({ t: 'text', text: t }); });
+    typing.addEventListener('paste', function (e) { e.preventDefault(); if (!mayClip()) { noClip(); return; } var t = e.clipboardData && e.clipboardData.getData('text/plain'); if (t) link_.send({ t: 'text', text: t }); });
     var tabbed = false; root.addEventListener('keydown', function (e) { tabbed = e.key === 'Tab'; }, true); root.addEventListener('pointerdown', function () { tabbed = false; }, true);
     typing.addEventListener('focus', function () { reset(); stage.classList.toggle('is-keyed', tabbed); }); typing.addEventListener('blur', function () { stage.classList.remove('is-keyed'); }); typing.addEventListener('compositionend', function () { if (!touched) { flush(); reset(); } });
     function reset() { typing.value = prev = ' '; try { typing.setSelectionRange(1, 1); } catch (e) {} } // a space, so that a phone's Backspace has something to delete
@@ -31876,7 +32196,7 @@ window.addEventListener('DOMContentLoaded', () => {
       if (m.link) items.push({ label: 'Open link in new tab', fn: function () { link_.send({ t: 'new', url: m.link }); } }, { label: 'Copy link', fn: function () { copy(m.link); } }, '-');
       if (m.image) items.push({ label: 'Open image in new tab', fn: function () { link_.send({ t: 'new', url: m.image }); } }, { label: 'Copy image address', fn: function () { copy(m.image); } }, '-');
       if (m.text) items.push({ label: 'Copy', fn: function () { copy(m.text); } }, { label: 'Search ' + engine()[0] + ' for \u201c' + (m.text.length > 24 ? m.text.slice(0, 24) + '\u2026' : m.text) + '\u201d', fn: function () { link_.send({ t: 'new', url: searchFor(m.text.slice(0, 1000)) }); } }, '-');
-      if (m.edit) items.push({ label: 'Paste', fn: function () { if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(function (x) { if (x) link_.send({ t: 'text', text: x }); }, function () { say('Your browser did not allow pasting from the menu. Use Ctrl+V.'); }); else say('Use Ctrl+V to paste.'); } }, '-');
+      if (m.edit) items.push({ label: 'Paste', fn: function () { if (!mayClip()) noClip(); else if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(function (x) { if (x) link_.send({ t: 'text', text: x }); }, function () { say('Your browser did not allow pasting from the menu. Use Ctrl+V.'); }); else say('Use Ctrl+V to paste.'); } }, '-');
       items.push({ label: 'Back', disabled: !t.back, fn: function () { go(-1); } }, { label: 'Forward', disabled: !t.forward, fn: function () { go(1); } }, { label: 'Reload', fn: reloadOrStop }, '-', { label: 'Bookmark this page', fn: toggleMark });
       api.showMenu(at.cx, at.cy, items, 'Page menu');
     }
@@ -31997,7 +32317,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
     // ===================== Opening and closing the window =====================
     var ro = window.ResizeObserver ? new ResizeObserver(function () { clearTimeout(ro.t); ro.t = setTimeout(resized, 120); }) : null; if (ro) ro.observe(stage);
-    var me = { render: render, hidden: function () { link_.watch(); }, offline: function (off) { if (off && open) say('You are offline. Web pages need an internet connection.'); else if (!off && open) { notice.hidden = true; if (link_.state === 'lost') link_.open(); } } };
+    var me = { render: render, forget: function () { closed = []; }, hidden: function () { link_.watch(); }, offline: function (off) { if (off && open) say('You are offline. Web pages need an internet connection.'); else if (!off && open) { notice.hidden = true; if (link_.state === 'lost') link_.open(); } } };
     makeTab(); active = tabs[0].id; render();
     function begin() { if (open) return; open = true; if (live.indexOf(me) < 0) live.push(me); drawn = ''; link_.open(); render(); }
     app.onOpen = begin;
@@ -32008,7 +32328,7 @@ window.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('visibilitychange', function () { live.forEach(function (w) { w.hidden(); }); });
   window.addEventListener('offline', function () { live.forEach(function (w) { w.offline(true); }); });
   window.addEventListener('online', function () { live.forEach(function (w) { w.offline(false); }); });
-  OS.events.on('browser:clearHistory', function () { live.forEach(function (w) { w.render(true); }); });
+  OS.events.on('browser:clearHistory', function () { live.forEach(function (w) { w.forget(); w.render(true); }); });
   OS.registry.register({
     id: 'browser', title: 'Browser', icon: SYM.browser, w: 980, h: 680, minW: 380,
     settings: [
@@ -32489,7 +32809,7 @@ window.addEventListener('DOMContentLoaded', () => {
     });
   }
   function fetchLink(url) {
-    if (!OS.grants.check('calendar', 'web')) return Promise.reject(new Error('Calendar can\u2019t use the internet. You can allow it in App Library.'));
+    if (!OS.security.checkPermission('calendar', 'web')) return Promise.reject(new Error('Calendar can\u2019t use the internet. You can allow it in App Library.'));
     url = String(url).trim().replace(/^webcals?:\/\//i, 'https://');
     if (!/^https?:\/\/[^\s/]+/i.test(url)) return Promise.reject(new Error('Enter the full link, starting with https:// or webcal://.'));
     return fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' }).then(function (r) {

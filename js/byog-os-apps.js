@@ -564,7 +564,7 @@
   }
   FS.frecency = {
     record: function (nodeId) {
-      if (!nodeId) return;
+      if (!nodeId || !window.BYOG_OS_KERNEL.privacy.records('folders')) return;
       var cur = frecencyMap[nodeId] || { nodeId: nodeId, visits: 0, lastVisited: 0 };
       cur.visits = (cur.visits || 0) + 1;
       cur.lastVisited = now();
@@ -1677,6 +1677,7 @@
     build: function (app, api) {
       A = api;
       var cwd = '/', hist = [], hi = 0;
+      var SEC = window.BYOG_OS_KERNEL.security, FS = SEC.guardFS('terminal'); // only what the person lets Terminal use
       var root = el('div', 'byog-os-app byog-os-term');
       var out = el('div', 'byog-os-term-out'); out.setAttribute('role', 'log'); out.setAttribute('aria-live', 'polite');
       var line = el('form', 'byog-os-term-line');
@@ -1734,10 +1735,12 @@
         }],
         open: ['open <file|program>', 'open a file or a program', function (a) {
           need(a, 1, 'open <file|program>');
-          var p = norm(a[0], cwd), n = FS.get(p);
+          var p = norm(a[0], cwd), n = null, no = null;
+          try { n = FS.get(p); } catch (e) { no = e; }
           if (n) { openNode(n); return; }
           var q = a.join(' ').toLowerCase(), hit = api.programs().filter(function (x) { return x.id === q || x.title.toLowerCase() === q || x.title.toLowerCase().split(' ')[0] === q; })[0];
-          if (!hit) throw new Error(a[0] + ': no such file or program');
+          if (!hit) throw no || new Error(a[0] + ': no such file or program');
+          if (!SEC.checkPermission('terminal', 'automation')) throw new Error('Terminal may not open programs (see its page in App Library)');
           api.open(hit.id);
         }],
         edit: ['edit <file>', 'open a file in Text Editor', function (a) { need(a, 1, 'edit <file>'); var p = norm(a[0], cwd); return (!FS.get(p) ? FS.create(p, '', 'text/plain') : Promise.resolve()).then(function () { api.open('editor', { path: p }); }); }],
@@ -1768,7 +1771,8 @@
           var parts = inp.value.split(' '), last = parts[parts.length - 1];
           if (parts.length === 1) { var cm = Object.keys(CMDS).filter(function (k) { return k.indexOf(last) === 0; }); if (cm.length === 1) inp.value = cm[0] + ' '; else if (cm.length) print(cm.join('   ')); return; }
           var d = last.lastIndexOf('/'), dirp = norm(d >= 0 ? last.slice(0, d + 1) || '/' : '.', cwd), pre = d >= 0 ? last.slice(d + 1) : last;
-          var m = FS.get(dirp) ? FS.list(dirp).filter(function (n) { return base(n.path).toLowerCase().indexOf(pre.toLowerCase()) === 0; }) : [];
+          var m = [];
+          try { if (FS.get(dirp)) m = FS.list(dirp).filter(function (n) { return base(n.path).toLowerCase().indexOf(pre.toLowerCase()) === 0; }); } catch (x) {} // a folder Terminal may not use
           if (m.length === 1) { parts[parts.length - 1] = (d >= 0 ? last.slice(0, d + 1) : '') + base(m[0].path) + (m[0].type === 'dir' ? '/' : ''); inp.value = parts.join(' '); }
           else if (m.length) print(m.map(function (n) { return base(n.path); }).join('   '));
         }

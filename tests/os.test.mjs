@@ -116,6 +116,91 @@ async function addFile(page, name, text, answer = 'yes') {
 const openApp = (page, id) => page.evaluate((x) => window.BYOG_OS_KERNEL.registry.open(x), id);
 
 const tests = {
+  async 'web apps: a change just before the page closes is not lost, and leaves nothing behind'() {
+    const { ctx, page, errors } = await device(); await desktop(page); await getApp(page, 'checklist'); const lost = [];
+    const start = async () => { await page.evaluate(() => window.BYOG_OS_KERNEL.webapps.ready); await openApp(page, 'web-checklist'); return appFrame(page, 'Checklist'); };
+    for (const wait of [0, 5, 20, 40, 60, 80]) {
+      let f = await start(); await f.evaluate((v) => { localStorage.setItem('kept', v); localStorage.setItem('gone', v); localStorage.removeItem('gone'); }, 'v' + wait);
+      await page.evaluate((w) => new Promise((r) => (w ? setTimeout(r, w) : r())), wait);
+      await page.reload({ waitUntil: 'domcontentloaded' }); await ready(page); f = await start();
+      const got = await f.evaluate(() => localStorage.getItem('kept') + localStorage.getItem('gone')); if (got !== 'v' + wait + 'null') lost.push(wait + ': ' + got);
+    }
+    ok(!lost.length, 'lost after ' + lost.join(', '));
+    ok(await page.evaluate(() => !Object.keys(localStorage).some((k) => /webapps-unsaved/.test(k))), 'notes stayed behind');
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
+  async 'folders: Terminal keeps to the chosen folders, by id, and can be made to look only'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    const run = async (c) => { await page.fill('#byog-os-term-input', 'clear'); await page.press('#byog-os-term-input', 'Enter'); await page.fill('#byog-os-term-input', c); await page.press('#byog-os-term-input', 'Enter'); await page.waitForTimeout(80); return page.$$eval('.byog-os-term-row', (l) => l.map((x) => x.textContent).slice(1).join('\n')); };
+    const has = (x) => page.evaluate((q) => !!window.__byogOSFS.get(q), x), D = '.byog-os-scope ';
+    await page.evaluate(async () => { const F = window.__byogOSFS; await F.mkdir('/Documents/Work'); await F.write('/Documents/Work/in.txt', 'inside'); await F.write('/Documents/secret.txt', 'hush'); await F.mkdir('/Documents/Workshop'); await F.write('/Documents/Workshop/w.txt', 'near'); window.BYOG_OS_KERNEL.registry.open('terminal'); });
+    ok(/hush/.test(await run('cat /Documents/secret.txt')), 'Terminal must reach everything at first');
+    const lib = () => page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('library', 'terminal')), term = () => page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('terminal'));
+    await lib(); await page.check('[data-scope="only"]'); await page.click('[data-scope="add"]'); await page.click('.byog-os-webapp-pick [data-path="/Documents/Work"]'); await page.waitForSelector(D + 'li:has-text("/Documents/Work")'); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    await term();
+    ok(/inside/.test(await run('cat /Documents/Work/in.txt')), 'the chosen folder is closed');
+    for (const c of ['cat /Documents/secret.txt', 'cat /Documents/Work/../secret.txt', 'cat /Documents/Workshop/w.txt', 'ls /Pictures', 'open /Documents/secret.txt', 'edit /Documents/secret.txt', 'echo x > /Documents/new.txt', 'touch /new.txt', 'mkdir /Documents/n', 'rm /Documents/secret.txt', 'rm -r /Documents', 'mv /Documents/secret.txt /Documents/Work/s.txt', 'cp /Documents/secret.txt /Documents/Work/s.txt', 'cp /Documents /Documents/Work/all', 'mv /Documents/Work/in.txt /Documents/in.txt']) { const t = await run(c); ok(/may not use this folder/.test(t) && !/hush|near/.test(t), c + ' gave: ' + t); }
+    ok(await run('ls /Documents') === 'Work/' && !/secret|Pictures/.test(await run('tree')), 'names outside can be seen'); await page.fill('#byog-os-term-input', 'cat /Pictures/'); await page.press('#byog-os-term-input', 'Tab');
+    ok(await has('/Documents/secret.txt') && await has('/Documents/Work/in.txt') && !(await has('/Documents/Work/all')) && !(await has('/Documents/new.txt')), 'something changed');
+    // The folder counts, not its name
+    await page.evaluate(async () => { const F = window.__byogOSFS; await F.move('/Documents/Work', '/Documents/Job'); await F.mkdir('/Documents/Work'); await F.write('/Documents/Work/other.txt', 'other'); });
+    ok(/inside/.test(await run('cat /Documents/Job/in.txt')) && /may not/.test(await run('cat /Documents/Work/other.txt')), 'the permission followed the name');
+    await run('echo hi > /Documents/Job/a.txt'); ok(await has('/Documents/Job/a.txt'), 'it cannot save where it may');
+    await lib(); await page.check('[data-scope="read"]'); await term();
+    ok(/may look here but not change/.test(await run('rm /Documents/Job/a.txt')) && await has('/Documents/Job/a.txt') && /hi/.test(await run('cat /Documents/Job/a.txt')), 'look only did not hold');
+    // Automation: no opening of other programs
+    await lib(); await page.uncheck('.byog-os-lib [data-grant="terminal:automation"]'); await term(); ok(/may not open programs/.test(await run('open calculator')), 'it opened a program');
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
+  async 'folders: a web app reads its own folder and those added for it, nothing else, and copies text only when allowed'() {
+    const { ctx, page, errors } = await device();
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SITE }); await desktop(page); await openMarket(page);
+    await addFile(page, 'p.json', pack({ capabilities: ['files', 'clipboard'] }));
+    await page.evaluate(async () => { const F = window.__byogOSFS; await F.mkdir('/Documents/Shared'); await F.write('/Documents/Shared/s.txt', 'shared'); await F.write('/Documents/secret.txt', 'hush'); });
+    await openApp(page, 'web-probe'); const app = await appFrame(page, 'Probe');
+    const go = (f, a) => app.evaluate(([f, a]) => f.split('.').reduce((o, k) => o[k], window.uiohjo)(...a).then((v) => JSON.stringify(v), (e) => 'no: ' + e.message), [f, a]);
+    const first = go('files.save', ['mine.txt', 'mine']); await page.click('.byog-os-dlg [data-choice="yes"]'); ok(/Apps\/Probe\/mine\.txt/.test(await first), 'saving: ' + await first);
+    ok(await go('files.list', []) === '[{"path":"/Documents/Apps/Probe","change":true}]', await go('files.list', [])); ok(/mine/.test(await go('files.read', ['/Documents/Apps/Probe/mine.txt'])), 'its own file is closed');
+    for (const p of ['/Documents/secret.txt', '/Documents/Shared/s.txt', '/Documents/Apps/Probe/../../secret.txt', '/Documents/Apps/Probe//../../secret.txt', '/Documents/Apps/Probe2/x', 'Documents/secret.txt', '/', {}, 5]) ok(/^no: /.test(await go('files.read', [p])), JSON.stringify(p) + ' was read');
+    ok(/^no: /.test(await go('files.list', ['/Documents'])) && /^no: /.test(await go('files.save', ['s.txt', 'x', { folder: '/Documents/Shared' }])), 'it left its folder');
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('library', 'web-probe')); await page.click('[data-scope="add"]'); await page.click('.byog-os-webapp-pick [data-path="/Documents/Shared"]'); await page.waitForSelector('.byog-os-scope li');
+    ok(/shared/.test(await go('files.read', ['/Documents/Shared/s.txt'])) && /Shared\/n\.txt/.test(await go('files.save', ['n.txt', 'x', { folder: '/Documents/Shared' }])), 'the added folder is closed');
+    await page.check('[data-scope="read"]'); ok(/^no: /.test(await go('files.save', ['n.txt', 'y', { folder: '/Documents/Shared' }])) && /Probe/.test(await go('files.save', ['b.txt', 'y'])), 'look only is wrong');
+    await page.click('.byog-os-scope li button'); ok(/^no: /.test(await go('files.read', ['/Documents/Shared/s.txt'])), 'the folder stayed open');
+    // The clipboard
+    await openApp(page, 'web-probe'); let c = go('copy', ['copied!']); await page.click('.byog-os-dlg [data-choice="yes"]'); ok(await c === 'true', await c); ok(await page.evaluate(() => navigator.clipboard.readText()) === 'copied!', 'nothing was copied');
+    // The same name does not open the same folder, and an uninstall forgets the folders
+    await openMarket(page); await addFile(page, 'q.json', pack({ id: 'twin', name: 'Probe:', capabilities: ['files'] })); ok(await page.evaluate(() => window.BYOG_OS_KERNEL.webapps.folder('web-twin')) === '/Documents/Apps/Probe (twin)', 'two apps share a folder');
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
+  async 'privacy: lists stop growing when switched off, clear one by one, and the dashboard tells the truth'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    const K = (f) => page.evaluate(f), n = () => K(() => Object.fromEntries(window.BYOG_OS_KERNEL.privacy.lists().map((l) => [l.id, l.count()])));
+    const fill = (tag) => page.evaluate(async (t) => {
+      const O = window.BYOG_OS_KERNEL, D = window.__byogOSDesk; await window.__byogOSFS.mkdir('/Documents/' + t);
+      O.registry.open('files', { path: '/Documents/' + t }); O.registry.open('calculator'); O.search.open(); const q = document.getElementById('byog-os-search-input'); q.value = 'find ' + t; q.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 400)); document.querySelector('.byog-os-search-row').click(); O.registry.open('browser', 'https://' + t + '.example/'); O.notify.push({ appId: 'files', title: t, body: '' });
+      await new Promise((r) => setTimeout(r, 500));
+    }, tag);
+    await fill('one'); await K(() => { localStorage['byog-os-browser-bookmarks-v1'] = JSON.stringify([{ label: 'a', url: 'https://a.example/' }]); });
+    const a = await n(); ok(a.folders && a.recent && a.search === 1 && a.browser && a.notes && a.library && a.marks === 1, JSON.stringify(a));
+    await K(() => window.BYOG_OS_KERNEL.registry.open('settings', 'page:privacy')); await page.waitForFunction(() => /About/.test(document.querySelector('[data-dash="store"] span').textContent)); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    ok(/not signed in/.test(await page.textContent('[data-dash="sync"]')) && /Off/.test(await page.textContent('[data-dash="lock"]')), 'the dashboard is wrong');
+    const web = async () => /The internet: (\w+)/.exec(await page.textContent('[data-dash="grants"]'))[1]; const w = +(await web()); await page.uncheck('[data-grant="browser:web"]'); await K(() => window.BYOG_OS_KERNEL.registry.open('settings', 'page:privacy')); ok(+(await web()) === w - 1, 'the count of programs is wrong'); await page.check('[data-grant="browser:web"]');
+    for (const k of ['folders', 'programs', 'search', 'browser']) await page.uncheck('#byog-os-set-keep-' + k);
+    await fill('two'); const b = await n(); for (const k of ['folders', 'recent', 'search', 'browser']) ok(b[k] === a[k] || (k === 'recent' && b[k] <= a[k] + 1), k + ' grew: ' + a[k] + ' to ' + b[k]);
+    await K(() => window.BYOG_OS_KERNEL.registry.open('settings', 'page:privacy'));
+    await page.click('#byog-os-set-clear-search'); let c = await n(); ok(c.search === 0 && c.browser === b.browser && c.marks === 1 && c.folders, 'one Clear took more: ' + JSON.stringify(c)); ok(/Empty/.test(await page.textContent('[data-list="search"]')), 'the row was not updated');
+    await page.click('#byog-os-set-clear-all'); await page.waitForTimeout(100); c = await n(); ok(!c.folders && !c.recent && !c.search && !c.browser && !c.library && c.marks === 1, JSON.stringify(c));
+    await page.click('#byog-os-set-clear-marks'); await page.click('.byog-os-dlg [data-choice="no"]'); ok((await n()).marks === 1, 'Cancel deleted'); await page.click('#byog-os-set-clear-marks'); await page.click('.byog-os-dlg [data-choice="yes"]'); await page.waitForTimeout(100); ok((await n()).marks === 0, 'bookmarks stayed');
+    await page.reload(); await ready(page); c = await n(); ok(!c.folders && !c.search && !c.browser, 'cleared lists came back: ' + JSON.stringify(c));
+    // One program's data
+    await K(() => { const P = window.BYOG_OS_KERNEL.prefs; P.set('terminal.textSize', 150); P.set('editor.textSize', 150); P.set('apps.paths', { terminal: { only: true, dirs: [] } }); window.BYOG_OS_KERNEL.registry.open('settings', 'Program data'); });
+    await page.click('#byog-os-set-data-terminal'); await page.click('.byog-os-dlg [data-choice="yes"]'); await page.waitForFunction(() => window.BYOG_OS_KERNEL.prefs.get('terminal.textSize') === 100);
+    ok(await K(() => window.BYOG_OS_KERNEL.prefs.get('editor.textSize') === 150 && !window.BYOG_OS_KERNEL.prefs.get('apps.paths').terminal), 'it cleared the wrong thing');
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
   async 'passcode: it covers everything, survives a reload, slows guessing, and turns off only with the code'() {
     const { ctx, page, errors } = await device();
     await desktop(page);

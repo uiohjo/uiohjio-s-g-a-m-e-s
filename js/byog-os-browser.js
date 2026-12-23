@@ -51,13 +51,14 @@
   }
   function server() { var s = load(SERVER); return s && typeof s.url === 'string' && typeof s.key === 'string' ? s : null; }
   function record(url, title) {
-    if (!/^https?:/.test(url)) return;
+    if (!/^https?:/.test(url) || !OS.privacy.records('browser')) return;
     var all = past(), first = all[0];
     if (first && first.url === url) { if (title && first.title !== title) { first.title = title; store(HISTORY, all); } return; }
     all.unshift({ url: url, title: title || '', time: Date.now() });
     store(HISTORY, all.slice(0, 500));
   }
-  function mayUseFiles() { return !OS.grants || OS.grants.check('browser', 'files'); }
+  function mayUseFiles() { return OS.security.checkPermission('browser', 'files'); }
+  function mayClip() { return OS.security.checkPermission('browser', 'clipboard'); }
 
   function build(app, api) {
     var K = OS.appKit, root = h('div', 'byog-os-app byog-os-browser'), tabs = [], active = null, count = 0, closed = [], open = false;
@@ -90,7 +91,9 @@
       noticeText.textContent = text || ''; noticeBtns.textContent = ''; notice.hidden = !text;
       if (text) (actions || []).concat([['Close', function () { notice.hidden = true; }]]).forEach(function (a) { noticeBtns.appendChild(btn(a[0], 'byog-os-tool', a[1])); });
     }
+    function noClip() { say('Browser may not use the clipboard.', [['Change this', function () { OS.registry.open('library', 'browser'); }]]); }
     function copy(text) {
+      if (!mayClip()) { noClip(); return; }
       if (!navigator.clipboard) { say('Copying needs a secure connection.'); return; }
       navigator.clipboard.writeText(text).catch(function () { say('Your browser did not allow copying.', [['Copy', function () { notice.hidden = true; copy(text); }]]); });
     }
@@ -342,7 +345,7 @@
       e.preventDefault(); e.stopPropagation(); key(e, false);
     });
     typing.addEventListener('keyup', function (e) { if (e.isComposing || e.keyCode === 229 || !seen() || /^(F\d+|Dead|Process|Unidentified|OS|Meta)$/.test(e.key)) return; key(e, true); });
-    typing.addEventListener('paste', function (e) { e.preventDefault(); var t = e.clipboardData && e.clipboardData.getData('text/plain'); if (t) link_.send({ t: 'text', text: t }); });
+    typing.addEventListener('paste', function (e) { e.preventDefault(); if (!mayClip()) { noClip(); return; } var t = e.clipboardData && e.clipboardData.getData('text/plain'); if (t) link_.send({ t: 'text', text: t }); });
     var tabbed = false; root.addEventListener('keydown', function (e) { tabbed = e.key === 'Tab'; }, true); root.addEventListener('pointerdown', function () { tabbed = false; }, true);
     typing.addEventListener('focus', function () { reset(); stage.classList.toggle('is-keyed', tabbed); }); typing.addEventListener('blur', function () { stage.classList.remove('is-keyed'); }); typing.addEventListener('compositionend', function () { if (!touched) { flush(); reset(); } });
     function reset() { typing.value = prev = ' '; try { typing.setSelectionRange(1, 1); } catch (e) {} } // a space, so that a phone's Backspace has something to delete
@@ -369,7 +372,7 @@
       if (m.link) items.push({ label: 'Open link in new tab', fn: function () { link_.send({ t: 'new', url: m.link }); } }, { label: 'Copy link', fn: function () { copy(m.link); } }, '-');
       if (m.image) items.push({ label: 'Open image in new tab', fn: function () { link_.send({ t: 'new', url: m.image }); } }, { label: 'Copy image address', fn: function () { copy(m.image); } }, '-');
       if (m.text) items.push({ label: 'Copy', fn: function () { copy(m.text); } }, { label: 'Search ' + engine()[0] + ' for \u201c' + (m.text.length > 24 ? m.text.slice(0, 24) + '\u2026' : m.text) + '\u201d', fn: function () { link_.send({ t: 'new', url: searchFor(m.text.slice(0, 1000)) }); } }, '-');
-      if (m.edit) items.push({ label: 'Paste', fn: function () { if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(function (x) { if (x) link_.send({ t: 'text', text: x }); }, function () { say('Your browser did not allow pasting from the menu. Use Ctrl+V.'); }); else say('Use Ctrl+V to paste.'); } }, '-');
+      if (m.edit) items.push({ label: 'Paste', fn: function () { if (!mayClip()) noClip(); else if (navigator.clipboard && navigator.clipboard.readText) navigator.clipboard.readText().then(function (x) { if (x) link_.send({ t: 'text', text: x }); }, function () { say('Your browser did not allow pasting from the menu. Use Ctrl+V.'); }); else say('Use Ctrl+V to paste.'); } }, '-');
       items.push({ label: 'Back', disabled: !t.back, fn: function () { go(-1); } }, { label: 'Forward', disabled: !t.forward, fn: function () { go(1); } }, { label: 'Reload', fn: reloadOrStop }, '-', { label: 'Bookmark this page', fn: toggleMark });
       api.showMenu(at.cx, at.cy, items, 'Page menu');
     }
@@ -490,7 +493,7 @@
 
     // ===================== Opening and closing the window =====================
     var ro = window.ResizeObserver ? new ResizeObserver(function () { clearTimeout(ro.t); ro.t = setTimeout(resized, 120); }) : null; if (ro) ro.observe(stage);
-    var me = { render: render, hidden: function () { link_.watch(); }, offline: function (off) { if (off && open) say('You are offline. Web pages need an internet connection.'); else if (!off && open) { notice.hidden = true; if (link_.state === 'lost') link_.open(); } } };
+    var me = { render: render, forget: function () { closed = []; }, hidden: function () { link_.watch(); }, offline: function (off) { if (off && open) say('You are offline. Web pages need an internet connection.'); else if (!off && open) { notice.hidden = true; if (link_.state === 'lost') link_.open(); } } };
     makeTab(); active = tabs[0].id; render();
     function begin() { if (open) return; open = true; if (live.indexOf(me) < 0) live.push(me); drawn = ''; link_.open(); render(); }
     app.onOpen = begin;
@@ -501,7 +504,7 @@
   document.addEventListener('visibilitychange', function () { live.forEach(function (w) { w.hidden(); }); });
   window.addEventListener('offline', function () { live.forEach(function (w) { w.offline(true); }); });
   window.addEventListener('online', function () { live.forEach(function (w) { w.offline(false); }); });
-  OS.events.on('browser:clearHistory', function () { live.forEach(function (w) { w.render(true); }); });
+  OS.events.on('browser:clearHistory', function () { live.forEach(function (w) { w.forget(); w.render(true); }); });
   OS.registry.register({
     id: 'browser', title: 'Browser', icon: SYM.browser, w: 980, h: 680, minW: 380,
     settings: [

@@ -258,7 +258,7 @@
 
   function recordHistory(q) {
     var s = String(q || '').trim();
-    if (!s || s.length < 2) return;
+    if (!s || s.length < 2 || !OS.privacy.records('search')) return;
     var hist = getHistory().filter(function (x) { return x !== s; });
     hist.unshift(s);
     if (hist.length > 20) hist = hist.slice(0, 20);
@@ -875,9 +875,9 @@
 
     // Recent Files
     var FS = window.__byogOSFS;
-    if (FS && FS.all) {
+    if (FS && FS.all && OS.privacy.records('folders')) {
       var files = FS.all().filter(function (n) {
-        return n && n.type === 'file' && n.path.indexOf('/Trash') !== 0 && !(n.meta && n.meta.hidden);
+        return n && n.type === 'file' && !FS.isTrashed(n.path) && !(n.meta && n.meta.hidden);
       }).sort(function (a, b) { return (b.mtime || 0) - (a.mtime || 0); }).slice(0, 5);
       if (files.length) {
         listEl.appendChild(h('div', 'byog-os-search-group-head', 'Recent Files'));

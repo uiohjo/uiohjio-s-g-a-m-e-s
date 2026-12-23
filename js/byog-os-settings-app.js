@@ -77,7 +77,7 @@
       ] },
       { t: 'Search', items: [
         { key: 'search.webEngine', name: 'searchEngine', label: 'Web search engine', options: [['duckduckgo', 'DuckDuckGo'], ['google', 'Google'], ['bing', 'Bing']] },
-        { link: 'Clear search history', to: 'set:clear-search' }
+        { link: 'Clear search history', to: 'find:Clear search history' }
       ] }
     ] },
     { id: 'personalization', t: 'Personalization', d: 'Theme, background, icons, taskbar', secs: [
@@ -166,6 +166,7 @@
       ] }
     ] },
     { id: 'privacy', t: 'Privacy', d: 'Passcode, app permissions, clear activity', secs: [
+      { t: 'Privacy dashboard', keywords: 'overview stored permissions sync status', items: [{ build: function (box, ctx) { OS.privacy.dashboardUI(box, ctx); }, finds: [['Privacy overview', '[data-dash="grants"]', 'dashboard stored data']] }] },
       { t: 'Passcode', keywords: 'lock password pin security sign in', items: [{ build: function (box, ctx) { OS.security.passcodeUI(box, ctx); }, finds: [['Set or change the passcode', '#byog-os-set-passcode', 'lock password pin security']] }] },
       { t: 'Opening files and links', keywords: 'security safe virus warning', items: [
         { key: 'security.askHtml', id: 'askhtml', label: 'Ask before a web page or game from Files runs (this device)', keywords: 'html safe' },
@@ -177,13 +178,8 @@
         { note: 'What each program may use on this device. A program that needs something you turn off says so when you open it. For notifications, see System.' },
         { build: function (box, ctx) { OS.grants.settingsUI(box, ctx); }, finds: [['Which programs may use your files', '[data-grant="files:files"]', 'permission access documents'], ['Which programs may use the internet', '[data-grant="browser:web"]', 'permission access network']] }
       ] },
-      { t: 'Activity on this device', items: [
-        { button: 'Clear search history', id: 'clear-search', run: function () { OS.search.clearHistory(); say('Search history cleared', 'Your local search history was cleared.'); } },
-        { button: 'Clear Browser history', id: 'clear-browser', keywords: 'web pages visited', run: function () { try { localStorage.removeItem('byog-os-browser-history-v1'); } catch (e) {} OS.events.emit('browser:clearHistory'); say('Browser history cleared', 'Bookmarks are still there.'); } },
-        { button: 'Clear recent programs', id: 'clear-recent', keywords: 'start menu frequent', run: function () { P.set('launcher.frecency', {}); say('Recent programs cleared', 'The Start menu starts a new list.'); } },
-        { button: 'Clear program history', id: 'clear-library', keywords: 'app library log', run: function () { OS.library.clearHistory(); say('Program history cleared', 'App Library starts a new list.'); } },
-        { button: 'Clear notification history', id: 'clear-notes', run: function () { OS.notify.clear(); } }
-      ] },
+      { t: 'Activity on this device', keywords: 'history recent clear record tracking', items: [{ build: function (box, ctx) { OS.privacy.activityUI(box, ctx); }, finds: [['Clear search history', '#byog-os-set-clear-search'], ['Clear Browser history', '#byog-os-set-clear-browser', 'web pages visited'], ['Clear Browser bookmarks', '#byog-os-set-clear-marks'], ['Clear recent folders', '#byog-os-set-clear-folders', 'files'], ['Clear recent programs', '#byog-os-set-clear-recent', 'start menu frequent'], ['Clear program history', '#byog-os-set-clear-library', 'app library log'], ['Clear notification history', '#byog-os-set-clear-notes'], ['Clear all activity', '#byog-os-set-clear-all', 'everything'], ['Remember recent folders and files', '#byog-os-set-keep-folders', 'record tracking'], ['Remember recent programs', '#byog-os-set-keep-programs', 'record tracking'], ['Remember searches', '#byog-os-set-keep-search', 'record tracking'], ['Remember visited pages', '#byog-os-set-keep-browser', 'record tracking history private']] }] },
+      { t: 'Program data', keywords: 'clear reset app storage', items: [{ build: function (box, ctx) { OS.privacy.programDataUI(box, ctx); }, finds: [['Clear the data of a program', '#byog-os-set-data-terminal', 'reset app storage']] }] },
       { t: 'What is kept where', keywords: 'data cookies tracking', items: [
         { note: 'Search, Browser, notification and program history and the list of recent programs stay in this browser. Files, settings and game shortcuts also go to your account while you are signed in.' },
         { note: 'Games and web pages run in a closed frame and can\u2019t read your files, settings or account.' }

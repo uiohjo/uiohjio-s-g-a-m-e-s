@@ -80,7 +80,7 @@
 
   // ===================== D3: Frecency Tracking =====================
   function recordLaunch(appId) {
-    if (!appId) return;
+    if (!appId || !OS.privacy.records('programs')) return;
     var map = Object.assign({}, getPref('launcher.frecency', {}) || {});
     var cur = map[appId] || { count: 0, lastUsed: 0 };
     map[appId] = { count: (cur.count || 0) + 1, lastUsed: Date.now() };

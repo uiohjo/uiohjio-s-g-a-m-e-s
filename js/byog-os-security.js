@@ -7,6 +7,8 @@
  *   mayRun(node) / mayDownload(node)      asks before a web page's own code runs, or a suspicious file leaves
  *   view(node)                            shows a web page without code, links or anything from outside
  *   openOutside(url)                      asks before a new browser tab opens
+ *   checkPermission(app, cap, { path, write })   the one question before a program uses something (K1, K6)
+ *   guardFS(app)                          Files as that program may see it; everything else throws
  *
  * The lock covers the screen; it does not encrypt anything. Whoever can use the browser's developer tools gets past it.
  * The passcode is kept as a salted PBKDF2 hash on this device only: never in a preference, which would sync it or
@@ -295,6 +297,90 @@
       return open();
     });
   }
+  // ===================== K1 and K6: what a program may use, and in which folders =====================
+  // { app: { only: true (Terminal: chosen folders instead of all), dirs: [node ids], read: true (look, don't change) } }
+  // Folders are kept by node id: a renamed one stays allowed, another one that takes its old name does not become allowed.
+  P.define('apps.paths', { type: 'object', scope: 'deviceLocal', default: {} });
+  function FS() { return window.__byogOSFS; }
+  function isWeb(id) { return !!(OS.webapps && OS.webapps.has(id)); }
+  function scoped(id) { return id === 'terminal' || isWeb(id); }
+  function rule(id) { var all = P.get('apps.paths'), r = Object.prototype.hasOwnProperty.call(all, id) ? all[id] : null; r = r && typeof r === 'object' ? r : {}; return { only: isWeb(id) || r.only === true, read: r.read === true, dirs: Array.isArray(r.dirs) ? r.dirs.filter(function (x) { return typeof x === 'string'; }) : [] }; }
+  function setRule(id, change) { var all = P.get('apps.paths'); all[id] = Object.assign(rule(id), change); P.set('apps.paths', all); }
+  function roots(id) { return rule(id).dirs.map(function (x) { return FS().getById(x); }).filter(function (n) { return n && n.type === 'dir' && n.path !== '/' && !FS().isTrashed(n.path); }).map(function (n) { return n.path; }); }
+  function within(p, dir) { return p === dir || p.indexOf(dir + '/') === 0; }
+  function mayPath(id, p, write) {
+    if (!scoped(id)) return true;
+    var r = rule(id);
+    if (isWeb(id) && within(p, OS.webapps.folder(id))) return true; // its own folder, always
+    if (write && r.read) return false;
+    return !r.only || roots(id).some(function (d) { return within(p, d); });
+  }
+  function checkPermission(id, cap, detail) {
+    if (!OS.grants.check(id, cap)) return false;
+    return cap !== 'files' || !detail || typeof detail.path !== 'string' || mayPath(id, detail.path, detail.write);
+  }
+  function guardFS(id) {
+    var F = FS();
+    function inside(p) { if (!checkPermission(id, 'files', { path: p })) refuse(p, false); }
+    function refuse(p, look) { throw new Error(p + ': ' + OS.registry.get(id).title + (look ? ' may look here but not change anything' : ' may not use this folder') + ' (see its page in App Library)'); }
+    function on(p) { return p === '/' || mayPath(id, p, false) || roots(id).some(function (d) { return within(d, p); }); } // the way to an allowed folder shows, its other contents do not
+    function need(p, write) {
+      if (write ? checkPermission(id, 'files', { path: p, write: true }) : OS.grants.check(id, 'files') && on(p)) return;
+      refuse(p, write && checkPermission(id, 'files', { path: p }));
+    }
+    return {
+      get: function (p) { need(p); return F.get(p); },
+      list: function (p) { need(p); return F.list(p).filter(function (n) { return on(n.path); }); },
+      write: function (p, d, m) { need(p, true); return F.write(p, d, m); }, create: function (p, d, m) { need(p, true); return F.create(p, d, m); }, mkdir: function (p) { need(p, true); return F.mkdir(p); },
+      remove: function (p, r) { need(p, true); return F.remove(p, r); },
+      move: function (a, b, copy) { if (copy) inside(a); else need(a, true); need(b, true); return F.move(a, b, copy); }
+    };
+  }
+  function pickFolder(win, who) {
+    var F = FS(), all = F.all().filter(function (n) { return n.type === 'dir' && n.path !== '/' && !F.isTrashed(n.path); }).sort(function (a, b) { return a.path < b.path ? -1 : 1; });
+    return new Promise(function (done) {
+      var back = h('div', 'byog-os-dlg'), card = h('div', 'byog-os-dlg-card byog-os-webapp-pick'), find = h('input', 'byog-os-input'), list = h('div', 'byog-os-webapp-files'), acts = h('div', 'byog-os-dlg-actions'), no = h('button', 'byog-os-btn byog-os-btn--ghost', 'Cancel');
+      function end(v) { back.remove(); done(v); }
+      function paint() {
+        var q = find.value.trim().toLowerCase(), hits = all.filter(function (n) { return n.path.toLowerCase().indexOf(q) !== -1; }).slice(0, 100);
+        list.textContent = '';
+        hits.forEach(function (n) { var b = h('button', 'byog-os-tool'); b.type = 'button'; b.setAttribute('data-path', n.path); b.appendChild(h('strong', '', base(n.path))); b.appendChild(h('span', '', n.path)); b.addEventListener('click', function () { end(n); }); list.appendChild(b); });
+        if (!hits.length) list.appendChild(h('p', 'byog-os-set-note', 'No folder fits.'));
+      }
+      card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.setAttribute('aria-label', 'Choose a folder for ' + who);
+      card.appendChild(h('h3', '', 'Choose a folder for ' + who)); find.type = 'search'; find.placeholder = 'Find a folder'; find.setAttribute('aria-label', 'Find a folder'); no.type = 'button';
+      no.addEventListener('click', function () { end(null); }); find.addEventListener('input', paint); acts.appendChild(no);
+      [find, list, acts].forEach(function (x) { card.appendChild(x); });
+      card.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); end(null); } });
+      back.appendChild(card); win.body.appendChild(back); paint(); setTimeout(function () { find.focus(); }, 0);
+    });
+  }
+  function foldersUI(id, win) { // on the program's page in App Library
+    var box = h('div', 'byog-os-scope'), title = OS.registry.get(id).title;
+    box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Folders');
+    function toggle(label, on, key, fn) { var l = h('label', 'byog-os-check'), i = h('input'); i.type = 'checkbox'; i.checked = on; i.setAttribute('data-scope', key); i.addEventListener('change', function () { fn(i.checked); paint(); box.querySelector('[data-scope="' + key + '"]').focus(); }); l.appendChild(i); l.appendChild(h('span', '', label)); box.appendChild(l); }
+    function paint() {
+      var r = rule(id); box.textContent = '';
+      if (!isWeb(id)) toggle('Only the folders I choose', r.only, 'only', function (v) { setRule(id, { only: v }); });
+      if (r.only) {
+        var list = h('ul', 'byog-os-set-list'), here = r.dirs.map(function (x) { return FS().getById(x); }).filter(function (n) { return n && !FS().isTrashed(n.path); });
+        here.forEach(function (n) {
+          var li = h('li'), x = h('button', 'byog-os-tool', 'Remove'); x.type = 'button'; x.setAttribute('aria-label', 'Remove ' + n.path);
+          x.addEventListener('click', function () { setRule(id, { dirs: rule(id).dirs.filter(function (y) { return y !== n.id; }) }); paint(); box.querySelector('[data-scope="add"]').focus(); });
+          li.appendChild(h('span', '', n.path)); li.appendChild(x); list.appendChild(li);
+        });
+        if (here.length) box.appendChild(list);
+        else box.appendChild(h('p', 'byog-os-set-note', isWeb(id) ? 'No other folders. You can let it into one, so it does not have to ask for each file there.' : 'None yet, so it can\u2019t open anything.'));
+        var add = h('button', 'byog-os-btn byog-os-btn--ghost', 'Add a folder'); add.type = 'button'; add.setAttribute('data-scope', 'add');
+        add.addEventListener('click', function () { pickFolder(win, title).then(function (n) { if (n) setRule(id, { dirs: rule(id).dirs.filter(function (y) { return y !== n.id; }).concat(n.id).slice(-50) }); paint(); box.querySelector('[data-scope="add"]').focus(); }); });
+        box.appendChild(add);
+      }
+      if (!isWeb(id) || r.dirs.length) toggle('It may look but not change anything' + (isWeb(id) ? ' in these folders' : ''), r.read, 'read', function (v) { setRule(id, { read: v }); });
+    }
+    paint(); return box;
+  }
+  function dropRule(id) { var all = P.get('apps.paths'); if (Object.prototype.hasOwnProperty.call(all, id)) { delete all[id]; P.set('apps.paths', all); } }
+
   function forgetAllowed() { put(localStorage, ALLOWED, null); P.set('security.linkSites', []); }
 
   // ===================== Settings =====================
@@ -341,6 +427,7 @@
   if (OS.keys && OS.keys.registerCommand) OS.keys.registerCommand({ id: 'os.lock', title: 'Lock', category: 'System', defaultChord: 'Alt+L', scope: 'global', allowInInput: true, run: function () { OS.power.sleep(); } });
   OS.security = Object.freeze({
     lock: lock, isLocked: function () { return locked; }, hasPasscode: hasPasscode, guard: guard, relock: relock, focus: focus, passcodeUI: passcodeUI,
-    inspect: inspect, vet: vet, mayRun: mayRun, mayDownload: mayDownload, frame: frame, view: view, openOutside: openOutside, forgetAllowed: forgetAllowed
+    inspect: inspect, vet: vet, mayRun: mayRun, mayDownload: mayDownload, frame: frame, view: view, openOutside: openOutside,
+    checkPermission: checkPermission, guardFS: guardFS, scoped: scoped, foldersUI: foldersUI, dropRule: dropRule, roots: roots, mayChange: function (id) { return !rule(id).read; }, forgetAllowed: forgetAllowed
   });
 })();

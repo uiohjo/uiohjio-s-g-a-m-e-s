@@ -5,7 +5,7 @@ Bring-your-own-game site plus a browser desktop. Static HTML/CSS/JS, no framewor
 - Primary branch: `BYOG`. GitHub Pages serves the live site (https://sueur.info/) from it, so **a push to BYOG is a production release**. Work on a feature branch; merge only with the owner's OK.
 - Approved scope: https://uiohjo-os-master-roadmap-and-ntei.pages.grok.bot/ (123 features, M3-M11). Expand a milestone's section to see its spec. It loads its content in an iframe, so use a real browser, not curl.
 - Order of authority: roadmap for future features, source code for what exists, README/DESIGN for intent (both predate M2-M6).
-- Status: M1-M8 and M8.5 (outside the roadmap: Browser as an actual browser) shipped. The browser server runs on the owner's own machine. M9 (security, sync) is in progress on the development branch: step 1 (K3, K7, K8) done; then K1, K2, K6, K9, K10; then K4, K11, K12; last K5 and K13, which need Worker and D1 changes and the owner's approval.
+- Status: M1-M8 and M8.5 (outside the roadmap: Browser as an actual browser) shipped. The browser server runs on the owner's own machine. M9 (security, sync) is in progress on the development branch: steps 1 and 2 (K1-K3, K6-K10) done; then K4, K11, K12; last K5 and K13, which need Worker and D1 changes and the owner's approval.
 
 ## Never break
 
@@ -42,7 +42,8 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 | `OS.library` (App Library, favorites, repair, reset, history), `OS.grants` (what each program may use) | `js/byog-os-library.js` |
 | `OS.webapps` (web apps in a closed frame, their broker, updates, marketplace) | `js/byog-os-appstore.js`, `apps/` |
 | Browser app (tabs, server connection, simple iframe view) | `js/byog-os-browser.js`, `browser-server/` |
-| `OS.security` (passcode lock, questions before files and links open, suspicious files) | `js/byog-os-security.js`, `css/byog-os-security.css` |
+| `OS.privacy` (dashboard, what is recorded, clearing) | `js/byog-os-privacy.js` |
+| `OS.security` (passcode lock, permission checks, folder limits, questions before files and links open, suspicious files) | `js/byog-os-security.js`, `css/byog-os-security.css` |
 | `OS.time` (region, first weekday, second clock), `OS.power` (sleep, keep awake), `OS.version`, `OS.startup`, `OS.tasks` (in-page background jobs) | `js/byog-os-system.js` |
 | `OS.care` (storage use and cleanup, health check, report, restore points, reset) | `js/byog-os-care.js` |
 | `OS.history`, file operations | `js/byog-os-files-ops.js` |
@@ -69,7 +70,9 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 - Settings: everything comes from `PAGES` in `js/byog-os-settings-app.js`; a program adds its own controls with `settings: [...]` in its `registerApp`. Both then show up in Settings search and global search. Open one place with `OS.registry.open('settings', 'set:<item>' | 'app:<program>' | 'page:<id>' | '<Section title>')`. A test opens every entry.
 - `OS.version.build` must equal `VERSION` in `sw.js` (a test checks). `OS.version.os` is `2.<milestone>`.
 - A program's description, tags, version, `capabilities`, `required`, `uses` (browser features) and `data` (what a reset clears) are in its registry descriptor; the built-in ones are listed in `ABOUT` in `js/byog-os-library.js`. A test fails when one is missing.
-- Ask `OS.grants.check(appId, cap)` before a program uses files or the internet. Built-in programs start allowed, all others start with nothing; only `ABOUT` decides what is built in. Grants stay on the device.
+- Ask `OS.security.checkPermission(appId, cap, { path, write })` before a program uses files, the internet, the clipboard or opens others (`automation`); it combines `OS.grants` with the folder limits.
+- Folder limits are in `apps.paths` by node id, never by path: a renamed folder stays allowed. Terminal reaches files only through `OS.security.guardFS('terminal')`; paths from web apps go through `place()` and `may()`.
+- A new list of what someone did needs an entry in `LISTS` in `js/byog-os-privacy.js`, and asks `OS.privacy.records(kind)` before it writes. Built-in programs start allowed, all others start with nothing; only `ABOUT` decides what is built in. Grants stay on the device.
 - Web apps: registry ids start with `web-`. They run in two nested frames with sandbox `allow-scripts allow-forms` and a strict CSP on the outer one; the CSP is what keeps an app from sending data out by navigating, so never drop a rule from `policy()` or add `allow-same-origin`, popups or top navigation. Every request goes through `OPS`, which checks the sender frame and `OS.grants` on the page's side. Package values are untrusted: use only what `clean()` returns.
 - Web apps load from IndexedDB after the page: wait for `OS.webapps.ready`. They come and go while the desktop runs, so do not cache `OS.registry.list()`. They stay on the device; pins and favorites sync.
 - Marketplace: edit `apps/src/<id>/`, raise `version`, run `python3 apps/build.py`, add a new package to `sw.js`. The format is in `apps/README.md`. A test fails when a package does not match its source.
@@ -101,6 +104,6 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 ## Tests
 
 - Worker: `cd worker/dev && node test.mjs && node test-account-features.mjs && node test-desktop-sync.mjs`
-- Browser: `node tests/os.test.mjs [name filter] [part/parts]` (`'' 1/3`, `'' 2/3`, `'' 3/3` side by side are quickest) (needs Playwright + Chromium; runs the real Worker in-process, no network). Rebuild the offline file first, or its tests fail. Add a test with every feature.
+- Browser: `node tests/os.test.mjs [name filter] [part/parts]` (`'' 1/3`, `'' 2/3`, `'' 3/3` side by side are quickest; four at once overload a 4-core machine and timing tests then fail) (needs Playwright + Chromium; runs the real Worker in-process, no network). Rebuild the offline file first, or its tests fail. Add a test with every feature.
 - Browser server: `cd browser-server && node test.mjs [name filter]` (`NO_SANDBOX=1` only when root, `CHROME=/path`). The site suite also runs it for the "Browser" tests.
 - Setting `sessionStorage['byog-os-session'] = 'desktop'` before load skips boot and sign-in.

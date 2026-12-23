@@ -320,7 +320,7 @@
     });
   }
   function fetchLink(url) {
-    if (!OS.grants.check('calendar', 'web')) return Promise.reject(new Error('Calendar can\u2019t use the internet. You can allow it in App Library.'));
+    if (!OS.security.checkPermission('calendar', 'web')) return Promise.reject(new Error('Calendar can\u2019t use the internet. You can allow it in App Library.'));
     url = String(url).trim().replace(/^webcals?:\/\//i, 'https://');
     if (!/^https?:\/\/[^\s/]+/i.test(url)) return Promise.reject(new Error('Enter the full link, starting with https:// or webcal://.'));
     return fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' }).then(function (r) {
