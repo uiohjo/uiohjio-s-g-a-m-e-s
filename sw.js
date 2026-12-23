@@ -18,7 +18,7 @@
  */
 'use strict';
 
-var VERSION = 'v20';
+var VERSION = 'v22';
 var CACHE = 'byog-offline-' + VERSION;
 var PREFIX = 'byog-offline-';
 
@@ -67,7 +67,9 @@ var PRECACHE = [
   'js/byog-os-apps.js',
   'js/byog-os-care.js',
   'js/byog-os-library.js',
-  'js/byog-os-appstore.js',
+  'js/byog-os-security.js',
+  'js/byog-os-privacy.js',
+  'js/byog-os-appstore.js', 'js/byog-os-vault.js', 'js/byog-os-backup.js',
   'apps/catalog.json', 'apps/timer.json', 'apps/checklist.json', 'apps/converter.json',
   'js/byog-os-settings-app.js',
   'js/byog-os-browser.js',
@@ -87,6 +89,7 @@ var PRECACHE = [
   'css/byog-os-themes.css',
   'css/byog-os-quick.css',
   'css/byog-os-studio.css',
+  'css/byog-os-security.css',
   'css/byog-os-win10.css',
   'js/byog-os-win10.js',
   'js/byog-wallpapers.js',
@@ -98,9 +101,9 @@ var PRECACHE = [
   'img/icons/calendar.svg', 'img/icons/package.svg',
   'img/icons/camera.svg',
   'img/icons/red_circle.svg',
-  'img/icons/glossy/calendar.svg', 'img/icons/glossy/package.svg',
+  'img/icons/glossy/calendar.svg', 'img/icons/glossy/package.svg', 'img/icons/glossy/locked_with_key.svg',
   'img/icons/computer_disk.svg',
-  'img/icons/computer_mouse.svg', 'img/icons/globe_with_meridians.svg', 'img/icons/locked.svg', 'img/icons/puzzle_piece.svg',
+  'img/icons/computer_mouse.svg', 'img/icons/globe_with_meridians.svg', 'img/icons/locked.svg', 'img/icons/locked_with_key.svg', 'img/icons/puzzle_piece.svg',
   'img/icons/crescent_moon.svg',
   'img/icons/desktop_computer.svg',
   'img/icons/file_folder.svg',

@@ -80,7 +80,7 @@
 
   // ===================== D3: Frecency Tracking =====================
   function recordLaunch(appId) {
-    if (!appId) return;
+    if (!appId || !OS.privacy.records('programs')) return;
     var map = Object.assign({}, getPref('launcher.frecency', {}) || {});
     var cur = map[appId] || { count: 0, lastUsed: 0 };
     map[appId] = { count: (cur.count || 0) + 1, lastUsed: Date.now() };
@@ -430,7 +430,7 @@
     close();
     if (sc.kind === 'url') {
       if (OS.registry && OS.registry.get('browser')) OS.registry.open('browser', sc.target);
-      else window.open(sc.target, '_blank', 'noopener,noreferrer');
+      else OS.security.openOutside(sc.target);
     } else if (sc.kind === 'file') {
       if (window.__byogOSFS && window.__byogOSFS.openNode) window.__byogOSFS.openNode(sc.target);
     } else if (sc.kind === 'command') {

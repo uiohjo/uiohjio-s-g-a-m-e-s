@@ -61,7 +61,7 @@
   var G = {
     portal: 'img/icons/glossy/video_game.svg', music: 'img/icons/glossy/headphone.svg', files: 'img/icons/glossy/file_folder.svg',
     browser: 'img/icons/glossy/laptop.svg', editor: 'img/icons/glossy/memo.svg', photos: 'img/icons/glossy/framed_picture.svg',
-    settings: 'img/icons/glossy/gear.svg', calendar: 'img/icons/glossy/calendar.svg', library: 'img/icons/glossy/package.svg', about: 'img/icons/glossy/information.svg', 'f-file': 'img/icons/glossy/page_facing_up.svg'
+    settings: 'img/icons/glossy/gear.svg', calendar: 'img/icons/glossy/calendar.svg', library: 'img/icons/glossy/package.svg', vault: 'img/icons/glossy/locked_with_key.svg', about: 'img/icons/glossy/information.svg', 'f-file': 'img/icons/glossy/page_facing_up.svg'
   };
   G['f-folder'] = G.files; G['f-game'] = G.portal; G['f-text'] = G.editor;
   var packs = [{ id: 'color', label: 'Flat color' }, { id: 'glossy', label: 'Glossy', icons: G }, { id: 'line', label: 'Simple lines', lines: true }];
@@ -136,8 +136,11 @@
   function applyLock() {
     var F = files();
     var paint = function () {
-      var el = document.getElementById('byog-os-w10-lock'), pic = lockPicture();
-      if (el) el.style.background = pic ? 'linear-gradient(180deg, transparent 55%, rgba(0,0,0,.35)), ' + pic : '';
+      var pic = lockPicture();
+      ['byog-os-w10-lock', 'byog-os-passcode'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.style.background = pic ? 'linear-gradient(180deg, transparent 55%, rgba(0,0,0,.35)), ' + pic : '';
+      });
     };
     paint();
     if (F) F.ready(paint); // a picture from Files arrives once Files has loaded

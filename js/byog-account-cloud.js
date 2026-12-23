@@ -519,6 +519,7 @@
     onLocalSave: function (hash, entries, cleared) { onLocalSave(hash, entries, cleared); }
   };
 
+  window.addEventListener('byog:account-deleted', function () { setOwner(''); });
   window.addEventListener('byog:account', function (e) {
     onAccount(e && e.detail ? e.detail.user : null);
   });

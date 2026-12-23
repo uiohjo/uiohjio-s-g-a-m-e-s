@@ -70,13 +70,14 @@
       { t: 'Power and sleep', items: [
         { key: 'power.sleep', id: 'sleep', select: true, label: 'Show the lock screen after a quiet time (this device)', keywords: 'idle timeout screen saver lock', options: [['0', 'Never'], ['1', '1 minute'], ['5', '5 minutes'], ['10', '10 minutes'], ['15', '15 minutes'], ['30', '30 minutes'], ['60', '1 hour'], ['240', '4 hours']],
           get: function () { return String(P.get('power.sleep')); }, set: function (v) { P.set('power.sleep', +v); } },
-        { note: 'It never starts during a game, a video, music or a recording. Any key or click brings the desktop back. It has no password, so it does not protect this device.' },
+        { note: 'It never starts during a game, a video, music or a recording. Any key or click brings the desktop back, unless you set a passcode.' },
+        { link: 'Set a passcode', to: 'Passcode' },
         { key: 'power.awake', id: 'awake', label: 'Keep the screen on while the desktop is open (this device)', keywords: 'wake lock dim', when: function () { return OS.power.canStayAwake(); } },
         { button: 'Sleep now', keywords: 'lock screen', run: function () { OS.power.sleep(); } }
       ] },
       { t: 'Search', items: [
         { key: 'search.webEngine', name: 'searchEngine', label: 'Web search engine', options: [['duckduckgo', 'DuckDuckGo'], ['google', 'Google'], ['bing', 'Bing']] },
-        { link: 'Clear search history', to: 'set:clear-search' }
+        { link: 'Clear search history', to: 'find:Clear search history' }
       ] }
     ] },
     { id: 'personalization', t: 'Personalization', d: 'Theme, background, icons, taskbar', secs: [
@@ -164,18 +165,21 @@
         { link: 'Pointer size and larger click targets', to: 'Mouse and touch', keywords: 'mouse cursor' }
       ] }
     ] },
-    { id: 'privacy', t: 'Privacy', d: 'App permissions, clear activity', secs: [
+    { id: 'privacy', t: 'Privacy', d: 'Passcode, app permissions, clear activity', secs: [
+      { t: 'Privacy dashboard', keywords: 'overview stored permissions sync status', items: [{ build: function (box, ctx) { OS.privacy.dashboardUI(box, ctx); }, finds: [['Privacy overview', '[data-dash="grants"]', 'dashboard stored data']] }] },
+      { t: 'Passcode', keywords: 'lock password pin security sign in', items: [{ build: function (box, ctx) { OS.security.passcodeUI(box, ctx); }, finds: [['Set or change the passcode', '#byog-os-set-passcode', 'lock password pin security']] }] },
+      { t: 'Opening files and links', keywords: 'security safe virus warning', items: [
+        { key: 'security.askHtml', id: 'askhtml', label: 'Ask before a web page or game from Files runs (this device)', keywords: 'html safe' },
+        { key: 'security.askLinks', id: 'asklinks', label: 'Ask before a link opens outside Uiohjo OS (this device)', keywords: 'external new tab' },
+        { note: 'Files you import or download are also checked for risky types and misleading names. This is not a virus scanner.' },
+        { button: 'Ask again about everything I allowed', id: 'forget-allowed', keywords: 'reset trusted files sites', run: function () { OS.security.forgetAllowed(); say('Allowed files and sites cleared', 'You will be asked again.'); } }
+      ] },
       { t: 'App permissions', keywords: 'grants access revoke allow block capabilities', items: [
         { note: 'What each program may use on this device. A program that needs something you turn off says so when you open it. For notifications, see System.' },
         { build: function (box, ctx) { OS.grants.settingsUI(box, ctx); }, finds: [['Which programs may use your files', '[data-grant="files:files"]', 'permission access documents'], ['Which programs may use the internet', '[data-grant="browser:web"]', 'permission access network']] }
       ] },
-      { t: 'Activity on this device', items: [
-        { button: 'Clear search history', id: 'clear-search', run: function () { OS.search.clearHistory(); say('Search history cleared', 'Your local search history was cleared.'); } },
-        { button: 'Clear Browser history', id: 'clear-browser', keywords: 'web pages visited', run: function () { try { localStorage.removeItem('byog-os-browser-history-v1'); } catch (e) {} OS.events.emit('browser:clearHistory'); say('Browser history cleared', 'Bookmarks are still there.'); } },
-        { button: 'Clear recent programs', id: 'clear-recent', keywords: 'start menu frequent', run: function () { P.set('launcher.frecency', {}); say('Recent programs cleared', 'The Start menu starts a new list.'); } },
-        { button: 'Clear program history', id: 'clear-library', keywords: 'app library log', run: function () { OS.library.clearHistory(); say('Program history cleared', 'App Library starts a new list.'); } },
-        { button: 'Clear notification history', id: 'clear-notes', run: function () { OS.notify.clear(); } }
-      ] },
+      { t: 'Activity on this device', keywords: 'history recent clear record tracking', items: [{ build: function (box, ctx) { OS.privacy.activityUI(box, ctx); }, finds: [['Clear search history', '#byog-os-set-clear-search'], ['Clear Browser history', '#byog-os-set-clear-browser', 'web pages visited'], ['Clear Browser bookmarks', '#byog-os-set-clear-marks'], ['Clear recent folders', '#byog-os-set-clear-folders', 'files'], ['Clear recent programs', '#byog-os-set-clear-recent', 'start menu frequent'], ['Clear program history', '#byog-os-set-clear-library', 'app library log'], ['Clear notification history', '#byog-os-set-clear-notes'], ['Clear all activity', '#byog-os-set-clear-all', 'everything'], ['Remember recent folders and files', '#byog-os-set-keep-folders', 'record tracking'], ['Remember recent programs', '#byog-os-set-keep-programs', 'record tracking'], ['Remember searches', '#byog-os-set-keep-search', 'record tracking'], ['Remember visited pages', '#byog-os-set-keep-browser', 'record tracking history private']] }] },
+      { t: 'Program data', keywords: 'clear reset app storage', items: [{ build: function (box, ctx) { OS.privacy.programDataUI(box, ctx); }, finds: [['Clear the data of a program', '#byog-os-set-data-terminal', 'reset app storage']] }] },
       { t: 'What is kept where', keywords: 'data cookies tracking', items: [
         { note: 'Search, Browser, notification and program history and the list of recent programs stay in this browser. Files, settings and game shortcuts also go to your account while you are signed in.' },
         { note: 'Games and web pages run in a closed frame and can\u2019t read your files, settings or account.' }
@@ -183,6 +187,7 @@
     ] },
     { id: 'storage', t: 'Storage', d: 'Space used, cleanup, offline copy', secs: [
       { t: 'Space used', keywords: 'storage disk cleanup free clear quota', items: [{ build: function (box, ctx) { OS.care.storageUI(box, ctx); }, finds: [['Empty Trash', '[data-part="trash"]', 'cleanup delete'], ['Clear stored games', '[data-part="games"]', 'cleanup recent'], ['Clear saved progress', '[data-part="saves"]', 'cleanup game saves'], ['Rebuild the offline copy', '[data-part="offline"]', 'cache cleanup service worker'], ['Largest files', '.byog-os-care-big', 'big cleanup']] }] },
+      { t: 'Full backup', keywords: 'export save copy zip encrypted', items: [{ build: function (box, ctx) { OS.backup.ui(box, ctx); }, finds: [['Make a backup', '#byog-os-set-backup', 'export save everything encrypt'], ['Restore a backup', '#byog-os-set-restore', 'import load recover']] }] },
       { t: 'Storage', keywords: 'space disk', items: [{ build: storagePart, finds: [['Download offline version', '#byog-os-set-offline', 'copy file'], ['Reset Files', '#byog-os-set-resetfiles', 'delete erase']] }] }
     ] },
     { id: 'about', t: 'About', d: 'Version, health check, reset', secs: [
@@ -293,7 +298,7 @@
   var TEXT_KEYS = ['theme.accent', 'theme.window', 'icons.pack', 'pointer.pack', 'font.family', 'lock.wallpaper', 'boot.style', 'sound.pack', 'region.format', 'region.weekStart', 'clock.second', 'calendar.remind'];
   var FLAG_KEYS = ['clock24', 'widget', 'dnd', 'theme.auto', 'editor.wrap', 'editor.spellcheck'];
   function backupPart(box, ctx) {
-    box.appendChild(h('p', 'byog-os-set-note', 'Save your desktop look and preferences to a file, or load them on another browser. Files and game saves are not included.'));
+    box.appendChild(h('p', 'byog-os-set-note', 'Save your desktop look and preferences to a file, or load them on another browser. Files and game saves are not included; Storage has a full backup.'));
     var ex = btn('Export settings', null, function () {
       var o = { app: 'uiohjo-os-desktop', version: 1, sfx: A.sfxOn() };
       ['theme', 'wall', 'theme.apps', 'theme.profiles'].concat(TEXT_KEYS, FLAG_KEYS).forEach(function (k) { var v = A.get(k); if (v !== undefined) o[k] = v; });

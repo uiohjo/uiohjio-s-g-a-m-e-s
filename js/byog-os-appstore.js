@@ -28,7 +28,7 @@
   if (OS.webapps || !OS.registry || !OS.library) return;
   var R = OS.registry, P = OS.prefs, DB = 'byog-os-webapps', PRE = 'web-', FORMAT = 'uiohjo-app-1';
   var MAX_HTML = 3e6, MAX_ICON = 9e4, MAX_DATA = 1e6, MAX_SAVE = 5e6, FOLDER = '/Documents/Apps';
-  var SHELVES = ['Games', 'Media', 'Work', 'Tools'], CAPS = ['files', 'web', 'notifications'];
+  var SHELVES = ['Games', 'Media', 'Work', 'Tools'], CAPS = ['files', 'web', 'clipboard', 'notifications'];
   var apps = Object.create(null); // registry id: { m: manifest, html, hash, from, added, updated }
   var frames = [], stopped = false;
   function h(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -112,7 +112,7 @@
     var id = 'file-' + (title.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'app');
     return open(JSON.stringify({ format: FORMAT, id: id, name: title, version: '1.0', description: 'Added from ' + words(name, 80) + '.', html: text }), { kind: 'file', page: true });
   }
-  function fromText(from) { return from.kind === 'market' ? 'the marketplace' : from.kind === 'link' ? new URL(from.url).host : 'A file you added'; }
+  function fromText(from) { return from.backup ? 'a backup' : from.kind === 'market' ? 'the marketplace' : from.kind === 'link' ? new URL(from.url).host : 'A file you added'; }
 
   // ===================== Install, update, remove =====================
   function iconOf(m) { return m.icon ? '<image width="24" height="24" href="' + m.icon + '"/>' : OS.icons.app; } // the pattern in goodIcon() leaves no way out of the quotes
@@ -130,7 +130,7 @@
     if (now && (now.from.kind !== pkg.from.kind || now.from.url !== pkg.from.url)) return now.m.name + ' is already installed from another place (' + fromText(now.from) + '). Remove that one first.';
     return '';
   }
-  var ASKS = { files: 'open files you pick and save into its own folder', web: 'use the internet', notifications: 'show notifications' };
+  var ASKS = { files: 'open files you pick and use its own folder', web: 'use the internet', clipboard: 'copy text to your clipboard', notifications: 'show notifications' };
   function asks(list) { return list.map(function (c) { return ASKS[c]; }).join(', ').replace(/, ([^,]*)$/, ' and $1'); }
   function write(pkg) {
     var id = PRE + pkg.m.id, old = apps[id], rec = { m: pkg.m, html: pkg.html, hash: pkg.hash, from: pkg.from, added: old ? old.added : Date.now(), updated: Date.now() };
@@ -155,12 +155,24 @@
       return (old ? shut(id) : Promise.resolve()).then(function () { return write(pkg); }).then(function () { OS.library.log(id, (old ? 'Replaced with version ' : 'Installed version ') + m.version + ' from ' + (pkg.from.kind === 'file' ? 'a file' : fromText(pkg.from))); return id; });
     });
   }
+  // From a backup, which anyone could have made: checked like a new package, and nothing in it is allowed anything yet.
+  function adopt(a, over) {
+    var m = clean(Object.assign({}, a.m, { format: FORMAT })), id = PRE + m.id, f = a.from && typeof a.from === 'object' ? a.from : {}, data = Object.create(null);
+    var from = f.kind === 'market' ? { kind: 'market', backup: true } : f.kind === 'link' ? { kind: 'link', url: goodLink(f.url), backup: true } : { kind: 'file', backup: true };
+    if (typeof a.html !== 'string' || !a.html.trim() || a.html.length > MAX_HTML) return Promise.reject(new Error('The app is damaged.'));
+    if (apps[id] && !over) return Promise.resolve();
+    var no = R.list().some(function (d) { return d.id !== id && d.title.toLowerCase() === m.name.toLowerCase(); });
+    if (no) return Promise.reject(new Error('There is already a program with that name.'));
+    data = dict(a.data && typeof a.data === 'object' ? a.data : null);
+    return hash(a.html).then(function (g) { return write({ m: m, html: a.html, hash: g, from: from }); }).then(function () { return tx('data', 'readwrite', function (s) { if (sizeOf(data) <= MAX_DATA) s.put(Object.assign({}, data), m.id); }); });
+  }
   function remove(id) {
     var rec = apps[id];
     if (!rec) return Promise.reject(new Error('That app is not here.'));
     return shut(id).then(function () { return tx('apps', 'readwrite', function (s) { s.delete(rec.m.id); }); }).then(function () { return clearData(id); }).then(function () {
       var g = P.get('apps.grants'), b = P.get('wm.bounds');
       if (g[id]) { delete g[id]; P.set('apps.grants', g); }
+      OS.security.dropRule(id);
       if (b && b[id]) { delete b[id]; P.set('wm.bounds', b); }
       OS.startup.set(id, false);
       delete apps[id]; R.unregister(id);
@@ -212,12 +224,15 @@
 
   // ===================== What an app keeps =====================
   // Only changed keys are written, so two tabs of the site do not undo each other.
+  // A page that closes cannot finish a database write. What is not written yet then goes to localStorage, and is written at the next start.
+  var UNSAVED = 'byog-os-webapps-unsaved:', note = UNSAVED + Date.now().toString(36) + Math.random().toString(36).slice(2), noted = false, going = [];
   var waiting = Object.create(null), timer = null, last = Promise.resolve();
   function sizeOf(map) { return Object.keys(map).reduce(function (n, k) { return n + k.length + map[k].length; }, 0); }
   function dict(o) { var out = Object.create(null); if (o) Object.keys(o).forEach(function (k) { if (typeof o[k] === 'string') out[k] = o[k]; }); return out; }
   function flush() {
     clearTimeout(timer); timer = null;
     var now = waiting; waiting = Object.create(null);
+    if (Object.keys(now).length) going.push(now);
     Object.keys(now).forEach(function (id) {
       if (stopped || !apps[id]) return;
       var key = apps[id].m.id, job = tx('data', 'readwrite', function (s) {
@@ -230,6 +245,7 @@
       }).catch(function () { frames.filter(function (f) { return f.id === id && !f.warned; }).forEach(function (f) { f.warned = true; K().fail(f.win, new Error('This browser\u2019s storage is full, so ' + apps[id].m.name + ' can\u2019t save.')); }); });
       last = Promise.all([last, job]);
     });
+    last = last.then(function () { var i = going.indexOf(now); if (i !== -1) going.splice(i, 1); if (noted && !going.length) { noted = false; try { localStorage.removeItem(note); } catch (e) {} } });
     return last;
   }
   function keep(id, k, v) {
@@ -238,8 +254,29 @@
     if (!timer) timer = setTimeout(flush, 60);
   }
   function readData(id) { return flush().then(function () { return tx('data', 'readonly', function (s) { return s.get(apps[id].m.id); }); }).then(dict); }
-  function clearData(id) { delete waiting[id]; return tx('data', 'readwrite', function (s) { s.delete(apps[id].m.id); }); }
-  window.addEventListener('pagehide', flush);
+  function clearData(id) { delete waiting[id]; going.forEach(function (g) { delete g[id]; }); return tx('data', 'readwrite', function (s) { s.delete(apps[id].m.id); }); }
+  function put(all, id, w) { // the later change wins
+    var to = all[id] || (all[id] = { clear: false, set: Object.create(null) });
+    if (w.clear) { to.clear = true; to.set = Object.create(null); }
+    Object.keys(w.set).forEach(function (k) { to.set[k] = w.set[k]; });
+  }
+  window.addEventListener('pagehide', function () {
+    if (stopped) return;
+    flush();
+    if (!going.length) return;
+    var all = Object.create(null);
+    going.forEach(function (g) { Object.keys(g).forEach(function (id) { put(all, id, g[id]); }); });
+    try { localStorage.setItem(note, JSON.stringify(all)); noted = true; } catch (e) {}
+  });
+  function catchUp() { // before any app starts
+    var found = [];
+    try { found = Object.keys(localStorage).filter(function (k) { return k.indexOf(UNSAVED) === 0; }); } catch (e) {}
+    if (!found.length) return;
+    found.forEach(function (k) {
+      try { var all = JSON.parse(localStorage.getItem(k)); Object.keys(all).forEach(function (id) { if (apps[id]) put(waiting, id, all[id]); }); } catch (e) {}
+    });
+    return flush().then(function () { found.forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} }); });
+  }
 
   // ===================== Inside the frame =====================
   // Runs in the app's own page before the app does. Everything it needs comes in `cfg`; nothing here is trusted by the desktop.
@@ -273,7 +310,10 @@
     put('uiohjo', Object.freeze({
       // files.open({ types: ['txt'] }): the person picks one. Gives { name, text } or { name, dataUrl }, or null when they cancel.
       // files.save(name, text or data URL): into the app's own folder. Gives { path }.
-      files: Object.freeze({ open: function (o) { return ask('open', { types: o && o.types }); }, save: function (name, data) { return ask('save', { name: name, data: data }); } }),
+      files: Object.freeze({ open: function (o) { return ask('open', { types: o && o.types }); }, save: function (name, data, o) { return ask('save', { name: name, data: data, folder: o && o.folder }); },
+        // files.list(): folders it may use, [{ path, change }]. files.list(path): [{ name, path, folder }]. files.read(path): like open.
+        list: function (path) { return ask('list', { path: path }); }, read: function (path) { return ask('read', { path: path }); } }),
+      copy: function (text) { return ask('copy', { text: String(text) }); },
       notify: function (title, body) { return ask('notify', { title: title, body: body }); },
       can: Object.freeze({ web: cfg.web }),
       get theme() { return look; }, // { mode: 'light' | 'dark', accent, onAccent }, also as data-theme, --accent and --on-accent
@@ -335,13 +375,24 @@
   function allow(f, cap) {
     if (OS.grants.check(f.id, cap)) return Promise.resolve(true);
     if (apps[f.id].m.capabilities.indexOf(cap) === -1 || f.no[cap]) return Promise.resolve(false);
-    return K().dialog(f.win, { title: 'Let ' + apps[f.id].m.name + ' ' + ASKS[cap] + '?', text: (cap === 'files' ? 'You pick each file it opens. What it saves goes to ' + FOLDER + '/' + folder(f.id) + '. ' : cap === 'web' ? 'It can then send what you enter in it to any site. ' : '') + 'You can change this in App Library.', choices: [{ id: 'yes', label: 'Allow', primary: true }, { id: 'cancel', label: 'Not now' }] }).then(function (x) {
+    return K().dialog(f.win, { title: 'Let ' + apps[f.id].m.name + ' ' + ASKS[cap] + '?', text: (cap === 'files' ? 'You pick each other file it opens. Its own folder is ' + FOLDER + '/' + folder(f.id) + '. ' : cap === 'web' ? 'It can then send what you enter in it to any site. ' : '') + 'You can change this in App Library.', choices: [{ id: 'yes', label: 'Allow', primary: true }, { id: 'cancel', label: 'Not now' }] }).then(function (x) {
       if (x !== 'yes') { f.no[cap] = true; return false; }
       if (!apps[f.id] || !f.win.open) return false;
       OS.grants.set(f.id, cap, true); return OS.grants.check(f.id, cap);
     });
   }
-  function folder(id) { return apps[id].m.name.replace(/[\\/:*?"<>|]/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '').replace(/\s+/g, ' ') || apps[id].m.id; }
+  // Two installed apps never share a folder: the one that came later gets its id in the name.
+  function folder(id) {
+    var name = plain(id), first = Object.keys(apps).filter(function (x) { return plain(x).toLowerCase() === name.toLowerCase(); }).sort(function (a, b) { return (apps[a].added || 0) - (apps[b].added || 0) || (a < b ? -1 : 1); })[0];
+    return first === id ? name : name + ' (' + apps[id].m.id + ')';
+  }
+  function place(p) { // an absolute path in Files, or an error
+    if (typeof p !== 'string' || p.length > 1000 || !/^\/[^\/]/.test(p) || p.split('/').slice(1).some(function (x) { return !x || x === '.' || x === '..'; })) throw new Error('That is not a path in Files.');
+    return p;
+  }
+  function may(f, p, write) { if (!OS.security.checkPermission(f.id, 'files', { path: p, write: write })) throw new Error('This app may not ' + (write ? 'save' : 'look') + ' there.'); return p; }
+  function asked4files(f) { return allow(f, 'files').then(function (yes) { if (!yes) throw new Error('You did not allow this app to use files.'); }); }
+  function plain(id) { return apps[id].m.name.replace(/[\\/:*?"<>|]/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '').replace(/\s+/g, ' ') || apps[id].m.id; }
   function dir(p) { var F = window.__byogOSFS, n = F.get(p); if (n) { if (n.type !== 'dir') throw new Error(p + ' is not a folder.'); return Promise.resolve(); } return F.mkdir(p); }
   function pick(f, types) { // f: { win, id } for a web app, { win, name } for others
     var F = window.__byogOSFS, who = f.name || apps[f.id].m.name;
@@ -364,26 +415,60 @@
       back.appendChild(card); f.win.body.appendChild(back); paint(); setTimeout(function () { find.focus(); }, 0);
     });
   }
+  function handOver(n) {
+    var d = String(n.data == null ? '' : n.data), name = n.path.split('/').pop();
+    return /^data:/.test(d) ? { name: name, dataUrl: d } : { name: name, text: d };
+  }
   var OPS = {
     open: function (f, a) {
       return allow(f, 'files').then(function (yes) {
         if (!yes) throw new Error('You did not allow this app to use files.');
         return pick(f, a.types);
       }).then(function (n) {
-        if (!n) return null;
-        var d = String(n.data == null ? '' : n.data), name = n.path.split('/').pop();
-        return /^data:/.test(d) ? { name: name, dataUrl: d } : { name: name, text: d };
+        return n ? handOver(n) : null;
       });
     },
     save: function (f, a) {
       var name = words(a.name, 100).replace(/[\\/:*?"<>|]/g, ' ').replace(/^[.\s]+/, '').trim();
       if (!name || typeof a.data !== 'string') throw new Error('The app did not say what to save.');
       if (a.data.length > MAX_SAVE) throw new Error('That file is too big for an app to save (the limit is 5 MB).');
+      if (a.folder != null) return asked4files(f).then(function () { // a folder the person added for it
+        var F = window.__byogOSFS, to = may(f, place(a.folder), true), n = F.get(to), at = to + '/' + name, old = F.get(at);
+        if (!n || n.type !== 'dir') throw new Error('That folder is not there.');
+        if (old && old.type === 'dir') throw new Error('A folder has that name.');
+        return F.write(at, a.data).then(function () { return { path: at }; });
+      });
       return allow(f, 'files').then(function (yes) {
         if (!yes) throw new Error('You did not allow this app to use files.');
         var F = window.__byogOSFS, home = FOLDER + '/' + folder(f.id);
         return dir('/Documents').then(function () { return dir(FOLDER); }).then(function () { return dir(home); }).then(function () { return F.write(home + '/' + name, a.data); }).then(function () { return { path: home + '/' + name }; });
       });
+    },
+    // Without a path: the folders the app may use. With one: what is directly inside.
+    list: function (f, a) {
+      return asked4files(f).then(function () {
+        var F = window.__byogOSFS, home = FOLDER + '/' + folder(f.id);
+        if (a.path == null) return [{ path: home, change: true }].concat(OS.security.roots(f.id).filter(function (p) { return p !== home; }).map(function (p) { return { path: p, change: OS.security.mayChange(f.id) }; }));
+        var p = may(f, place(a.path)), n = F.get(p);
+        if (!n && p === home) return [];
+        if (!n || n.type !== 'dir') throw new Error('That folder is not there.');
+        return F.list(p).slice(0, 2000).map(function (x) { return { name: x.path.split('/').pop(), path: x.path, folder: x.type === 'dir' }; });
+      });
+    },
+    read: function (f, a) {
+      return asked4files(f).then(function () {
+        var n = window.__byogOSFS.get(may(f, place(a.path)));
+        if (!n || n.type !== 'file') throw new Error('That file is not there.');
+        return handOver(n);
+      });
+    },
+    copy: function (f, a) {
+      if (typeof a.text !== 'string' || !a.text || a.text.length > 1e6) throw new Error('There is no text to copy, or too much.');
+      return allow(f, 'clipboard').then(function (yes) {
+        if (!yes) throw new Error('You did not allow this app to use the clipboard.');
+        if (!navigator.clipboard) throw new Error('Copying needs a secure connection.');
+        return navigator.clipboard.writeText(a.text);
+      }).then(function () { return true; });
     },
     notify: function (f, a) {
       var title = words(a.title, 100), body = words(a.body, 300);
@@ -465,7 +550,7 @@
         var card = h('div', 'byog-os-lib-card byog-os-market-card'), pic = h('img'), txt = h('div'), tags = h('p', 'byog-os-lib-badges');
         card.setAttribute('data-market', a.m.id); pic.src = a.m.icon; pic.alt = ''; pic.width = pic.height = 40;
         txt.appendChild(h('strong', '', a.m.name)); txt.appendChild(h('span', '', a.m.description));
-        [['Verified', 'The download is checked against the marketplace list before it is installed'], ['Works offline', 'Once it is installed']].concat(a.m.capabilities.map(function (c) { return [{ files: 'May ask for files', web: 'May ask for internet', notifications: 'May ask to notify' }[c], '']; })).forEach(function (b) { if (b[0] === 'Works offline' && a.m.capabilities.indexOf('web') !== -1) return; var s = h('span', '', b[0]); if (b[1]) s.title = b[1]; tags.appendChild(s); });
+        [['Verified', 'The download is checked against the marketplace list before it is installed'], ['Works offline', 'Once it is installed']].concat(a.m.capabilities.map(function (c) { return [{ files: 'May ask for files', web: 'May ask for internet', clipboard: 'May ask to copy text', notifications: 'May ask to notify' }[c], '']; })).forEach(function (b) { if (b[0] === 'Works offline' && a.m.capabilities.indexOf('web') !== -1) return; var s = h('span', '', b[0]); if (b[1]) s.title = b[1]; tags.appendChild(s); });
         txt.appendChild(tags);
         var acts = h('div', 'byog-os-set-row'), b;
         if (up) b = btn('Update to ' + a.m.version, 'byog-os-btn', function () { askUpdate(app, id, { version: a.m.version, ask: a.m.capabilities.filter(function (c) { return have.m.capabilities.indexOf(c) === -1; }), get: function () { return fetchMarket(a); } }).then(function (yes) { tell(yes ? a.m.name + ' was updated.' : ''); }, function (e) { tell(e.message); }).then(paint); });
@@ -490,10 +575,11 @@
 
   var ready = tx('apps', 'readonly', function (s) { return s.getAll(); }).then(function (l) {
     (l || []).forEach(function (r) { try { r.m = clean(Object.assign({ format: FORMAT }, r.m)); if (typeof r.html === 'string' && r.from) register(r); } catch (e) {} });
+    return catchUp();
   }).catch(function () {});
   OS.webapps = Object.freeze({
     ready: ready, has: has, from: function (id) { return apps[id] ? fromText(apps[id].from) : ''; }, canUpdate: function (id) { return !!apps[id] && apps[id].from.kind !== 'file'; }, folder: function (id) { return FOLDER + '/' + folder(id); },
-    install: install, remove: remove, checkUpdate: checkUpdate, askUpdate: askUpdate, update: update, clearData: clearData, problems: problems, mend: mend, market: market, pickFile: function (win, name) { return pick({ win: win, name: name }); },
+    install: install, remove: remove, checkUpdate: checkUpdate, askUpdate: askUpdate, update: update, clearData: clearData, problems: problems, mend: mend, market: market, adopt: adopt, settle: flush, pickFile: function (win, name) { return pick({ win: win, name: name }); },
     stop: function () { stopped = true; frames.slice().forEach(function (f) { f.el.remove(); }); frames.length = 0; }
   });
 })();

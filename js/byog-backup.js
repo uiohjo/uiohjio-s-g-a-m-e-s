@@ -314,6 +314,8 @@
     cancelBtn.addEventListener('click', function () { pending = null; choice.hidden = true; });
   }
 
+  window.BYOGBackup = Object.freeze({ all: readAllSaves, read: readSave, write: writeSave, validate: validate }); // for js/byog-os-backup.js
+
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init, { once: true });
   else init();
 })();

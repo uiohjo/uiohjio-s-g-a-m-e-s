@@ -409,7 +409,7 @@
       if (window.__byogOSFS && window.__byogOSFS.openNode) window.__byogOSFS.openNode(sc.target);
     } else if (sc.kind === 'url') {
       if (OS.registry && OS.registry.get('browser')) OS.registry.open('browser', sc.target);
-      else window.open(sc.target, '_blank', 'noopener,noreferrer');
+      else OS.security.openOutside(sc.target);
     } else if (sc.kind === 'command') {
       if (OS.keys && OS.keys.execute) OS.keys.execute(sc.target);
     } else if (sc.kind === 'game') {
@@ -590,7 +590,7 @@
       var rules = null;
       try { rules = document.styleSheets[i].cssRules; } catch (e) {}
       for (var j = 0; rules && j < rules.length; j++) {
-        if (rules[j].selectorText !== want) continue;
+        if ((rules[j].selectorText || '').split(', ')[0] !== want) continue;
         var m = /url\(["']?(data:image\/[^"')]+)["']?\)/.exec(rules[j].style.backgroundImage);
         if (m) return (embeddedWalls[id] = m[1]);
       }
@@ -1011,6 +1011,13 @@
     });
   }
 
+  function putLayout(snap) { // one that was saved before (a backup)
+    return openLayoutDb().then(function (db) {
+      if (!db) { var map = readFallbackLayouts(); map[snap.name] = snap; writeFallbackLayouts(map); return; }
+      return new Promise(function (yes, no) { var tx = db.transaction(LAYOUT_STORE, 'readwrite'); tx.objectStore(LAYOUT_STORE).put(snap); tx.oncomplete = function () { yes(); }; tx.onerror = tx.onabort = function () { no(new Error('The layout could not be saved.')); }; });
+    });
+  }
+
   function listLayouts() {
     return openLayoutDb().then(function (db) {
       if (!db) {
@@ -1210,6 +1217,7 @@
     saveLayout: saveLayout,
     loadLayout: loadLayout,
     listLayouts: listLayouts,
+    putLayout: putLayout,
     deleteLayout: deleteLayout,
     exportLayout: exportLayout,
     importLayout: importLayout

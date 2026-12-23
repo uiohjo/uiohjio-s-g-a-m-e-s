@@ -181,6 +181,32 @@
     }).then(rebuildOffline).then(function () { forget(); location.replace(location.pathname); });
   }
 
+  // ===================== K4: signing out =====================
+  function leave(everywhere) { // true: sign out and leave the desktop here. False: nothing more to do.
+    var K = OS.appKit, sync = window.__byogOSSync, on = sync && sync.on();
+    function ask(o) { return OS.security.ask(o); }
+    function settled() { return on ? Promise.race([Promise.resolve(sync.now()).catch(function () {}), new Promise(function (r) { setTimeout(r, 15000); })]) : Promise.resolve(); }
+    return ask({ title: everywhere ? 'Sign out everywhere?' : 'Sign out?', text: 'Files, settings and shortcuts are also in this browser, and anyone who uses it can open them.\n\nKeep them here on your own device. Remove them on a shared one: that also clears games, saved progress, web apps and bookmarks here. Your account keeps its copy.',
+      choices: [{ id: 'keep', label: 'Keep them here', primary: true }, { id: 'remove', label: 'Remove them', danger: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (x) {
+      if (x === 'keep') return settled().then(function () { return true; });
+      if (x !== 'remove') return false;
+      return settled().then(function () { return Promise.all([on ? sync.unsaved() : Promise.resolve(null), usage()]); }).then(function (r) {
+        var left = r[0], lose = [], count = function (id) { var p = r[1].parts.filter(function (y) { return y.id === id; })[0]; return p ? p.count || 0 : 0; }, marks = [];
+        try { marks = JSON.parse(localStorage.getItem('byog-os-browser-bookmarks-v1')) || []; } catch (e) {}
+        if (left === null) lose.push('everything in Files, because this desktop isn\u2019t synced');
+        else if (left.length) lose.push(left.length === 1 ? left[0] : left.length + ' files or shortcuts, such as ' + left[0]);
+        if (count('webapps')) lose.push('web apps and what they saved');
+        if (count('games')) lose.push('games kept under Recent');
+        if (marks.length) lose.push('bookmarks');
+        return ask({ title: 'Remove the desktop from this browser?', text: (lose.length ? 'These are only here and will be lost:\n' + lose.map(function (l) { return '\u2022 ' + l; }).join('\n') : 'Your account has all your files, settings and shortcuts.') + '\n\nYou can make a full backup first in Settings, Storage.',
+          choices: [{ id: 'yes', label: 'Remove and sign out', danger: true }, { id: 'cancel', label: 'Cancel', primary: true }] });
+      }).then(function (y) {
+        if (y !== 'yes') return false;
+        return (everywhere ? window.BYOGAccounts.request('/logout-all', 'POST', {}).then(function (r) { if (!r.ok) throw new Error('Nothing was removed, because signing out didn\u2019t work. Try again later.'); }) : Promise.resolve()).then(resetDevice).then(function () { return false; });
+      });
+    }).catch(function (e) { return ask({ title: 'Something went wrong', text: e.message, choices: [{ id: 'ok', label: 'OK', primary: true }] }).then(function () { return false; }); });
+  }
+
   // ===================== H9: this browser, health check, report =====================
   function features() { // [name, works here, id used in `uses` of a program's descriptor]
     var n = navigator, d = document, m = n.mediaDevices || {};
@@ -354,6 +380,7 @@
   }
 
   OS.care = Object.freeze({
+    database: database, stopGame: stopGame, leave: leave,
     usage: usage, points: points, savePoint: savePoint, usePoint: usePoint, dropPoint: dropPoint, resetSettings: resetSettings, resetDevice: resetDevice,
     check: check, features: features, report: report, storageUI: storageUI, systemUI: systemUI, browserUI: browserUI, checkUI: checkUI, pointsUI: pointsUI, resetUI: resetUI
   });

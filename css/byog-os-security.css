@@ -1,0 +1,66 @@
+/* Uiohjo OS: passcode lock and questions before something opens (js/byog-os-security.js). */
+
+/* While locked nothing else may be seen, whatever its own rules say. */
+body.byog-os-locked > :not(#byog-os-passcode):not(#byog-os-w10-lock),
+body.byog-os-locked > :not(#byog-os-passcode):not(#byog-os-w10-lock) * { visibility: hidden !important; }
+
+/* Its picture is set together with the lock screen's in byog-os-win10.css. */
+.byog-os-passcode { position: fixed; inset: 0; z-index: 99985; display: grid; overflow: auto; color: #fff; font-family: var(--w10-font, system-ui, sans-serif); }
+.byog-os-passcode::before { content: ""; position: fixed; inset: 0; background: rgba(0, 0, 0, .5); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+.byog-os-passcode-card { position: relative; margin: auto; padding: 24px 16px; width: min(330px, 100%); box-sizing: border-box; text-align: center; }
+.byog-os-passcode-pic { width: 128px; height: 128px; margin: 0 auto 16px; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, .22); }
+.byog-os-passcode-pic svg { width: 56px; height: 56px; }
+.byog-os-passcode-card h2 { margin: 0 0 18px; font-size: 1.75rem; font-weight: 300; overflow-wrap: anywhere; }
+.byog-os-passcode-row { display: flex; border: 2px solid rgba(255, 255, 255, .6); background: #fff; }
+.byog-os-passcode-row:focus-within { border-color: var(--os-accent, #0078d4); outline: 1px solid #fff; }
+.byog-os-passcode-in { flex: 1 1 auto; min-width: 0; height: 40px; padding: 0 10px; border: 0; border-radius: 0; background: #fff; color: #111; font: inherit; font-size: 16px; outline: none; }
+.byog-os-passcode-in::placeholder { color: #666; }
+.byog-os-passcode-go { flex: 0 0 44px; display: grid; place-items: center; border: 0; background: #d5d9de; color: #222; cursor: pointer; }
+.byog-os-passcode-go:hover, .byog-os-passcode-go:focus-visible { background: #b9c0c8; }
+.byog-os-passcode-go:focus-visible { outline: 2px solid #111; outline-offset: -4px; }
+.byog-os-passcode-go svg { width: 20px; height: 20px; }
+.byog-os-passcode-row :disabled { opacity: .55; cursor: default; }
+.byog-os-passcode-msg { min-height: 1.4em; margin: 12px 0; font-size: .9rem; }
+.byog-os-passcode-lost { min-height: 36px; padding: 0 8px; border: 0; background: none; color: #fff; font: inherit; font-size: .85rem; cursor: pointer; opacity: .85; }
+.byog-os-passcode-lost:hover, .byog-os-passcode-lost:focus-visible { opacity: 1; text-decoration: underline; }
+.byog-os-passcode-dlg { position: fixed; inset: 0; color: var(--os-text); }
+
+.byog-os-askhost { position: fixed; inset: 0; z-index: 99970; color: var(--os-text); font-family: var(--w10-font, system-ui, sans-serif); }
+.byog-os-askhost .byog-os-dlg-card { width: min(460px, 100%); }
+body.byog-os .byog-os-dlg-card.byog-os-safeview { width: min(900px, 100%); height: min(720px, 100%); display: flex; flex-direction: column; }
+.byog-os-safeview iframe { flex: 1 1 auto; min-height: 0; width: 100%; border: 1px solid var(--os-line); background: #fff; }
+
+/* Privacy dashboard and lists */
+.byog-os-dash { list-style: none; margin: 0 0 12px; padding: 0; border-top: 1px solid var(--os-line); }
+.byog-os-dash li { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--os-line); }
+.byog-os-dash li > div { flex: 1 1 auto; min-width: 0; }
+.byog-os-dash strong { display: block; font-size: .88rem; font-weight: 600; }
+.byog-os-dash li > div > span { display: block; color: var(--os-muted); font-size: .82rem; line-height: 1.4; overflow-wrap: anywhere; }
+.byog-os-dash .byog-os-check { margin: 4px 0 0; }
+.byog-os-scope { margin: 0 0 12px 26px; }
+
+/* Vault (js/byog-os-vault.js) */
+body.byog-os .byog-os-vault > .byog-os-toolbar { flex-wrap: wrap; }
+.byog-os-vault-name { margin-left: auto; color: var(--os-muted); font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.byog-os-vault-say { margin: 0; padding: 8px 14px; font-size: .84rem; }
+.byog-os-vault-say:empty { display: none; }
+.byog-os-vault-main { flex: 1; min-height: 0; display: flex; }
+.byog-os-vault-list { flex: 0 0 240px; overflow-y: auto; padding: 8px; border-right: 1px solid rgba(var(--os-ink), .12); box-sizing: border-box; }
+.byog-os-vault-list:empty { display: none; }
+.byog-os-vault-pane { flex: 1; min-width: 0; overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 10px; box-sizing: border-box; }
+.byog-os-vault-pane > * { margin: 0; flex: none; }
+.byog-os-vault-pane .byog-os-set-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.byog-os-vault-pane h3 { overflow-wrap: anywhere; }
+body.byog-os .byog-os-vault-item { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 2px; background: none; color: var(--os-text); font: inherit; text-align: left; }
+body.byog-os .byog-os-vault-item:hover { background: rgba(var(--os-ink), .08); }
+body.byog-os .byog-os-vault-item[aria-current] { background: rgba(var(--os-ink), .14); }
+.byog-os-vault-item strong, .byog-os-vault-item span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.byog-os-vault-item strong { font-weight: 600; font-size: .88rem; }
+.byog-os-vault-item span { font-size: .76rem; color: var(--os-muted); }
+.byog-os-vault-pane > .byog-os-vault-text { flex: 1 1 200px; min-height: 160px; resize: none; padding: 10px; border: 1px solid rgba(var(--os-ink), .25); border-radius: 2px; background: rgba(var(--os-ink), .04); color: var(--os-text); font: inherit; }
+.byog-os-vault-pane > img, .byog-os-vault-pane > video { max-width: 100%; max-height: 60vh; object-fit: contain; align-self: flex-start; }
+.byog-os-vault.is-busy { cursor: progress; }
+@media (max-width: 640px) {
+  .byog-os-vault-main { flex-direction: column; }
+  .byog-os-vault-list { flex: 0 1 auto; max-height: 40%; border-right: 0; border-bottom: 1px solid rgba(var(--os-ink), .12); }
+}

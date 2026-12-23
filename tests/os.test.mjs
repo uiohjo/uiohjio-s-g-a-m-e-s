@@ -116,6 +116,194 @@ async function addFile(page, name, text, answer = 'yes') {
 const openApp = (page, id) => page.evaluate((x) => window.BYOG_OS_KERNEL.registry.open(x), id);
 
 const tests = {
+  async 'web apps: a change just before the page closes is not lost, and leaves nothing behind'() {
+    const { ctx, page, errors } = await device(); await desktop(page); await getApp(page, 'checklist'); const lost = [];
+    const start = async () => { await page.evaluate(() => window.BYOG_OS_KERNEL.webapps.ready); await openApp(page, 'web-checklist'); return appFrame(page, 'Checklist'); };
+    for (const wait of [0, 5, 20, 40, 60, 80]) {
+      let f = await start(); await f.evaluate((v) => { localStorage.setItem('kept', v); localStorage.setItem('gone', v); localStorage.removeItem('gone'); }, 'v' + wait);
+      await page.evaluate((w) => new Promise((r) => (w ? setTimeout(r, w) : r())), wait);
+      await page.reload({ waitUntil: 'domcontentloaded' }); await ready(page); f = await start();
+      const got = await f.evaluate(() => localStorage.getItem('kept') + localStorage.getItem('gone')); if (got !== 'v' + wait + 'null') lost.push(wait + ': ' + got);
+    }
+    ok(!lost.length, 'lost after ' + lost.join(', '));
+    ok(await page.evaluate(() => !Object.keys(localStorage).some((k) => /webapps-unsaved/.test(k))), 'notes stayed behind');
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
+  async 'folders: Terminal keeps to the chosen folders, by id, and can be made to look only'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    const run = async (c) => { await page.fill('#byog-os-term-input', 'clear'); await page.press('#byog-os-term-input', 'Enter'); await page.fill('#byog-os-term-input', c); await page.press('#byog-os-term-input', 'Enter'); await page.waitForTimeout(80); return page.$$eval('.byog-os-term-row', (l) => l.map((x) => x.textContent).slice(1).join('\n')); };
+    const has = (x) => page.evaluate((q) => !!window.__byogOSFS.get(q), x), D = '.byog-os-scope ';
+    await page.evaluate(async () => { const F = window.__byogOSFS; await F.mkdir('/Documents/Work'); await F.write('/Documents/Work/in.txt', 'inside'); await F.write('/Documents/secret.txt', 'hush'); await F.mkdir('/Documents/Workshop'); await F.write('/Documents/Workshop/w.txt', 'near'); window.BYOG_OS_KERNEL.registry.open('terminal'); });
+    ok(/hush/.test(await run('cat /Documents/secret.txt')), 'Terminal must reach everything at first');
+    const lib = () => page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('library', 'terminal')), term = () => page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('terminal'));
+    await lib(); await page.check('[data-scope="only"]'); await page.click('[data-scope="add"]'); await page.click('.byog-os-webapp-pick [data-path="/Documents/Work"]'); await page.waitForSelector(D + 'li:has-text("/Documents/Work")'); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    await term();
+    ok(/inside/.test(await run('cat /Documents/Work/in.txt')), 'the chosen folder is closed');
+    for (const c of ['cat /Documents/secret.txt', 'cat /Documents/Work/../secret.txt', 'cat /Documents/Workshop/w.txt', 'ls /Pictures', 'open /Documents/secret.txt', 'edit /Documents/secret.txt', 'echo x > /Documents/new.txt', 'touch /new.txt', 'mkdir /Documents/n', 'rm /Documents/secret.txt', 'rm -r /Documents', 'mv /Documents/secret.txt /Documents/Work/s.txt', 'cp /Documents/secret.txt /Documents/Work/s.txt', 'cp /Documents /Documents/Work/all', 'mv /Documents/Work/in.txt /Documents/in.txt']) { const t = await run(c); ok(/may not use this folder/.test(t) && !/hush|near/.test(t), c + ' gave: ' + t); }
+    ok(await run('ls /Documents') === 'Work/' && !/secret|Pictures/.test(await run('tree')), 'names outside can be seen'); await page.fill('#byog-os-term-input', 'cat /Pictures/'); await page.press('#byog-os-term-input', 'Tab');
+    ok(await has('/Documents/secret.txt') && await has('/Documents/Work/in.txt') && !(await has('/Documents/Work/all')) && !(await has('/Documents/new.txt')), 'something changed');
+    // The folder counts, not its name
+    await page.evaluate(async () => { const F = window.__byogOSFS; await F.move('/Documents/Work', '/Documents/Job'); await F.mkdir('/Documents/Work'); await F.write('/Documents/Work/other.txt', 'other'); });
+    ok(/inside/.test(await run('cat /Documents/Job/in.txt')) && /may not/.test(await run('cat /Documents/Work/other.txt')), 'the permission followed the name');
+    await run('echo hi > /Documents/Job/a.txt'); ok(await has('/Documents/Job/a.txt'), 'it cannot save where it may');
+    await lib(); await page.check('[data-scope="read"]'); await term();
+    ok(/may look here but not change/.test(await run('rm /Documents/Job/a.txt')) && await has('/Documents/Job/a.txt') && /hi/.test(await run('cat /Documents/Job/a.txt')), 'look only did not hold');
+    // Automation: no opening of other programs
+    await lib(); await page.uncheck('.byog-os-lib [data-grant="terminal:automation"]'); await term(); ok(/may not open programs/.test(await run('open calculator')), 'it opened a program');
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
+  async 'folders: a web app reads its own folder and those added for it, nothing else, and copies text only when allowed'() {
+    const { ctx, page, errors } = await device();
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SITE }); await desktop(page); await openMarket(page);
+    await addFile(page, 'p.json', pack({ capabilities: ['files', 'clipboard'] }));
+    await page.evaluate(async () => { const F = window.__byogOSFS; await F.mkdir('/Documents/Shared'); await F.write('/Documents/Shared/s.txt', 'shared'); await F.write('/Documents/secret.txt', 'hush'); });
+    await openApp(page, 'web-probe'); const app = await appFrame(page, 'Probe');
+    const go = (f, a) => app.evaluate(([f, a]) => f.split('.').reduce((o, k) => o[k], window.uiohjo)(...a).then((v) => JSON.stringify(v), (e) => 'no: ' + e.message), [f, a]);
+    const first = go('files.save', ['mine.txt', 'mine']); await page.click('.byog-os-dlg [data-choice="yes"]'); ok(/Apps\/Probe\/mine\.txt/.test(await first), 'saving: ' + await first);
+    ok(await go('files.list', []) === '[{"path":"/Documents/Apps/Probe","change":true}]', await go('files.list', [])); ok(/mine/.test(await go('files.read', ['/Documents/Apps/Probe/mine.txt'])), 'its own file is closed');
+    for (const p of ['/Documents/secret.txt', '/Documents/Shared/s.txt', '/Documents/Apps/Probe/../../secret.txt', '/Documents/Apps/Probe//../../secret.txt', '/Documents/Apps/Probe2/x', 'Documents/secret.txt', '/', {}, 5]) ok(/^no: /.test(await go('files.read', [p])), JSON.stringify(p) + ' was read');
+    ok(/^no: /.test(await go('files.list', ['/Documents'])) && /^no: /.test(await go('files.save', ['s.txt', 'x', { folder: '/Documents/Shared' }])), 'it left its folder');
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('library', 'web-probe')); await page.click('[data-scope="add"]'); await page.click('.byog-os-webapp-pick [data-path="/Documents/Shared"]'); await page.waitForSelector('.byog-os-scope li');
+    ok(/shared/.test(await go('files.read', ['/Documents/Shared/s.txt'])) && /Shared\/n\.txt/.test(await go('files.save', ['n.txt', 'x', { folder: '/Documents/Shared' }])), 'the added folder is closed');
+    await page.check('[data-scope="read"]'); ok(/^no: /.test(await go('files.save', ['n.txt', 'y', { folder: '/Documents/Shared' }])) && /Probe/.test(await go('files.save', ['b.txt', 'y'])), 'look only is wrong');
+    await page.click('.byog-os-scope li button'); ok(/^no: /.test(await go('files.read', ['/Documents/Shared/s.txt'])), 'the folder stayed open');
+    // The clipboard
+    await openApp(page, 'web-probe'); let c = go('copy', ['copied!']); await page.click('.byog-os-dlg [data-choice="yes"]'); ok(await c === 'true', await c); ok(await page.evaluate(() => navigator.clipboard.readText()) === 'copied!', 'nothing was copied');
+    // The same name does not open the same folder, and an uninstall forgets the folders
+    await openMarket(page); await addFile(page, 'q.json', pack({ id: 'twin', name: 'Probe:', capabilities: ['files'] })); ok(await page.evaluate(() => window.BYOG_OS_KERNEL.webapps.folder('web-twin')) === '/Documents/Apps/Probe (twin)', 'two apps share a folder');
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
+  async 'privacy: lists stop growing when switched off, clear one by one, and the dashboard tells the truth'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    const K = (f) => page.evaluate(f), n = () => K(() => Object.fromEntries(window.BYOG_OS_KERNEL.privacy.lists().map((l) => [l.id, l.count()])));
+    const fill = (tag) => page.evaluate(async (t) => {
+      const O = window.BYOG_OS_KERNEL, D = window.__byogOSDesk; await window.__byogOSFS.mkdir('/Documents/' + t);
+      O.registry.open('files', { path: '/Documents/' + t }); O.registry.open('calculator'); O.search.open(); const q = document.getElementById('byog-os-search-input'); q.value = 'find ' + t; q.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 400)); document.querySelector('.byog-os-search-row').click(); O.registry.open('browser', 'https://' + t + '.example/'); O.notify.push({ appId: 'files', title: t, body: '' });
+      await new Promise((r) => setTimeout(r, 500));
+    }, tag);
+    await fill('one'); await K(() => { localStorage['byog-os-browser-bookmarks-v1'] = JSON.stringify([{ label: 'a', url: 'https://a.example/' }]); });
+    const a = await n(); ok(a.folders && a.recent && a.search === 1 && a.browser && a.notes && a.library && a.marks === 1, JSON.stringify(a));
+    await K(() => window.BYOG_OS_KERNEL.registry.open('settings', 'page:privacy')); await page.waitForFunction(() => /About/.test(document.querySelector('[data-dash="store"] span').textContent)); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    ok(/not signed in/.test(await page.textContent('[data-dash="sync"]')) && /Off/.test(await page.textContent('[data-dash="lock"]')), 'the dashboard is wrong');
+    const web = async () => /The internet: (\w+)/.exec(await page.textContent('[data-dash="grants"]'))[1]; const w = +(await web()); await page.uncheck('[data-grant="browser:web"]'); await K(() => window.BYOG_OS_KERNEL.registry.open('settings', 'page:privacy')); ok(+(await web()) === w - 1, 'the count of programs is wrong'); await page.check('[data-grant="browser:web"]');
+    for (const k of ['folders', 'programs', 'search', 'browser']) await page.uncheck('#byog-os-set-keep-' + k);
+    await fill('two'); const b = await n(); for (const k of ['folders', 'recent', 'search', 'browser']) ok(b[k] === a[k] || (k === 'recent' && b[k] <= a[k] + 1), k + ' grew: ' + a[k] + ' to ' + b[k]);
+    await K(() => window.BYOG_OS_KERNEL.registry.open('settings', 'page:privacy'));
+    await page.click('#byog-os-set-clear-search'); let c = await n(); ok(c.search === 0 && c.browser === b.browser && c.marks === 1 && c.folders, 'one Clear took more: ' + JSON.stringify(c)); ok(/Empty/.test(await page.textContent('[data-list="search"]')), 'the row was not updated');
+    await page.click('#byog-os-set-clear-all'); await page.waitForTimeout(100); c = await n(); ok(!c.folders && !c.recent && !c.search && !c.browser && !c.library && c.marks === 1, JSON.stringify(c));
+    await page.click('#byog-os-set-clear-marks'); await page.click('.byog-os-dlg [data-choice="no"]'); ok((await n()).marks === 1, 'Cancel deleted'); await page.click('#byog-os-set-clear-marks'); await page.click('.byog-os-dlg [data-choice="yes"]'); await page.waitForTimeout(100); ok((await n()).marks === 0, 'bookmarks stayed');
+    await page.reload(); await ready(page); c = await n(); ok(!c.folders && !c.search && !c.browser, 'cleared lists came back: ' + JSON.stringify(c));
+    // One program's data
+    await K(() => { const P = window.BYOG_OS_KERNEL.prefs; P.set('terminal.textSize', 150); P.set('editor.textSize', 150); P.set('apps.paths', { terminal: { only: true, dirs: [] } }); window.BYOG_OS_KERNEL.registry.open('settings', 'Program data'); });
+    await page.click('#byog-os-set-data-terminal'); await page.click('.byog-os-dlg [data-choice="yes"]'); await page.waitForFunction(() => window.BYOG_OS_KERNEL.prefs.get('terminal.textSize') === 100);
+    ok(await K(() => window.BYOG_OS_KERNEL.prefs.get('editor.textSize') === 150 && !window.BYOG_OS_KERNEL.prefs.get('apps.paths').terminal), 'it cleared the wrong thing');
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
+  async 'passcode: it covers everything, survives a reload, slows guessing, and turns off only with the code'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    const S = (f) => page.evaluate(f), PC = '#byog-os-passcode-in', DLG = '.byog-os-dlg ', locked = () => S(() => window.BYOG_OS_KERNEL.security.isLocked());
+    const answer = async (v) => { await page.fill(DLG + 'input', v); await page.click(DLG + '[data-choice="ok"]'); };
+    const type = async (v) => { await page.fill(PC, v); await page.keyboard.press('Enter'); };
+    await S(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Passcode'));
+    await page.click('#byog-os-set-passcode'); ok(await page.getAttribute(DLG + 'input', 'type') === 'password', 'the passcode is readable while typing');
+    await answer('123'); await page.click(DLG + 'button'); ok(!(await S(() => window.BYOG_OS_KERNEL.security.hasPasscode())), 'three characters were enough');
+    await page.click('#byog-os-set-passcode'); await answer('2468x'); await page.waitForSelector(DLG + 'h3:has-text("again")'); await answer('2468x');
+    await page.waitForSelector('#byog-os-set-locknow:visible');
+    ok(await S(() => window.BYOG_OS_KERNEL.prefs.get('power.sleep')) === 10, 'the idle lock was not switched on');
+    ok(!(await S(() => JSON.stringify(localStorage))).includes('2468x'), 'the passcode is stored readably');
+    // A reload keeps the desktop; a tab that comes back later asks
+    await page.reload(); await ready(page); ok(!(await locked()), 'a reload asked for the passcode');
+    await S(() => window.BYOG_OS_KERNEL.registry.open('settings')); const other = await ctx.newPage(); await other.goto(SITE + '/'); await other.evaluate(() => sessionStorage.setItem('byog-os-session', 'desktop')); await other.reload(); await other.waitForSelector(PC); await other.close();
+    await S(() => window.BYOG_OS_KERNEL.power.check(Date.now() + 11 * 60000)); // idle
+    ok(await locked(), 'the quiet time did not lock'); await page.keyboard.press('Space'); await page.waitForFunction((q) => document.activeElement === document.querySelector(q), PC);
+    const seen = await S(() => { window.__byogOSDesk.notify('Secret', 'toast'); document.body.appendChild(document.createElement('button')).textContent = 'late'; return new Promise((r) => setTimeout(() => r([...document.querySelectorAll('body *')].filter((e) => !e.closest('#byog-os-passcode, #byog-os-w10-lock') && !/^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(e.tagName) && getComputedStyle(e).visibility !== 'hidden').length), 300)); });
+    ok(seen === 0, seen + ' things can be seen behind the lock');
+    ok(await S(() => [...document.body.children].every((c) => c.inert || /^(SCRIPT|STYLE|LINK)$/.test(c.tagName) || /^byog-os-(passcode|w10-lock)$/.test(c.id))), 'something behind the lock can still be used');
+    const wins = await S(() => window.BYOG_OS_KERNEL.wm.listWindows().length); await page.keyboard.press('Alt+E'); await page.waitForTimeout(200); ok(await S(() => window.BYOG_OS_KERNEL.wm.listWindows().length) === wins, 'a shortcut worked behind the lock');
+    // Wrong codes: a wait that a reload does not end
+    for (let i = 0; i < 5; i++) { await type('nope'); await page.waitForFunction(() => !/Checking/.test(document.querySelector('.byog-os-passcode-msg').textContent) && !document.querySelector('#byog-os-passcode-in').value); }
+    await page.waitForFunction(() => /Wait \d+ seconds/.test(document.querySelector('.byog-os-passcode-msg').textContent)); ok(await page.isDisabled(PC), 'guessing goes on');
+    await page.reload(); await page.waitForSelector(PC); ok(await page.isDisabled(PC), 'a reload ended the wait');
+    await S(() => { const t = JSON.parse(localStorage['byog-os-passcode-tries']); t.until = 0; localStorage['byog-os-passcode-tries'] = JSON.stringify(t); }); await page.waitForSelector(PC + ':enabled');
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    await type('2468x'); await page.waitForSelector('#byog-os-passcode', { state: 'detached' });
+    ok(await S(() => ![...document.body.children].some((c) => c.inert) && !document.body.classList.contains('byog-os-locked')), 'the desktop stayed blocked');
+    // Off needs the code
+    await S(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Passcode')); await page.click('#byog-os-set-passcode-off'); await answer('wrong'); await page.waitForSelector(DLG + 'p:has-text("wrong")'); await page.click(DLG + 'button');
+    await page.click('#byog-os-set-passcode-off'); await answer('2468x'); await page.waitForSelector('#byog-os-set-passcode-off', { state: 'hidden' });
+    await S(() => window.BYOG_OS_KERNEL.power.sleep()); ok(!(await locked()), 'it locks without a passcode');
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
+  async 'passcode: Start locks every tab, and a forgotten one needs the account password or an erase'() {
+    const { ctx, page, errors } = await device(DESKTOP, makeApi());
+    await desktop(page);
+    const PC = '#byog-os-passcode-in', D = '.byog-os-passcode-dlg ';
+    ok(await page.evaluate(() => window.BYOGAccounts.request('/signup', 'POST', { username: 'keeper', password: 'account pass 1' }).then((r) => r.ok)), 'no account');
+    const seed = () => page.evaluate(async () => { // the hash of "1111", made outside the site's code
+      const e = new TextEncoder(), salt = new Uint8Array(16).fill(7), k = await crypto.subtle.importKey('raw', e.encode('1111'), 'PBKDF2', false, ['deriveBits']), b = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 1000 }, k, 256);
+      localStorage['byog-os-passcode'] = JSON.stringify({ v: 1, salt: '07'.repeat(16), rounds: 1000, hash: [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('') });
+    });
+    await page.reload(); await ready(page); await page.waitForFunction(() => window.BYOGAccounts.user()); await seed();
+    const two = await ctx.newPage(); await two.goto(SITE + '/'); await two.evaluate(() => sessionStorage.setItem('byog-os-session', 'desktop')); await two.reload(); await two.fill(PC, '1111'); await two.keyboard.press('Enter'); await two.waitForSelector('#byog-os-passcode', { state: 'detached' });
+    await page.bringToFront(); await page.click('#byog-os-start-btn'); await page.click('#byog-os-start [data-start-action="lock"]');
+    await two.waitForSelector(PC, { state: 'attached' }); await two.close();
+    await page.waitForTimeout(100); await page.keyboard.press('Enter'); await page.waitForSelector('#byog-os-w10-lock', { state: 'hidden' });
+    const lost = async (what) => { await page.click('.byog-os-passcode-lost'); await page.click(D + '[data-choice="' + what + '"]'); await page.waitForSelector(D + 'input'); };
+    await lost('account'); await page.fill(D + 'input', 'not it'); await page.keyboard.press('Enter'); await page.waitForSelector('.byog-os-passcode-msg:has-text("Wrong")');
+    await lost('account'); await page.fill(D + 'input', 'account pass 1'); await page.keyboard.press('Enter'); await page.waitForSelector('#byog-os-passcode', { state: 'detached' });
+    ok(await page.evaluate(() => !window.BYOG_OS_KERNEL.security.hasPasscode()), 'the forgotten passcode is still set');
+    await seed(); await page.evaluate(() => window.BYOG_OS_KERNEL.security.lock());
+    await lost('erase'); await page.fill(D + 'input', 'no'); await page.keyboard.press('Enter'); await page.waitForSelector('.byog-os-passcode-msg:has-text("Nothing was erased")');
+    await lost('erase'); await page.fill(D + 'input', 'erase'); await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
+    ok(await page.evaluate(() => !localStorage['byog-os-passcode']), 'the passcode outlived the erase');
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
+  async 'safe opening: a web page from Files asks before its code runs, and the plain view runs and loads nothing'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    const out = []; page.on('requestfailed', (r) => { if (/evil/.test(r.url()) && r.failure().errorText !== 'csp') out.push(r.url() + ' ' + r.failure().errorText); }); // 'csp': stopped before it was sent
+    page.on('dialog', (d) => { out.push('dialog'); d.dismiss(); });
+    const html = (n) => '<h1>Hello ' + n + '</h1><script>document.title="ran";document.body.dataset.ran=1;alert(1)</script><img src="https://evil.example/x.png" onerror="alert(2)"><a id="l" href="https://evil.example/go" target="_self">link</a><meta http-equiv="refresh" content="0;url=https://evil.example/r"><iframe src="https://evil.example/f"></iframe><style>@import "https://evil.example/c";h1{color:red;background:url(https://evil.example/b)}</style><svg width="60" height="20"><a xlink:href="https://evil.example/s"><text y="15">svg</text></a></svg>';
+    const write = (n) => page.evaluate((d) => window.__byogOSFS.write('/Documents/page.html', d, 'text/html'), html(n)), open = () => page.evaluate(() => window.__byogOSFS.openNode('/Documents/page.html'));
+    const portal = () => page.evaluate(() => window.BYOG_OS_KERNEL.wm.listWindows({ open: true }).some((w) => (w.appId || w.id) === 'portal')), pick = (x) => page.click('#byog-os-ask [data-choice="' + x + '"]');
+    await page.evaluate(() => window.__byogOSDesk.close('portal', true));
+    await write(1); await open(); await page.waitForSelector('#byog-os-ask'); ok(!(await portal()), 'it ran before the answer'); await pick('cancel'); await page.waitForTimeout(200); ok(!(await portal()), 'Cancel ran it');
+    await open(); await pick('view'); const f = page.frameLocator('.byog-os-safeview iframe'); await f.locator('h1:has-text("Hello 1")').waitFor();
+    ok(await page.getAttribute('.byog-os-safeview iframe', 'sandbox') === '', 'the plain view has a loose frame'); await f.locator('#l').click(); await f.locator('svg text').click(); await page.waitForTimeout(400);
+    ok(await f.locator('body').getAttribute('data-ran') === null && await f.locator('h1').isVisible(), 'its code ran or it left');
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT }); await pick('cancel'); ok(!(await portal()), 'the plain view started it');
+    // The preview in Files runs nothing either
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('files', { path: '/Documents' })); await page.click('.byog-os-fitem[data-path="/Documents/page.html"]'); await page.keyboard.press('Space'); await page.frameLocator('.byog-os-preview-frame').first().locator('h1').waitFor();
+    ok(await page.evaluate(() => [...document.querySelectorAll('.byog-os-preview-frame')].every((x) => x.getAttribute('sandbox') === '')), 'the preview allows code'); await page.waitForTimeout(300); ok(!out.length, 'something got out: ' + out); await page.keyboard.press('Escape');
+    // Play once, then no question until the file changes
+    await open(); await pick('yes'); await page.waitForFunction(() => window.BYOG_OS_KERNEL.wm.listWindows({ open: true }).some((w) => (w.appId || w.id) === 'portal'));
+    ok(await page.getAttribute('#game-iframe', 'sandbox') === 'allow-scripts allow-pointer-lock allow-popups', 'the game frame changed');
+    await open(); await page.waitForTimeout(300); ok(!(await page.$('#byog-os-ask')), 'it asked twice'); await write(2); await open(); await page.waitForSelector('#byog-os-ask'); await pick('cancel');
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
+  async 'safe opening: suspicious files warn on the way in and out, ordinary ones do not, and links ask per site'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    const why = (n, d, m, s) => page.evaluate((a) => window.BYOG_OS_KERNEL.security.inspect(...a).length, [n, d, m, s]);
+    for (const a of [['setup.exe', 'x'], ['photo.jpg.exe', 'x'], ['photo.jpg.html', '<p>'], ['report.pdf      .svg', '<svg/>'], ['cod\u202egpj.txt', 'x'], ['a.png', 'data:image/png;base64,' + Buffer.from('MZ' + '\0'.repeat(80)).toString('base64'), 'image/png'], ['a.pdf', '<!DOCTYPE html><p>', 'application/pdf'], ['a.svg', '<svg onload="x()"/>', 'image/svg+xml'], ['big.zip', '', '', 4e7]]) ok(await why(...a) > 0, a[0] + ' was not noticed');
+    for (const a of [['game.html', '<script>1</script>', 'text/html'], ['v1.2.html', '<p>'], ['notes.txt', 'MZ is a word'], ['archive.tar.gz', 'x'], ['a.svg', '<svg><path/></svg>', 'image/svg+xml'], ['\u{1F468}\u200d\u{1F469}.png', 'x'], ['app.js', 'let a'], ['my file (2).pdf', '%PDF']]) ok(await why(...a) === 0, a[0] + ' must not warn');
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('files', { path: '/Documents' }));
+    const input = page.locator('.byog-os-files input[type=file]').first(), give = () => input.setInputFiles([{ name: 'fine.txt', mimeType: 'text/plain', buffer: Buffer.from('ok') }, { name: 'song.mp3.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('MZ') }]);
+    const names = () => page.evaluate(() => window.__byogOSFS.list('/Documents').map((n) => n.path.split('/').pop()));
+    await give(); await page.click('#byog-os-ask [data-choice="no"]'); await page.waitForFunction(() => window.__byogOSFS.get('/Documents/fine.txt')); ok(!(await names()).includes('song.mp3.exe'), 'it came in anyway');
+    await give(); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT }); await page.click('#byog-os-ask [data-choice="yes"]'); await page.waitForFunction(() => window.__byogOSFS.get('/Documents/song.mp3.exe'));
+    const got = []; page.on('download', (d) => got.push(d.suggestedFilename())); const dl = () => page.evaluate(() => window.__byogOSFS.openNode('/Documents/song.mp3.exe'));
+    await dl(); await page.click('#byog-os-ask [data-choice="no"]'); await page.waitForTimeout(200); ok(!got.length, 'it left without an answer'); await dl(); await page.click('#byog-os-ask [data-choice="yes"]'); await page.waitForTimeout(400); ok(got[0] === 'song.mp3.exe', 'the download did not start');
+    await page.evaluate(() => { window.opened = []; window.open = (u) => { window.opened.push(u); return null; }; });
+    const go = (u) => page.evaluate((x) => { window.BYOG_OS_KERNEL.security.openOutside(x); }, u), opened = () => page.evaluate(() => window.opened);
+    await go('javascript:alert(1)'); await go('https://a.example/1'); await page.click('#byog-os-ask [data-choice="cancel"]'); ok(!(await opened()).length, 'a link opened without a yes');
+    await go('https://a.example/1'); await page.check('#byog-os-ask input'); await page.click('#byog-os-ask [data-choice="yes"]'); await go('https://a.example/2'); await page.waitForTimeout(100); ok((await opened()).length === 2, 'the site was not remembered');
+    await go('https://b.example/'); await page.click('#byog-os-ask [data-choice="cancel"]');
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
   async 'boot screen reaches the desktop without script errors'() {
     const { ctx, page, errors } = await device();
     await page.goto(SITE + '/', { waitUntil: 'domcontentloaded' });
@@ -1577,6 +1765,7 @@ const tests = {
     const { ctx, page, errors } = await device();
     await desktop(page);
     await page.evaluate(async () => { const FS = window.__byogOSFS; await FS.write('/Documents/a.html', '<p>a</p>', 'text/html'); await FS.write('/Documents/b.htm', '<p>b</p>', 'text/html'); });
+    await page.evaluate(() => window.BYOG_OS_KERNEL.prefs.set('security.askHtml', false)); // asking has its own test
     const open = (p) => page.evaluate((x) => { const D = window.__byogOSDesk; D.close('editor', true); D.close('portal', true); return new Promise((r) => setTimeout(() => { window.__byogOSFS.openNode(x); setTimeout(() => r(window.BYOG_OS_KERNEL.wm.listWindows({ open: true }).map((w) => w.id).filter((i) => i === 'editor' || i === 'portal').join()), 300); }, 400)); }, p);
     ok(await open('/Documents/a.html') === 'portal', 'a game must open in Game Portal at first');
     await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'find:Open games and web pages with'));
@@ -2094,6 +2283,210 @@ const tests = {
       await page.click(W + '[aria-label="Menu"]'); await page.waitForSelector('#byog-os-menu >> text=Downloads'); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT }); await page.click('#byog-os-menu >> text="New tab"'); await page.waitForSelector(W + 'h2'); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '2.png' });
       ok(!errors.length, errors.join(' | ')); await ctx.close();
     } finally { await done(); }
+  },
+  async 'vault: encrypts files, refuses a wrong passphrase, and leaves nothing readable behind'() {
+    const { page, errors, ctx } = await device();
+    await desktop(page);
+    const answer = async (text) => { await page.waitForSelector('#byog-os-win-vault .byog-os-dlg input'); await page.fill('#byog-os-win-vault .byog-os-dlg input', text); await page.click('#byog-os-win-vault .byog-os-dlg [data-choice="ok"]'); };
+    const choose = (id) => page.click('#byog-os-win-vault .byog-os-dlg [data-choice="' + id + '"]');
+    // The encryption by itself.
+    const raw = await page.evaluate(async () => {
+      const V = window.BYOG_OS_KERNEL.vault, b = new Uint8Array(70000).map((x, i) => i * 7), s = await V.seal(b, 'right horse'), again = await V.seal(b, s.key);
+      const fails = async (x, p) => { try { await V.open(x, p); return 'opened'; } catch (e) { return e.message; } };
+      const back = (await V.open(s.bytes, 'right horse')).bytes, turned = (at) => { const x = s.bytes.slice(); x[at] ^= 1; return x; };
+      return { same: back.length === b.length && back.every((x, i) => x === b[i]), iv: String(s.bytes.slice(28, 40)) !== String(again.bytes.slice(28, 40)), wrong: await fails(s.bytes, 'wrong horse'), body: await fails(turned(5000), 'right horse'), salt: await fails(turned(14), 'right horse'), few: await fails((() => { const x = s.bytes.slice(); x.set([0, 0, 0, 1], 8); return x; })(), 'right horse'), cut: await fails(s.bytes.slice(0, 50), 'right horse') };
+    });
+    assert.ok(raw.same && raw.iv, 'comes back byte for byte, with a new IV each time');
+    for (const k of ['wrong', 'body', 'salt', 'few', 'cut']) assert.match(raw[k], /passphrase|damaged|isn.t/, k);
+    await page.evaluate(async () => { const F = window.__byogOSFS; await F.mkdir('/Documents/Diary'); await F.create('/Documents/Diary/day.txt', 'SECRETWORD one', 'text/plain'); await F.create('/Documents/Diary/pic.png', 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'image/png'); });
+    // From the menu in Files: make a vault, move the folder in, remove the originals.
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('vault', { add: ['/Documents/Diary'] }));
+    await page.click('#byog-os-vault-new');
+    await answer('Mine'); await answer('short'); await answer('correct battery'); await answer('correct batterie'); await answer('correct battery'); await answer('correct battery');
+    await page.waitForSelector('#byog-os-win-vault .byog-os-dlg [data-choice="yes"]'); await choose('yes');
+    await page.waitForFunction(() => !window.__byogOSFS.exists('/Documents/Diary'));
+    assert.deepEqual(await page.$$eval('[data-file]', (l) => l.map((x) => x.getAttribute('data-file'))), ['Diary/day.txt', 'Diary/pic.png']);
+    // Edit the text in the vault.
+    await page.click('[data-file="Diary/day.txt"]');
+    assert.equal(await page.inputValue('.byog-os-vault-text'), 'SECRETWORD one');
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-vault.png' });
+    await page.fill('.byog-os-vault-text', 'SECRETWORD two'); await page.click('#byog-os-vault-save');
+    await page.waitForFunction(() => document.querySelector('#byog-os-vault-save').disabled);
+    // Nothing readable is stored anywhere.
+    const stored = await page.evaluate(async () => {
+      let all = JSON.stringify(localStorage) + JSON.stringify(sessionStorage);
+      for (const d of await indexedDB.databases()) await new Promise((done) => { const q = indexedDB.open(d.name); q.onsuccess = () => { const db = q.result, n = [...db.objectStoreNames]; if (!n.length) { db.close(); done(); return; } const t = db.transaction(n); n.forEach((s) => { t.objectStore(s).getAll().onsuccess = (e) => { all += JSON.stringify(e.target.result); }; }); t.oncomplete = () => { db.close(); done(); }; }; });
+      return { all, vault: atob(window.__byogOSFS.get('/Documents/Mine.vault').data.split(',')[1]) };
+    });
+    assert.ok(!/SECRETWORD|correct battery/.test(stored.all + stored.vault) && !/Diary/.test(stored.vault), 'no readable copy and no passphrase');
+    // The desktop lock closes it too.
+    await page.evaluate(() => window.BYOG_OS_KERNEL.events.emit('security:lock', {}));
+    await page.waitForSelector('[data-vault="/Documents/Mine.vault"]');
+    assert.equal(await page.$('[data-file]'), null);
+    await page.click('[data-vault="/Documents/Mine.vault"]'); await answer('not the one');
+    await page.waitForSelector('#byog-os-win-vault .byog-os-dlg-card >> text=doesn’t fit'); await choose('ok');
+    // It opens from Files, and changing the passphrase locks the old one out.
+    await page.evaluate(() => window.__byogOSFS.openNode('/Documents/Mine.vault')); await answer('correct battery');
+    await page.click('[data-file="Diary/day.txt"]');
+    assert.equal(await page.inputValue('.byog-os-vault-text'), 'SECRETWORD two');
+    await page.click('#byog-os-win-vault >> text=Change passphrase'); await answer('another staple'); await answer('another staple');
+    await page.waitForFunction(() => /new passphrase works/.test(document.querySelector('.byog-os-vault-say').textContent));
+    assert.deepEqual(await page.evaluate(async () => { const V = window.BYOG_OS_KERNEL.vault, b = Uint8Array.from(atob(window.__byogOSFS.get('/Documents/Mine.vault').data.split(',')[1]), (c) => c.charCodeAt(0)); return [await V.open(b, 'correct battery').then(() => 1, () => 0), await V.open(b, 'another staple').then(() => 1, () => 0)]; }), [0, 1]);
+    // Changed somewhere else meanwhile: both versions stay. Unsaved text asks before the window closes.
+    await page.evaluate(() => { const F = window.__byogOSFS, n = F.get('/Documents/Mine.vault'); return F.write(n.path, n.data.slice(0, -8) + 'AAAAAAA=', n.mime); });
+    await page.fill('.byog-os-vault-text', 'three');
+    await page.click('#byog-os-win-vault .byog-os-winbtn--close'); await choose('yes');
+    await page.waitForFunction(() => window.__byogOSFS.exists('/Documents/Mine (my changes).vault') && !document.querySelector('[data-file]'));
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  },
+  async 'backup: brings everything back on a fresh browser, with the same ids, and refuses damaged or hostile files'() {
+    const a = await device();
+    await desktop(a.page);
+    const H = 's256-' + 'ab'.repeat(32);
+    const snap = (page) => page.evaluate(async (H) => {
+      const OS = window.BYOG_OS_KERNEL, l = window.__byogOSFS.all().map((n) => ({ id: n.id, path: n.path, type: n.type, mime: n.mime, data: n.data, mtime: n.mtime, meta: n.meta })).sort((x, y) => (x.path < y.path ? -1 : 1));
+      const sc = await window.__byogOSGameShortcuts.sync.all(), save = await window.BYOGBackup.read(H);
+      return { l, accent: OS.prefs.get('theme.accent'), dock: OS.prefs.get('dock.position'), sc: sc.map((g) => [g.id, g.name, new TextDecoder().decode(g.bytes)]), save: save && save.entries, layouts: (await OS.desktop.listLayouts()).map((x) => x.name), marks: localStorage.getItem('byog-os-browser-bookmarks-v1'), app: OS.webapps.has('web-mini') };
+    }, H);
+    await a.page.evaluate(async ([H, app]) => {
+      const OS = window.BYOG_OS_KERNEL, F = window.__byogOSFS, png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      await F.mkdir('/Documents/Ünï & co'); await F.create('/Documents/Ünï & co/.DS_Store', '\ufeffodd \ud800 text\r\n', 'text/plain'); await F.create('/Pictures/dot.png', png, 'image/png'); await F.create('/Documents/odd.bin', 'data:application/x;base64,QUJD\n', 'application/x');
+      await F.setMeta('/Pictures/dot.png', { tags: ['red'], favorite: true }); await F.create('/Documents/gone.txt', 'bye', 'text/plain'); await F.trash(['/Documents/gone.txt']);
+      OS.prefs.set('theme.accent', '#107c10'); OS.prefs.set('dock.position', 'left'); OS.prefs.set('apps.grants', { 'web-mini': { web: true } });
+      await window.__byogOSGameShortcuts.sync.put({ id: 'scabc1', name: 'My game', type: 'text/html', created: 5, bytes: new TextEncoder().encode('<h1>g</h1>').buffer }); await window.__byogOSGameShortcuts.sync.all();
+      await OS.desktop.saveLayout('Work'); await window.BYOGBackup.write(H, [['level', '7']]);
+      localStorage.setItem('byog-os-browser-bookmarks-v1', JSON.stringify([{ label: 'Ex', url: 'https://example.com/' }]));
+      localStorage.setItem('byog-account-token', 'TOPSECRET'); localStorage.setItem('byog-os-browser-server-v1', 'TOPSECRET');
+      await OS.webapps.ready; await OS.webapps.adopt(app, true);
+    }, [H, { m: { id: 'mini', name: 'Mini', version: '1.0', capabilities: ['web'] }, html: '<p>mini</p>', from: { kind: 'market' }, data: { k: 'v' } }]);
+    await a.page.reload(); await ready(a.page); await a.page.evaluate(() => window.BYOG_OS_KERNEL.webapps.ready);
+    await a.page.waitForFunction(() => window.__byogOSFS.exists('/Desktop/.shortcuts/scabc1.shortcut.json')); // made at start for each game shortcut
+    const was = await snap(a.page);
+    // Made in Settings, with a passphrase.
+    await a.page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'page:storage'));
+    await a.page.click('#byog-os-set-backup'); await a.page.click('.byog-os-dlg [data-choice="seal"]');
+    for (let i = 0; i < 2; i++) { await a.page.waitForSelector('.byog-os-dlg input[type=password]'); await a.page.fill('.byog-os-dlg input', 'long enough'); if (i) var got = a.page.waitForEvent('download'); await a.page.click('.byog-os-dlg [data-choice="ok"]'); }
+    const file = path.join(os.tmpdir(), 'uiohjo-' + process.pid + '-' + Date.now() + '.byog-backup');
+    const d = await got; assert.match(d.suggestedFilename(), /^uiohjo-\d{4}-\d\d-\d\d\.byog-backup$/); await d.saveAs(file);
+    const plain = Buffer.from(await a.page.evaluate(async () => Array.from(await window.BYOG_OS_KERNEL.backup.make())));
+    assert.ok(!/TOPSECRET/.test(plain.toString('latin1')) && !/dot\.png/.test(fs.readFileSync(file).toString('latin1')), 'no sign-ins inside, and names are encrypted too');
+    if (process.platform === 'linux') { fs.writeFileSync(file + '.zip', plain); execFileSync('python3', ['-I', '-c', 'import sys,zipfile;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None;assert z.read("files/Pictures/dot.png")[:4]==b"\\x89PNG"', file + '.zip']); fs.unlinkSync(file + '.zip'); }
+
+    const b = await device();
+    await desktop(b.page);
+    await b.page.evaluate(() => window.__byogOSFS.create('/Documents/newer.txt', 'only here', 'text/plain'));
+    const pickIt = async (page, pass, choice) => {
+      await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'page:storage'));
+      await page.setInputFiles('#byog-os-set-backupfile', file);
+      await page.waitForSelector('.byog-os-dlg input[type=password]'); await page.fill('.byog-os-dlg input', pass); await page.click('.byog-os-dlg [data-choice="ok"]');
+      if (choice) { await page.waitForSelector('.byog-os-dlg [data-choice="replace"]'); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-restore.png' }); await page.click('.byog-os-dlg [data-choice="' + choice + '"]'); await page.waitForSelector('.byog-os-dlg >> text=/Backup restored|with gaps/'); assert.match(await page.textContent('.byog-os-dlg-card'), /Backup restored/); await Promise.all([page.waitForEvent('load'), page.click('.byog-os-dlg [data-choice="ok"]')]); await ready(page); await page.evaluate(() => window.BYOG_OS_KERNEL.webapps.ready); }
+    };
+    await pickIt(b.page, 'not this one'); await b.page.waitForSelector('.byog-os-dlg >> text=doesn’t fit'); await b.page.click('.byog-os-dlg [data-choice="ok"]');
+    await pickIt(b.page, 'long enough', 'replace');
+    const now = await snap(b.page);
+    assert.deepEqual(now, was);
+    assert.ok(now.app && now.l.some((n) => n.path.startsWith('/.trash/')) && now.save[0][1] === '7');
+    assert.deepEqual(await b.page.evaluate(() => window.BYOG_OS_KERNEL.prefs.get('apps.grants')), {}, 'permissions do not travel');
+    assert.equal(await b.page.evaluate(() => window.BYOG_OS_KERNEL.care.points().length), 1);
+
+    // Added to a desktop that has other things: nothing there changes, and a second time adds nothing.
+    const c = await device();
+    await desktop(c.page);
+    await c.page.evaluate(async () => { const F = window.__byogOSFS; await F.create('/Documents/newer.txt', 'only here', 'text/plain'); await F.create('/Pictures/dot.png', 'another', 'text/plain'); });
+    await pickIt(c.page, 'long enough', 'add');
+    const seen = () => c.page.evaluate(() => { const F = window.__byogOSFS; return [F.get('/Documents/newer.txt').data, F.get('/Pictures/dot.png').data, F.get('/Pictures/dot (backup).png').mime, F.all().length, window.BYOG_OS_KERNEL.prefs.get('theme.accent')]; });
+    const first = await seen(); assert.deepEqual([first[0], first[1], first[2], first[4]], ['only here', 'another', 'image/png', '']);
+    await pickIt(c.page, 'long enough', 'add');
+    assert.deepEqual(await seen(), first);
+
+    // Damaged and hostile ones change nothing.
+    const bad = await c.page.evaluate(async (bytes) => {
+      const B = window.BYOG_OS_KERNEL.backup, Z = window.BYOGZip, good = new Uint8Array(bytes), e = (t) => new TextEncoder().encode(t), before = JSON.stringify(window.__byogOSFS.all()).length;
+      const tell = async (x) => { try { await B.read(x); return 'accepted'; } catch (err) { return err.message; } };
+      const made = (files, more) => Z.write([{ name: 'manifest.json', data: e('{"format":"uiohjo-os-backup","version":1}') }, { name: 'files.json', data: e(JSON.stringify(files)) }, { name: 'x', data: e('x') }].concat(more || [])).then(tell);
+      const root = { id: 'r', path: '/', type: 'dir' }, flipped = good.slice(); flipped[Math.floor(good.length / 3)] ^= 1;
+      const out = [await tell(flipped), await tell(good.slice(0, good.length - 40)), await tell(e('hello')), await made([root, { id: 'a', path: '/../x', type: 'file', at: 'x' }]), await made([root, { id: 'a', path: '/a/b', type: 'file', at: 'x' }]), await made([root, { id: 'a', path: '/a', type: 'file', at: 'nope' }]), await made([root, { id: 'r', path: '/a', type: 'dir' }])];
+      const ok = await Z.write([{ name: 'manifest.json', data: e('{"format":"uiohjo-os-backup","version":1}') }, { name: 'files.json', data: e(JSON.stringify([root])) }, { name: 'settings.json', data: e(JSON.stringify({ local: { 'apps.grants': { x: 1 }, 'security.quiet': 0 }, synced: { 'desktop.wallpaperGradient': 'url(https://evil.example/x)' }, icons: { a: ['1px;', 2], files: [1, 2] } })) }, { name: 'bookmarks.json', data: e('[{"label":"x","url":"javascript:alert(1)"}]') }]).then((x) => B.read(x));
+      return { out, ok, same: before === JSON.stringify(window.__byogOSFS.all()).length };
+    }, Array.from(plain));
+    for (const m of bad.out) assert.match(m, /damaged|missing|isn.t|not a valid/);
+    assert.ok(bad.same);
+    assert.deepEqual([bad.ok.settings.local, bad.ok.settings.synced, bad.ok.settings.icons, bad.ok.bookmarks], [{}, {}, { files: [1, 2] }, []]);
+    fs.unlinkSync(file);
+    for (const x of [a, b, c]) { assert.deepEqual(x.errors, []); await x.ctx.close(); }
+  },
+  async 'accounts: another account on the same browser gets none of the first one’s files, and loses none of its own'() {
+    const api = makeApi(), a = await device(DESKTOP, api), page = a.page;
+    const who = async (path_, name) => {
+      await page.goto(SITE + '/?classic');
+      await page.evaluate(async ([u, name]) => { const r = await fetch(u, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: name, password: 'password-1' }) }); if (!r.ok) throw new Error(await r.text()); }, [API + path_, name]);
+      await desktop(page);
+    };
+    const synced = () => page.waitForFunction(() => /Last synced/.test(window.__byogOSSync.status()));
+    const sync = async () => { await synced(); await page.evaluate(async () => { await window.__byogOSSync.now(); await window.__byogOSSync.now(); }); await page.waitForTimeout(500); await page.evaluate(() => window.__byogOSSync.now()); };
+    const cloud = () => page.evaluate(async (u) => (await (await fetch(u, { credentials: 'include' })).json()).items.filter((i) => !i.deleted && i.kind === 'file' && /\.txt$/.test(i.key) && !/Welcome/.test(i.key)).map((i) => i.key).sort(), API + '/desktop');
+    const here = () => page.evaluate(() => window.__byogOSFS.all().filter((n) => /\.txt$/.test(n.path) && !/Welcome/.test(n.path)).map((n) => n.path).sort());
+    await who('/signup', 'alice'); await synced();
+    await page.evaluate(async () => { await window.__byogOSFS.create('/Documents/a1.txt', 'a', 'text/plain'); await window.__byogOSFS.create('/Documents/a2.txt', 'a', 'text/plain'); window.BYOG_OS_KERNEL.prefs.set('theme.accent', '#107c10'); });
+    await sync(); assert.deepEqual(await cloud(), ['/Documents/a1.txt', '/Documents/a2.txt']);
+    // Bob keeps what is here. Bob deletes a file of Alice and makes one.
+    await who('/signup', 'bob');
+    await page.waitForSelector('#byog-os-ask [data-choice="both"]'); assert.ok(!/alice/i.test(await page.textContent('#byog-os-ask')));
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-move.png' });
+    await page.click('#byog-os-ask [data-choice="both"]'); await synced();
+    await page.evaluate(async () => { await window.__byogOSFS.create('/Documents/b1.txt', 'b', 'text/plain'); await window.__byogOSFS.removeMany(['/Documents/a2.txt']); });
+    await sync(); assert.deepEqual(await cloud(), ['/Documents/b1.txt']);
+    // Alice comes back: Bob's file does not reach her account, and hers is not deleted there.
+    await who('/login', 'alice');
+    await page.click('#byog-os-ask [data-choice="both"]'); await sync();
+    assert.deepEqual(await cloud(), ['/Documents/a1.txt', '/Documents/a2.txt']); assert.deepEqual(await here(), ['/Documents/a1.txt', '/Documents/a2.txt', '/Documents/b1.txt']);
+    // Bob again, now only with what is Bob's. An unsaved file stays.
+    await who('/login', 'bob');
+    await page.click('#byog-os-ask [data-choice="mine"]'); await sync();
+    assert.deepEqual(await cloud(), ['/Documents/b1.txt']); assert.deepEqual(await here(), ['/Documents/b1.txt']);
+    assert.equal(await page.evaluate(() => window.BYOG_OS_KERNEL.prefs.get('theme.accent')), '');
+    assert.equal(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('byog-os-sync:')).join()), 'byog-os-sync:bob');
+    await who('/login', 'alice'); await page.click('#byog-os-ask [data-choice="both"]'); await sync();
+    assert.deepEqual(await cloud(), ['/Documents/a1.txt', '/Documents/a2.txt']); assert.equal(await page.evaluate(() => window.BYOG_OS_KERNEL.prefs.get('theme.accent')), '#107c10');
+    assert.deepEqual(a.errors, []);
+    await a.ctx.close();
+  },
+  async 'accounts: signing out can keep the desktop here or remove it, and a deleted account leaves its files alone'() {
+    const api = makeApi(), a = await device(DESKTOP, api), page = a.page;
+    const who = async (path_, name) => {
+      await page.goto(SITE + '/?classic');
+      await page.evaluate(async ([u, name]) => { const r = await fetch(u, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: name, password: 'password-1' }) }); if (!r.ok) throw new Error(await r.text()); }, [API + path_, name]);
+      await desktop(page); await page.waitForFunction(() => /Last synced/.test(window.__byogOSSync.status()));
+    };
+    // The window opens and scrolls first. After that, pressing must not move it.
+    const still = (sel) => page.waitForFunction((sel) => { const e = document.querySelector(sel), r = e && e.getBoundingClientRect(), t = r && r.height ? r.top + '/' + r.left : ''; if (!t || t !== window.wasAt || document.getAnimations().some((a) => a.effect.target && a.effect.target.id === 'byog-os-win-portal' && a.playState === 'running')) { window.wasAt = t; window.since = Date.now(); } return Date.now() - window.since > 400; }, sel, { polling: 50 });
+    const out = async (sel = '.byog-account-signout') => { await page.click('#byog-os-account-chip'); await still(sel); const at = await page.locator(sel).boundingBox(); await page.click(sel); await page.waitForSelector('#byog-os-ask .byog-os-dlg-card'); assert.deepEqual(await page.locator(sel).boundingBox(), at); };
+    const has = (p) => page.evaluate((p) => window.__byogOSFS.exists(p), p);
+    await who('/signup', 'carol');
+    await page.evaluate(() => window.__byogOSFS.create('/Documents/c.txt', 'c', 'text/plain'));
+    await out(); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-out.png' });
+    await page.click('#byog-os-ask [data-choice="cancel"]'); assert.ok(await page.evaluate(() => window.BYOGAccounts.user()), 'still signed in');
+    await page.click('.byog-account-signout'); await page.click('#byog-os-ask [data-choice="keep"]');
+    await page.waitForFunction(() => !window.BYOGAccounts.user()); assert.ok(await has('/Documents/c.txt'));
+    // Remove: what the account does not have is named first.
+    await who('/login', 'carol');
+    await page.evaluate(() => localStorage.setItem('byog-os-browser-bookmarks-v1', '[{"label":"x","url":"https://example.com/"}]'));
+    await out(); await page.click('#byog-os-ask [data-choice="remove"]');
+    await page.waitForSelector('#byog-os-ask [data-choice="yes"]');
+    const text = await page.textContent('#byog-os-ask'); assert.match(text, /bookmarks/); assert.ok(!/c\.txt|isn.t synced/.test(text), text);
+    await Promise.all([page.waitForEvent('load'), page.click('#byog-os-ask [data-choice="yes"]')]);
+    await desktop(page); await page.waitForTimeout(300);
+    assert.ok(!(await has('/Documents/c.txt'))); assert.ok(!(await page.evaluate(() => window.BYOGAccounts.user() || JSON.stringify(localStorage).includes('carol'))));
+    await who('/login', 'carol'); assert.ok(await has('/Documents/c.txt'), 'the account kept it');
+    // Deleting the account: the files here stay, and belong to whoever signs in next.
+    await page.click('#byog-os-account-chip'); await still('.byog-account-signoutall'); await page.click('#byog-account-panel >> text=Delete account');
+    await page.fill('.byog-account-deleteform input[type=password]', 'password-1'); await page.check('.byog-account-deleteform input[type=checkbox]'); await page.click('.byog-account-deletesubmit');
+    await page.waitForFunction(() => !window.BYOGAccounts.user());
+    assert.ok(await has('/Documents/c.txt')); assert.equal(await page.evaluate(() => localStorage.getItem('byog-os-sync-owner')), null);
+    await who('/signup', 'dave'); assert.equal(await page.$('#byog-os-ask'), null); assert.ok(await has('/Documents/c.txt'));
+    assert.deepEqual(a.errors, []);
+    await a.ctx.close();
   },
 };
 

@@ -9,7 +9,7 @@
  * window.BYOG_OS_KERNEL.tasks (OS.tasks): what goes on in the background while the page is open: add(task) / list() / on(id) / set(id, on)
  *
  * The browser cannot turn off the screen or change this device's clock. Sleep shows the desktop's own lock screen
- * after a quiet time (no password: that is Milestone 9). Dates use the device's time zone; one more clock can be added.
+ * after a quiet time, with a passcode if one is set (js/byog-os-security.js). Dates use the device's time zone; one more clock can be added.
  * Plain JS, no build step.
  */
 (function () {
@@ -17,7 +17,7 @@
   var OS = window.BYOG_OS_KERNEL = window.BYOG_OS_KERNEL || {};
   if (OS.time || !OS.prefs) return;
   var P = OS.prefs;
-  OS.version = Object.freeze({ os: '2.8', build: 'v20' }); // 2.<milestone>
+  OS.version = Object.freeze({ os: '2.9', build: 'v22' }); // 2.<milestone>
   function goodLocale(v) { try { return v === '' || Intl.getCanonicalLocales(v).length === 1; } catch (e) { return false; } }
   function goodZone(v) { try { return v === '' || !!new Intl.DateTimeFormat('en', { timeZone: v }); } catch (e) { return false; } }
 
@@ -42,7 +42,7 @@
 
   // ===================== Sleep =====================
   var last = Date.now();
-  ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(function (t) { window.addEventListener(t, function () { last = Date.now(); }, { capture: true, passive: true }); });
+  ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'].forEach(function (t) { window.addEventListener(t, function () { if (Date.now() - last > 10000) check(); last = Date.now(); }, { capture: true, passive: true }); });
   // Games and web pages in a frame, films, music and recordings do not tell this page that someone is there.
   function busy() {
     var a = document.activeElement, game = document.getElementById('game-iframe');
@@ -51,8 +51,9 @@
     if (OS.capture && OS.capture.recording()) return true;
     return Array.prototype.some.call(document.querySelectorAll('audio, video'), function (m) { return !m.paused; });
   }
-  function sleep() {
+  function sleep(quiet) { // quiet: another tab already told the others
     if (!document.body.classList.contains('byog-os-desk') || !window.__byogW10) return;
+    if (OS.security) OS.security.lock(quiet === true);
     window.__byogW10.showLock(true);
   }
   function check(now) {

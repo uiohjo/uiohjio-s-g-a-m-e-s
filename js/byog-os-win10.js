@@ -416,7 +416,7 @@
     clearInterval(lockTimer);
     setTimeout(function () {
       lockEl.hidden = true;
-      if (asleep) { asleep = false; if (wakeTo && wakeTo.isConnected) wakeTo.focus({ preventScroll: true }); return; }
+      if (asleep) { asleep = false; if (window.BYOG_OS_KERNEL.security && window.BYOG_OS_KERNEL.security.isLocked()) window.BYOG_OS_KERNEL.security.focus(); else if (wakeTo && wakeTo.isConnected) wakeTo.focus({ preventScroll: true }); return; }
       var f = document.querySelector('#byog-os-login .byog-os-login-slot input, #byog-os-continue');
       if (f) f.focus({ preventScroll: true });
     }, 420);

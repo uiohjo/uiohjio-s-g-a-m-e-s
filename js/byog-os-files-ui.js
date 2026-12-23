@@ -105,11 +105,9 @@
       aud.src = node.data;
       stage.appendChild(aud);
     } else if (k === 'game' && node.data) {
-      // Sandboxed HTML preview — strictly NO allow-same-origin
-      var ifr = H.el('iframe', 'byog-os-preview-frame');
-      ifr.setAttribute('sandbox', 'allow-scripts');
-      ifr.setAttribute('title', 'Preview of ' + H.base(node.path));
-      ifr.srcdoc = String(node.data).slice(0, 200000);
+      // Selecting a file must not run it: no scripts, links or requests here
+      var ifr = window.BYOG_OS_KERNEL.security.frame(String(node.data).slice(0, 200000), 'Preview of ' + H.base(node.path));
+      ifr.className = 'byog-os-preview-frame';
       stage.appendChild(ifr);
     } else if (k === 'text') {
       var pre = H.el('pre', 'byog-os-preview-text');
@@ -2143,6 +2141,7 @@
         items.push({ label: 'Move to folder\u2026', fn: function () { OS.a11y.openTransferDialog({ mode: 'move', paths: selPaths, defaultDir: parent(n.path) }); } });
         items.push({ label: 'Copy to folder\u2026', fn: function () { OS.a11y.openTransferDialog({ mode: 'copy', paths: selPaths, defaultDir: parent(n.path) }); } });
       }
+      if (OS && OS.vault && !selPaths.some(function (p) { return p === '/Desktop' || p === '/' || FS.isTrashed(p); })) items.push({ label: 'Add to a vault\u2026', fn: function () { OS.registry.open('vault', { add: selPaths }); } });
       items.push({ label: multi ? 'Batch Properties & Tags\u2026' : 'Properties & Tags\u2026', fn: function () { openProperties(selPaths); } });
       if (!selPaths.some(function (p) { return p === '/Desktop' || p === '/'; })) {
         items.push('-');
@@ -2341,9 +2340,9 @@
     });
 
     imp.addEventListener('change', function () {
-      var files = Array.from(imp.files || []); imp.value = '';
+      var picked = Array.from(imp.files || []); imp.value = '';
       var dir = currentDirForPane();
-      files.forEach(function (f) {
+      window.BYOG_OS_KERNEL.security.vet(picked).then(function (files) { files.forEach(function (f) {
         if (f.size > 64 * 1024 * 1024) { alertDlg(app, 'File too big', f.name + ' is larger than 64 MB.'); return; }
         var r = new FileReader();
         r.onload = function () {
@@ -2353,7 +2352,7 @@
         };
         if (/^text\/|json|xml|javascript|csv/.test(f.type) || /\.(txt|md|json|csv|html|htm|css|js|xml|log)$/i.test(f.name)) r.readAsText(f);
         else r.readAsDataURL(f);
-      });
+      }); });
     });
 
     // Drop targets for primary and split grids
