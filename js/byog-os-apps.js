@@ -1775,19 +1775,13 @@
       }
       var syncers = [];
       var s1 = section('Appearance');
-      radios(s1, 'mode', 'Site theme (also changes the Game Portal page)', [{ id: 'dark', label: 'Dark' }, { id: 'light', label: 'Light' }],
-        function () { return api.siteLight() ? 'light' : 'dark'; }, function (v) { api.setSiteLight(v === 'light'); sync(); });
-      s1.appendChild(el('p', 'byog-os-set-label', 'Desktop color'));
-      var sw = el('div', 'byog-os-swatches'); sw.setAttribute('role', 'radiogroup'); sw.setAttribute('aria-label', 'Desktop color');
-      api.themes.forEach(function (t) {
-        var b = button('byog-os-swatch byog-os-swatch--lg', null, t.label);
-        b.style.setProperty('--sw', t.accent); b.title = t.label; b.setAttribute('role', 'radio'); b.setAttribute('data-theme', t.id);
-        b.appendChild(el('span', '', t.label));
-        b.addEventListener('click', function () { api.set('theme', t.id); });
-        sw.appendChild(b);
-      });
-      s1.appendChild(sw);
-      syncers.push(function () { var cur = api.get('theme', 'pink'); Array.prototype.forEach.call(sw.children, function (b) { b.setAttribute('aria-checked', String(b.getAttribute('data-theme') === cur)); }); });
+      radios(s1, 'mode', 'Theme (also changes the Game Portal page)', [{ id: 'dark', label: 'Dark' }, { id: 'light', label: 'Light' }, { id: 'auto', label: 'Automatic (follows this device)' }],
+        function () { return themes.mode(); }, function (v) { themes.setMode(v); sync(); });
+      var themes = window.BYOG_OS_KERNEL.themes, look = el('div');
+      s1.appendChild(look);
+      themes.settingsUI(look, syncers);
+      radios(s1, 'fxmotion', 'Animations', [{ id: 'none', label: 'Off' }, { id: 'subtle', label: 'Quick' }, { id: 'full', label: 'Full' }],
+        function () { return api.get('a11y.animationIntensity', 'full'); }, function (v) { api.set('a11y.animationIntensity', v); });
       var wallOpts = api.walls.slice();
       wallOpts.push({ id: 'photo', label: 'Photo' });
       radios(s1, 'wall', 'Wallpaper', wallOpts, function () { return api.get('wall', 'glow'); }, function (v) {
@@ -2027,7 +2021,7 @@
       var bEx = button('byog-os-btn byog-os-btn--ghost', 'Export settings'), bIm = button('byog-os-btn byog-os-btn--ghost', 'Import settings');
       bEx.id = 'byog-os-set-export'; bIm.id = 'byog-os-set-import';
       var imIn = el('input'); imIn.type = 'file'; imIn.accept = '.json,application/json'; imIn.hidden = true;
-      var KEYS = ['theme', 'wall', 'clock24', 'widget', 'dnd'];
+      var KEYS = ['theme', 'theme.accent', 'theme.window', 'theme.auto', 'wall', 'clock24', 'widget', 'dnd'];
       bEx.addEventListener('click', function () {
         var o = { app: 'uiohjo-os-desktop', version: 1, sfx: api.sfxOn() };
         KEYS.forEach(function (k) { var v = api.get(k); if (v !== undefined) o[k] = v; });
@@ -2040,9 +2034,10 @@
         f.text().then(function (t) {
           var o = JSON.parse(t);
           if (!o || o.app !== 'uiohjo-os-desktop') throw new Error('That isn’t a desktop settings file.');
-          if (typeof o.theme === 'string' && api.themes.some(function (x) { return x.id === o.theme; })) api.set('theme', o.theme);
+          if (typeof o.theme === 'string') themes.setPreset(o.theme);
+          ['theme.accent', 'theme.window'].forEach(function (k) { if (typeof o[k] === 'string') api.set(k, o[k]); }); // bad colors are refused
           if (typeof o.wall === 'string' && (o.wall !== 'photo' || FS.get(api.get('wallPath', ''))) && (o.wall === 'photo' || api.walls.some(function (x) { return x.id === o.wall; }))) api.set('wall', o.wall);
-          ['clock24', 'widget', 'dnd'].forEach(function (k) { if (typeof o[k] === 'boolean') api.set(k, o[k]); });
+          ['clock24', 'widget', 'dnd', 'theme.auto'].forEach(function (k) { if (typeof o[k] === 'boolean') api.set(k, o[k]); });
           if (typeof o.sfx === 'boolean') api.setSfx(o.sfx);
           api.notify('Settings imported', f.name, IC.settings);
         }).catch(function (e) { fail(app, e instanceof SyntaxError ? new Error('That file couldn’t be read.') : e); });
@@ -2089,7 +2084,7 @@
         syncers.forEach(function (f) { f(); });
         used.textContent = 'Your desktop files use ' + fmtSize(FS.total()) + ' in this browser' + (FS.persistent() ? '.' : ' (not saved: browser storage is unavailable).') + ' Games can\u2019t read them.';
       }
-      api.watch(sync); FS.watch(sync);
+      api.watch(sync); FS.watch(sync); window.addEventListener('byog:theme', sync);
       new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
       var sfxBtn = document.getElementById('byog-os-sound-btn');
       if (sfxBtn) new MutationObserver(sync).observe(sfxBtn, { attributes: true, attributeFilter: ['aria-pressed'] });

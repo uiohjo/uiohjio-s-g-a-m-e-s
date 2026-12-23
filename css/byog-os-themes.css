@@ -1,0 +1,68 @@
+/* Uiohjo OS — Theme engine surfaces (Milestone 7, js/byog-os-themes.js). Loaded last.
+   Desktop styles use rgba(var(--os-ink), x) for tints. It is white by default, and each surface below turns it
+   dark in the light theme, so anything drawn over the wallpaper keeps its white text. */
+:root { --os-ink: 255,255,255; }
+body.byog-os {
+  --os-well: rgba(0,0,0,.22);
+  --os-panel-strong: rgba(18,20,30,.96);
+  --os-danger: #ff9c9c;
+  --os-warn: #ffd68a;
+  --os-accent-d: #ff8fb8;
+  --os-accent-l: #a8124d;
+  --os-on-accent: #111;
+  --os-away: #fff;
+  --os-accent-ink: var(--os-accent-d);
+  --os-focus-color: var(--os-accent-ink);
+  --os-scheme: dark;
+}
+body.byog-os.byog-a11y-hc { --os-accent-d: #ffeb3b; --os-on-accent: #000; --os-rgb: 255,235,59; --os-panel-strong: #000; --os-focus-color: #00e5ff; }
+
+/* ---------- G1: every window, menu and panel follows the light theme ---------- */
+html.byog-light body.byog-os:not(.byog-a11y-hc) :is(.byog-os-win, .byog-os-dock, .byog-os-start, .byog-os-flyout, .byog-os-menu,
+  .byog-os-ntoasts, .byog-a11y-dialog, .byog-os-search-modal, .byog-os-alttab-panel, .byog-os-dock-preview, .byog-os-snap-picker) {
+  --os-ink: 0,0,0;
+  --os-bg: #fff;
+  --os-panel: #f3f3f3;
+  --os-panel-strong: rgba(249,249,249,.98);
+  --os-text: #1a1a1a;
+  --os-muted: rgba(0,0,0,.64);
+  --os-well: rgba(255,255,255,.8);
+  --os-danger: #b3261e;
+  --os-warn: #7a4b00;
+  --os-accent-ink: var(--os-accent-l);
+  --os-focus-color: var(--os-accent-ink);
+  --os-scheme: light;
+}
+/* The terminal and the picture viewer are dark in both themes. */
+html.byog-light body.byog-os:not(.byog-a11y-hc) :is(.byog-os-term, .byog-os-photos-view) {
+  --os-ink: 255,255,255;
+  --os-text: #eef0f7;
+  --os-muted: rgba(230,232,245,.62);
+  --os-accent-ink: var(--os-accent-d);
+  --os-focus-color: var(--os-accent-ink);
+}
+
+/* ---------- G2: accent and window colors ---------- */
+body.byog-os .byog-os-btn:not(.byog-os-btn--ghost):not(.byog-os-btn--danger) { background: var(--os-accent); color: var(--os-on-accent); }
+body.byog-os :is(.byog-os-win, .byog-os-start, .byog-os-flyout, .byog-os-search-modal) ::selection { background: var(--os-accent); color: var(--os-on-accent); }
+body.byog-os .byog-os-search-row.is-active .byog-os-search-row-sub { color: var(--os-text); }
+body.byog-os[data-os-titlebar] .byog-os-win.is-focused { border-color: var(--os-titlebar); }
+body.byog-os[data-os-titlebar] .byog-os-win.is-focused .byog-os-titlebar { background: var(--os-titlebar); color: var(--os-on-titlebar); }
+body.byog-os[data-os-titlebar] .byog-os-win.is-focused .byog-os-titlebar :is(.byog-os-titletext, .byog-os-titleicon svg, .byog-os-winbtn:not(.byog-os-winbtn--close:hover)) { color: inherit; }
+
+body.byog-os .byog-os-swatch--lg { width: auto; height: auto; border-radius: 999px; background: rgba(var(--os-ink), .06); } /* the Files color dots share this class */
+body.byog-os .byog-os-colorpick { display: inline-flex; align-items: center; gap: 10px; margin: 8px 0; font-size: .88rem; cursor: pointer; }
+body.byog-os .byog-os-colorpick[hidden] { display: none; }
+body.byog-os .byog-os-colorpick input { width: 44px; height: 28px; padding: 2px; border: 1px solid rgba(127,127,127,.5); background: none; cursor: pointer; }
+body.byog-os .byog-os-colorpick.is-on span { font-weight: 600; }
+body.byog-os .byog-os-stack { display: block; }
+body.byog-os #byog-os-set-titlebar { max-width: 280px; display: block; }
+
+/* ---------- G5: transparency off ---------- */
+body.byog-os[data-os-glass="off"] { --w10-tb: #161616; --w10-panel: #1f1f1f; --w10-rail: #171717; --os-panel-strong: #12141e; }
+html.byog-light body.byog-os[data-os-glass="off"] { --w10-tb: #eee; --w10-panel: #f2f2f2; --w10-rail: #e6e6e6; }
+html.byog-light body.byog-os[data-os-glass="off"]:not(.byog-a11y-hc) :is(.byog-os-alttab-panel, .byog-os-dock-preview, .byog-os-snap-picker) { --os-panel-strong: #f9f9f9; }
+/* The Game Portal page (.site) keeps its own look. */
+body.byog-os[data-os-glass="off"] > :not(.site), body.byog-os[data-os-glass="off"] > :not(.site) * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
+/* The site's closed music panel waits just off screen; its shadow must not fall on the desktop. */
+body.byog-os #sp-panel:not(.is-open) { box-shadow: none; }

@@ -188,12 +188,9 @@
       lsWrite(SYNCED_KEY, syncedData);
       // Mirror accountSynced keys into legacy byog-os-settings so existing sync/exporters stay compatible.
       // Never write deviceLocal keys into byog-os-settings.
-      var legacy = lsRead(LEGACY_SET_KEY) || {};
+      // syncedData is complete (init merged the old copy in): a leftover key here would undo a reset on reload.
       var clean = {};
-      Object.keys(legacy).forEach(function (k) {
-        if (!SCHEMA[k] || SCHEMA[k].scope === 'accountSynced') clean[k] = legacy[k];
-      });
-      Object.keys(syncedData).forEach(function (k) { clean[k] = syncedData[k]; });
+      Object.keys(syncedData).forEach(function (k) { if (!SCHEMA[k] || SCHEMA[k].scope === 'accountSynced') clean[k] = syncedData[k]; });
       lsWrite(LEGACY_SET_KEY, clean);
     } else {
       lsWrite(LOCAL_KEY, localData);
@@ -291,7 +288,8 @@
   function exportSynced() {
     var out = {};
     Object.keys(syncedData).forEach(function (k) {
-      if (scopeOf(k) === 'accountSynced') out[k] = cloneVal(syncedData[k]);
+      // Keys this version does not know came from a newer one: pass them on instead of deleting them for everyone.
+      if (!SCHEMA[k] || SCHEMA[k].scope === 'accountSynced') out[k] = cloneVal(syncedData[k]);
     });
     return out;
   }

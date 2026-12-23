@@ -468,25 +468,10 @@
       setWatchers.forEach(function (f) { try { f(key, val); } catch (e) {} });
     });
   }
-  var THEMES = [
-    { id: 'pink', label: 'Pink', accent: '#ff8fb8', rgb: '255,143,184', soft: '#ffc2d8', a: '195,55,100', b: '106,48,147' },
-    { id: 'ocean', label: 'Ocean', accent: '#6cc4ff', rgb: '108,196,255', soft: '#bfe6ff', a: '30,110,200', b: '20,60,140' },
-    { id: 'mint', label: 'Mint', accent: '#5fe0b0', rgb: '95,224,176', soft: '#bff5df', a: '20,150,110', b: '15,85,110' },
-    { id: 'sunset', label: 'Sunset', accent: '#ffb25f', rgb: '255,178,95', soft: '#ffdcb3', a: '220,105,40', b: '170,40,80' },
-    { id: 'violet', label: 'Violet', accent: '#b99bff', rgb: '185,155,255', soft: '#ddd0ff', a: '120,70,220', b: '60,40,150' },
-    { id: 'graphite', label: 'Graphite', accent: '#d6d9e4', rgb: '214,217,228', soft: '#eef0f6', a: '110,115,135', b: '55,60,78' }
-  ];
   var WALLS = [{ id: 'glow', label: 'Glow' }, { id: 'plain', label: 'Plain' }, { id: 'dots', label: 'Dots' }, { id: 'stripes', label: 'Stripes' }];
-  function themeOf(id) { for (var i = 0; i < THEMES.length; i++) if (THEMES[i].id === id) return THEMES[i]; return THEMES[0]; }
   var wallImage = null;
   function applySettings() {
-    var t = themeOf(getSet('theme', 'pink')), s = body.style;
-    body.classList.toggle('byog-os-themed', t.id !== 'pink');
-    if (t.id === 'pink') ['--os-accent', '--os-line', '--os-rgb', '--os-soft', '--os-ga', '--os-gb'].forEach(function (p) { s.removeProperty(p); });
-    else {
-      s.setProperty('--os-accent', t.accent); s.setProperty('--os-rgb', t.rgb); s.setProperty('--os-soft', t.soft);
-      s.setProperty('--os-line', 'rgba(' + t.rgb + ',.45)'); s.setProperty('--os-ga', t.a); s.setProperty('--os-gb', t.b);
-    }
+    if (OS && OS.themes) OS.themes.apply();
     var wall = getSet('wall', 'glow');
     WALLS.forEach(function (w) { body.classList.toggle('byog-os-wall-' + w.id, w.id === wall && w.id !== 'glow'); });
     body.classList.toggle('byog-os-wall-photo', wall === 'photo' && !!wallImage);
@@ -495,14 +480,9 @@
     tick();
   }
   function setWallImage(url) { wallImage = url || null; applySettings(); }
-  // Light or dark uses the site's existing theme switch (byog-theme.js), so both stay in step.
-  function siteLight() { return docEl.classList.contains('byog-light'); }
-  function setSiteLight(on) {
-    if (siteLight() === !!on) return;
-    var tb = $('byog-theme-btn');
-    if (tb) tb.click();
-    else { docEl.classList.toggle('byog-light', !!on); try { localStorage.setItem('byog-theme', on ? 'light' : 'dark'); } catch (e) {} }
-  }
+  // Light or dark belongs to the site's own theme switch (byog-theme.js), so both stay in step.
+  function siteLight() { return window.BYOG_THEME.isLight(); }
+  function setSiteLight(on) { window.BYOG_THEME.set(!!on); }
 
   // ----- Notifications: js/byog-os-notify.js keeps the history, rules, pop-ups and the center. This is the short form
   // the desktop and programs use; which app it came from follows from its icon unless `from` names it. -----
@@ -590,13 +570,13 @@
         var row = h('div', 'byog-os-menu-swatches');
         row.setAttribute('role', 'group');
         row.setAttribute('aria-label', 'Desktop theme');
-        THEMES.forEach(function (t) {
+        OS.themes.list().forEach(function (t) {
           var s = btn('byog-os-swatch', null, t.label + ' theme');
           s.style.setProperty('--sw', t.accent);
-          s.setAttribute('aria-pressed', String(getSet('theme', 'pink') === t.id));
+          s.setAttribute('aria-pressed', String(OS.themes.current().id === t.id));
           s.title = t.label;
           s.setAttribute('data-theme', t.id);
-          s.addEventListener('click', function () { closeMenu(true); setSet('theme', t.id); });
+          s.addEventListener('click', function () { closeMenu(true); OS.themes.setPreset(t.id); });
           row.appendChild(s);
         });
         menuEl.appendChild(row);
@@ -1005,7 +985,7 @@
     close: function (id, force) { if (apps[id]) closeWin(apps[id], force); },
     get: getSet, set: setSet, watch: function (f) { setWatchers.push(f); },
     sfxOn: function () { return sfxOn; }, setSfx: function (on) { setSfx(on); },
-    themes: THEMES, walls: WALLS, setWallImage: setWallImage,
+    walls: WALLS, setWallImage: setWallImage,
     siteLight: siteLight, setSiteLight: setSiteLight,
     resetIcons: resetIcons, user: acctUser, account: function () { return acct; },
     showMenu: showMenu, narrow: isNarrow,
@@ -2035,7 +2015,7 @@
         });
       },
       setSfx: function (on) { if (sfxOn !== !!on) setSfx(!!on); },
-      setSiteLight: function (on) { setSiteLight(!!on); },
+      setSiteLight: function (on) { window.BYOG_THEME.setSynced(!!on); },
       applyIcons: function (pos) { lsSet(ICONPOS_KEY, pos && typeof pos === 'object' ? pos : null); layoutIcons(); },
       notify: function (title, text) { try { notify(title, text, null, 'sync'); } catch (e) {} }
     })

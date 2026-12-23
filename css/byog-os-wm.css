@@ -7,14 +7,14 @@
 /* ===== Window titlebar extras (Always-on-Top pin, PiP, Fullscreen) ===== */
 body.byog-os .byog-os-winbtn--pin {
   opacity: .72;
-  transition: opacity .15s ease, background .15s ease, color .15s ease;
+  transition: opacity calc(.15s * var(--os-motion-scale, 1)) ease, background calc(.15s * var(--os-motion-scale, 1)) ease, color calc(.15s * var(--os-motion-scale, 1)) ease;
 }
 body.byog-os .byog-os-winbtn--pin:hover,
 body.byog-os .byog-os-winbtn--pin[aria-pressed="true"] {
   opacity: 1;
 }
 body.byog-os .byog-os-winbtn--pin[aria-pressed="true"] {
-  color: var(--os-accent, #ff8fb8);
+  color: var(--os-accent-ink);
   background: rgba(var(--os-rgb, 255, 143, 184), .18);
 }
 body.byog-os .byog-os-win.is-aot {
@@ -30,8 +30,8 @@ body.byog-os .byog-os-wm-tabs {
   align-items: center;
   gap: 2px;
   padding: 4px 6px 0;
-  background: rgba(0, 0, 0, .24);
-  border-bottom: 1px solid rgba(255, 255, 255, .09);
+  background: var(--os-well);
+  border-bottom: 1px solid rgba(var(--os-ink), .09);
   overflow-x: auto;
   flex-shrink: 0;
   user-select: none;
@@ -47,8 +47,8 @@ body.byog-os .byog-os-wm-tab {
   border: 1px solid transparent;
   border-bottom: none;
   border-radius: 7px 7px 0 0;
-  background: rgba(255, 255, 255, .05);
-  color: var(--os-muted, rgba(255, 255, 255, .74));
+  background: rgba(var(--os-ink), .05);
+  color: var(--os-muted, rgba(var(--os-ink), .74));
   font: inherit;
   font-size: 12px;
   cursor: pointer;
@@ -56,7 +56,7 @@ body.byog-os .byog-os-wm-tab {
   flex-shrink: 0;
 }
 body.byog-os .byog-os-wm-tab:hover {
-  background: rgba(255, 255, 255, .1);
+  background: rgba(var(--os-ink), .1);
   color: var(--os-text, #fff);
 }
 body.byog-os .byog-os-wm-tab.is-active {
@@ -92,7 +92,7 @@ body.byog-os .byog-os-wm-tab-ungroup {
 }
 body.byog-os .byog-os-wm-tab-ungroup:hover {
   opacity: 1;
-  background: rgba(255, 255, 255, .16);
+  background: rgba(var(--os-ink), .16);
 }
 body.byog-os .byog-os-win.is-group-target {
   outline: 2px dashed var(--os-accent, #ff8fb8);
@@ -118,7 +118,7 @@ body.byog-os .byog-os-fs-exit {
   z-index: 10;
   padding: 5px 10px;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, .25);
+  border: 1px solid rgba(var(--os-ink), .25);
   background: rgba(12, 14, 22, .86);
   color: #fff;
   font: inherit;
@@ -156,9 +156,9 @@ body.byog-os .byog-os-snap-preview {
   border-radius: 12px;
   background: rgba(var(--os-rgb, 255, 143, 184), .16);
   border: 2px solid rgba(var(--os-rgb, 255, 143, 184), .75);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .15);
+  box-shadow: inset 0 0 0 1px rgba(var(--os-ink), .15);
   pointer-events: none;
-  transition: left .1s ease, top .1s ease, width .1s ease, height .1s ease;
+  transition: left calc(.1s * var(--os-motion-scale, 1)) ease, top calc(.1s * var(--os-motion-scale, 1)) ease, width calc(.1s * var(--os-motion-scale, 1)) ease, height calc(.1s * var(--os-motion-scale, 1)) ease;
 }
 
 /* ===== Snap Layout Picker (on Maximize hover / button) ===== */
@@ -168,7 +168,7 @@ body.byog-os .byog-os-snap-picker {
   padding: 10px;
   border-radius: 12px;
   background: var(--os-panel-strong, rgba(18, 20, 30, .96));
-  border: 1px solid rgba(255, 255, 255, .16);
+  border: 1px solid rgba(var(--os-ink), .16);
   box-shadow: 0 14px 36px rgba(0, 0, 0, .55);
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -182,8 +182,8 @@ body.byog-os .byog-os-snap-layout {
   height: 52px;
   padding: 4px;
   border-radius: 7px;
-  background: rgba(255, 255, 255, .04);
-  border: 1px solid rgba(255, 255, 255, .09);
+  background: rgba(var(--os-ink), .04);
+  border: 1px solid rgba(var(--os-ink), .09);
 }
 body.byog-os .byog-os-snap-layout--halves { grid-template-columns: 1fr 1fr; }
 body.byog-os .byog-os-snap-layout--quad { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
@@ -191,12 +191,12 @@ body.byog-os .byog-os-snap-layout--thirds { grid-template-columns: 1fr 1fr 1fr; 
 body.byog-os .byog-os-snap-layout--main { grid-template-columns: 1.6fr 1fr; grid-template-rows: 1fr 1fr; }
 body.byog-os .byog-os-snap-layout--main .byog-os-snap-cell:first-child { grid-row: 1 / span 2; }
 body.byog-os .byog-os-snap-cell {
-  border: 1px solid rgba(255, 255, 255, .24);
+  border: 1px solid rgba(var(--os-ink), .24);
   border-radius: 3px;
-  background: rgba(255, 255, 255, .12);
+  background: rgba(var(--os-ink), .12);
   cursor: pointer;
   padding: 0;
-  transition: background .12s ease, border-color .12s ease;
+  transition: background calc(.12s * var(--os-motion-scale, 1)) ease, border-color calc(.12s * var(--os-motion-scale, 1)) ease;
 }
 body.byog-os .byog-os-snap-cell:hover,
 body.byog-os .byog-os-snap-cell:focus-visible {
@@ -231,8 +231,8 @@ body.byog-os .byog-os-sa-head {
   font-weight: 600;
 }
 body.byog-os .byog-os-sa-close {
-  border: 1px solid rgba(255, 255, 255, .16);
-  background: rgba(255, 255, 255, .08);
+  border: 1px solid rgba(var(--os-ink), .16);
+  background: rgba(var(--os-ink), .08);
   color: inherit;
   border-radius: 6px;
   padding: 3px 8px;
@@ -251,8 +251,8 @@ body.byog-os .byog-os-sa-card {
   gap: 6px;
   padding: 10px;
   border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, .16);
-  background: rgba(255, 255, 255, .07);
+  border: 1px solid rgba(var(--os-ink), .16);
+  background: rgba(var(--os-ink), .07);
   color: inherit;
   font: inherit;
   font-size: 12px;
@@ -286,12 +286,12 @@ body.byog-os .byog-os-show-desktop {
   padding: 0;
   margin-left: 4px;
   border: 0;
-  border-left: 1px solid rgba(255, 255, 255, .24);
+  border-left: 1px solid rgba(var(--os-ink), .24);
   border-radius: 0 4px 4px 0;
   background: transparent;
   cursor: pointer;
   flex-shrink: 0;
-  transition: background .15s ease;
+  transition: background calc(.15s * var(--os-motion-scale, 1)) ease;
 }
 body.byog-os .byog-os-show-desktop:hover,
 body.byog-os .byog-os-show-desktop.is-active {
@@ -306,7 +306,7 @@ body.byog-os .byog-os-dock-count {
   padding: 0 3px;
   border-radius: 999px;
   background: var(--os-accent, #ff8fb8);
-  color: #111;
+  color: var(--os-on-accent);
   font-size: 9px;
   font-weight: 800;
   line-height: 14px;
@@ -326,7 +326,7 @@ body.byog-os .byog-os-dock-preview {
   background: var(--os-panel-strong, rgba(16, 18, 28, .95));
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
-  border: 1px solid rgba(255, 255, 255, .16);
+  border: 1px solid rgba(var(--os-ink), .16);
   box-shadow: 0 14px 36px rgba(0, 0, 0, .55);
   color: var(--os-text, #fff);
   max-width: calc(100vw - 16px);
@@ -339,13 +339,13 @@ body.byog-os .byog-os-preview-card {
   gap: 6px;
   padding: 7px;
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, .12);
-  background: rgba(255, 255, 255, .05);
+  border: 1px solid rgba(var(--os-ink), .12);
+  background: rgba(var(--os-ink), .05);
   flex-shrink: 0;
 }
 body.byog-os .byog-os-preview-card:hover {
   border-color: rgba(var(--os-rgb, 255, 143, 184), .6);
-  background: rgba(255, 255, 255, .09);
+  background: rgba(var(--os-ink), .09);
 }
 body.byog-os .byog-os-preview-head {
   display: flex;
@@ -386,13 +386,13 @@ body.byog-os .byog-os-preview-thumb {
   position: relative;
   height: 92px;
   border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, .1);
-  background: linear-gradient(145deg, rgba(255, 255, 255, .09), rgba(0, 0, 0, .28));
+  border: 1px solid rgba(var(--os-ink), .1);
+  background: linear-gradient(145deg, rgba(var(--os-ink), .09), rgba(0, 0, 0, .28));
   overflow: hidden;
   cursor: pointer;
   padding: 6px;
   text-align: left;
-  color: var(--os-muted, rgba(255, 255, 255, .78));
+  color: var(--os-muted, rgba(var(--os-ink), .78));
   font-size: 10.5px;
   display: flex;
   flex-direction: column;
@@ -433,7 +433,7 @@ body.byog-os .byog-os-alttab-panel {
   padding: 16px 18px;
   border-radius: 16px;
   background: var(--os-panel-strong, rgba(16, 18, 28, .96));
-  border: 1px solid rgba(255, 255, 255, .18);
+  border: 1px solid rgba(var(--os-ink), .18);
   box-shadow: 0 22px 60px rgba(0, 0, 0, .62);
   color: var(--os-text, #fff);
   display: flex;
@@ -445,7 +445,7 @@ body.byog-os .byog-os-alttab-head {
   align-items: center;
   justify-content: space-between;
   font-size: 12.5px;
-  color: var(--os-muted, rgba(255, 255, 255, .76));
+  color: var(--os-muted, rgba(var(--os-ink), .76));
 }
 body.byog-os .byog-os-alttab-list {
   display: flex;
@@ -458,7 +458,7 @@ body.byog-os .byog-os-alttab-card {
   padding: 10px;
   border-radius: 10px;
   border: 2px solid transparent;
-  background: rgba(255, 255, 255, .07);
+  background: rgba(var(--os-ink), .07);
   color: inherit;
   font: inherit;
   cursor: pointer;
@@ -497,8 +497,8 @@ body.byog-os .byog-os-tv-wsbar {
   overflow-x: auto;
   padding: 8px 10px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, .06);
-  border: 1px solid rgba(255, 255, 255, .12);
+  background: rgba(var(--os-ink), .06);
+  border: 1px solid rgba(var(--os-ink), .12);
 }
 body.byog-os .byog-os-tv-ws {
   display: inline-flex;
@@ -506,15 +506,15 @@ body.byog-os .byog-os-tv-ws {
   gap: 8px;
   padding: 7px 12px;
   border-radius: 9px;
-  border: 1.5px solid rgba(255, 255, 255, .16);
-  background: rgba(255, 255, 255, .07);
+  border: 1.5px solid rgba(var(--os-ink), .16);
+  background: rgba(var(--os-ink), .07);
   color: var(--os-text, #fff);
   font: inherit;
   font-size: 13px;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background .12s ease, border-color .12s ease;
+  transition: background calc(.12s * var(--os-motion-scale, 1)) ease, border-color calc(.12s * var(--os-motion-scale, 1)) ease;
 }
 body.byog-os .byog-os-tv-ws.is-active {
   border-color: var(--os-accent, #ff8fb8);
@@ -529,7 +529,7 @@ body.byog-os .byog-os-tv-ws.is-drop-over {
 body.byog-os .byog-os-tv-ws-count {
   padding: 1px 6px;
   border-radius: 999px;
-  background: rgba(0, 0, 0, .35);
+  background: var(--os-well);
   font-size: 11px;
 }
 body.byog-os .byog-os-tv-ws-del {
@@ -554,7 +554,7 @@ body.byog-os .byog-os-tv-ws-add {
   gap: 5px;
   padding: 7px 12px;
   border-radius: 9px;
-  border: 1.5px dashed rgba(255, 255, 255, .28);
+  border: 1.5px dashed rgba(var(--os-ink), .28);
   background: transparent;
   color: var(--os-text, #fff);
   font: inherit;
@@ -564,7 +564,7 @@ body.byog-os .byog-os-tv-ws-add {
 }
 body.byog-os .byog-os-tv-ws-add:hover {
   border-color: var(--os-accent, #ff8fb8);
-  background: rgba(255, 255, 255, .08);
+  background: rgba(var(--os-ink), .08);
 }
 body.byog-os .byog-os-tv-card[draggable="true"] {
   cursor: grab;
@@ -578,8 +578,8 @@ body.byog-os .byog-os-tv-card-actions {
   justify-content: flex-end;
 }
 body.byog-os .byog-os-tv-move {
-  border: 1px solid rgba(255, 255, 255, .18);
-  background: rgba(255, 255, 255, .08);
+  border: 1px solid rgba(var(--os-ink), .18);
+  background: rgba(var(--os-ink), .08);
   color: inherit;
   border-radius: 6px;
   padding: 2px 7px;

@@ -1025,7 +1025,7 @@
 
     // Seed built-in Settings sections so Global Search indexes them immediately
     [
-      { id: 'appearance', title: 'Appearance & Wallpapers', section: 'Appearance', keywords: 'theme colors wallpaper slideshow solid gradient photo' },
+      { id: 'appearance', title: 'Appearance & Wallpapers', section: 'Appearance', keywords: 'theme dark light automatic accent colors title bar transparency blur animation wallpaper slideshow solid gradient photo' },
       { id: 'desktop', title: 'Desktop Icons, Widgets & Layouts', section: 'Desktop', keywords: 'icons size hide show auto-arrange widgets sticky notes layouts profiles' },
       { id: 'dock', title: 'Taskbar, Dock & Launcher', section: 'Dock & Launcher', keywords: 'dock position bottom left right top size auto-hide magnify pin launcher grid' },
       { id: 'search', title: 'Global Search & History', section: 'Search', keywords: 'search engine history clear duckduckgo google bing' },

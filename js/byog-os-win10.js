@@ -3,15 +3,6 @@
    wrappers, so every existing button keeps its own behaviour. No features are removed. */
 (function () {
   'use strict';
-  var SET_KEY = 'byog-os-settings';
-  function settings() { try { return JSON.parse(localStorage.getItem(SET_KEY) || '{}') || {}; } catch (e) { return {}; } }
-
-  // Default look: blue accent, unless the user picked a colour theme in Settings.
-  function paintTheme() {
-    var OS = window.BYOG_OS_KERNEL;
-    var t = OS && OS.prefs ? OS.prefs.exportSynced().theme : settings().theme;
-    document.body.classList.toggle('byog-os-w10-blue', !t);
-  }
 
   function start() {
     var dock = document.getElementById('byog-os-dock');
@@ -20,7 +11,6 @@
     if (!dock || !startEl || !startBtn || dock.getAttribute('data-w10')) return;
     dock.setAttribute('data-w10', '1');
     document.body.classList.add('byog-os-w10');
-    paintTheme();
 
     // Taskbar search box: opens the Start menu with its search focused.
     var search = document.createElement('button');
@@ -84,7 +74,6 @@
 
     // When Milestone 6 native Launcher (OS.launcher) is active, it owns #byog-os-start directly.
     if (window.BYOG_OS_KERNEL && window.BYOG_OS_KERNEL.launcher) {
-      if (window.BYOG_OS_KERNEL.prefs) window.BYOG_OS_KERNEL.prefs.watch('theme', paintTheme);
       return;
     }
     // Start menu: left rail (user, settings, power), middle app list, right tiles.
@@ -214,12 +203,6 @@
     startEl.appendChild(tiles);
     startEl.classList.add('byog-os-w10-start');
 
-    // Keep the default-blue class in step with OS.prefs changes (no polling).
-    if (OS && OS.prefs) {
-      OS.prefs.watch('theme', paintTheme);
-    } else {
-      window.addEventListener('storage', paintTheme);
-    }
   }
 
   function wait() {

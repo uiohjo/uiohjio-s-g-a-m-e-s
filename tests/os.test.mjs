@@ -441,6 +441,159 @@ const tests = {
     ok(!bad.length, bad.join(', '));
     await ctx.close();
   },
+  async 'theme: automatic mode follows the device, on the classic page too'() {
+    const { ctx, page, errors } = await device({ ...DESKTOP, colorScheme: 'dark' });
+    await desktop(page);
+    const light = () => page.evaluate(() => document.documentElement.classList.contains('byog-light'));
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Appearance'));
+    await page.check('#byog-os-set-mode-auto');
+    ok(!(await light()), 'should start dark');
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.waitForFunction(() => document.documentElement.classList.contains('byog-light'));
+    ok(await page.isChecked('#byog-os-set-mode-auto'), 'following the device must not end automatic mode');
+    ok(await page.evaluate(() => localStorage.getItem('byog-theme')) !== 'light', 'the computed value must not be saved: it would sync');
+    await page.goto(SITE + '/?classic', { waitUntil: 'load' });
+    ok(await light(), 'classic page did not follow');
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.waitForFunction(() => document.getElementById('byog-theme-btn').textContent === 'Light theme');
+    await page.evaluate(() => document.getElementById('byog-theme-btn').click());
+    ok(await light(), 'classic button did nothing');
+    await desktop(page);
+    ok(await light() && await page.evaluate(() => window.BYOG_OS_KERNEL.themes.mode()) === 'light', 'a choice by hand should end automatic mode');
+    ok(!errors.length, 'script errors: ' + errors.join(' | '));
+    await ctx.close();
+  },
+  async 'theme: colors and automatic mode sync, and two devices do not flip each other'() {
+    const api = makeApi(), A = await device({ ...DESKTOP, colorScheme: 'dark' }, api), B = await device({ ...DESKTOP, colorScheme: 'light' }, api);
+    for (const [d, p] of [[A, '/signup'], [B, '/login']]) {
+      await d.page.goto(SITE + '/?classic', { waitUntil: 'domcontentloaded' });
+      await d.page.evaluate(async ([api, p]) => { await fetch(api + p, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'themetest', password: 'a long password' }) }); }, [API, p]);
+      await desktop(d.page);
+      await d.page.waitForFunction(() => window.__byogOSSync && /Last synced/.test(window.__byogOSSync.status()));
+    }
+    const now = (d) => d.page.evaluate(() => window.__byogOSSync.now());
+    const state = (d) => d.page.evaluate(() => [window.BYOG_OS_KERNEL.themes.mode(), window.BYOG_OS_KERNEL.themes.current().accent, document.documentElement.classList.contains('byog-light')].join());
+    await A.page.evaluate(() => { const T = window.BYOG_OS_KERNEL.themes; T.setMode('auto'); T.setAccent('#8a2be2'); });
+    await now(A); await now(B);
+    await B.page.waitForFunction(() => window.BYOG_OS_KERNEL.themes.mode() === 'auto', null, { timeout: 15000 });
+    for (let i = 0; i < 2; i++) { await now(B); await now(A); }
+    ok(await state(A) === 'auto,#8a2be2,false' && await state(B) === 'auto,#8a2be2,true', await state(A) + ' / ' + await state(B));
+    await B.page.evaluate(() => window.BYOG_OS_KERNEL.themes.setMode('light'));
+    await now(B); await now(A);
+    await A.page.waitForFunction(() => window.BYOG_OS_KERNEL.themes.mode() === 'light', null, { timeout: 15000 });
+    await A.ctx.close(); await B.ctx.close();
+  },
+  async 'prefs: removed settings stay removed, and settings from a newer version are passed on'() {
+    const { ctx, page } = await device();
+    await desktop(page);
+    await page.evaluate(() => { const P = window.BYOG_OS_KERNEL.prefs; P.set('theme.accent', '#112233'); P.applySynced({ clock24: true, 'future.key': 7 }); });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await ready(page);
+    const s = await page.evaluate(() => JSON.stringify(window.BYOG_OS_KERNEL.prefs.exportSynced()));
+    ok(!s.includes('112233') && s.includes('"future.key":7') && s.includes('"clock24":true'), s);
+    await ctx.close();
+  },
+  async 'theme: accent and title bar colors apply, last, and can go back to blue'() {
+    const { ctx, page } = await device();
+    await desktop(page);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Appearance'));
+    const css = (sel, p) => page.evaluate(([s, p]) => getComputedStyle(document.querySelector(s))[p], [sel, p]);
+    ok(await page.getAttribute('[data-theme="blue"]', 'aria-checked') === 'true', 'the default is blue');
+    await page.fill('#byog-os-set-accent', '#0b6b2e');
+    await page.selectOption('#byog-os-set-titlebar', 'accent');
+    ok(await css('.byog-os-win.is-focused .byog-os-titlebar', 'backgroundColor') === 'rgb(11, 107, 46)', 'title bar color');
+    await page.fill('#byog-os-set-accent', '#ffe100');
+    ok(await css('.byog-os-win.is-focused .byog-os-titletext', 'color') === 'rgb(17, 17, 17)', 'title text must turn dark on a bright bar');
+    await page.selectOption('#byog-os-set-titlebar', 'custom');
+    await page.fill('#byog-os-set-titlecolor', '#223344');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await ready(page);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Appearance'));
+    ok(await css('.byog-os-win.is-focused .byog-os-titlebar', 'backgroundColor') === 'rgb(34, 51, 68)', 'title bar color was lost');
+    await page.click('.byog-os-settings [data-theme="mint"]');
+    ok((await css('.byog-os-icon .byog-os-svg[data-w10i]', 'backgroundImage')).includes('url'), 'desktop icons vanished');
+    ok(await page.evaluate(() => [...document.querySelectorAll('.byog-os-settings .byog-os-swatch--lg')].every((b) => b.scrollWidth <= b.clientWidth + 1)), 'color names spill out of their buttons');
+    ok(await page.evaluate(() => window.BYOG_OS_KERNEL.themes.current().id) === 'mint', 'preset did not replace the custom color');
+    await page.click('.byog-os-settings [data-theme="blue"]');
+    ok(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--os-accent').trim()) === '#0078d7', 'blue did not come back');
+    await page.evaluate(() => { const P = window.BYOG_OS_KERNEL.prefs; P.set('theme.accent', 'red;}'); P.set('a11y.highContrast', true); });
+    ok(await page.evaluate(() => getComputedStyle(document.body).getPropertyValue('--os-accent').trim()) === '#ffeb3b', 'high contrast must keep its own color');
+    await ctx.close();
+  },
+  async 'theme: transparency and animation controls'() {
+    const { ctx, page } = await device();
+    await desktop(page);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Appearance'));
+    const look = () => page.evaluate(() => {
+      const c = getComputedStyle(document.getElementById('byog-os-dock'));
+      return { blur: c.backdropFilter, bg: c.backgroundColor, dur: parseFloat(getComputedStyle(document.querySelector('.byog-os-winbtn')).transitionDuration) };
+    });
+    const a = await look();
+    ok(/blur/.test(a.blur) && /rgba/.test(a.bg), JSON.stringify(a));
+    await page.uncheck('#byog-os-set-glass');
+    await page.check('#byog-os-set-fxmotion-subtle');
+    const b = await look();
+    ok(b.blur === 'none' && !/rgba/.test(b.bg) && b.dur > 0 && b.dur < a.dur, JSON.stringify([a, b]));
+    ok(!(await page.evaluate(() => JSON.stringify(window.BYOG_OS_KERNEL.prefs.exportSynced()))).includes('fx.transparency'), 'transparency is a device setting');
+    await page.check('#byog-os-set-fxmotion-none');
+    ok((await look()).dur < 0.001, 'animations are still on');
+    await ctx.close();
+  },
+  async 'theme: every window and panel is readable in every theme'() {
+    const { ctx, page } = await device();
+    await desktop(page);
+    const bad = await page.evaluate(async () => {
+      const OS = window.BYOG_OS_KERNEL, out = new Set(), wait = (t) => new Promise((r) => setTimeout(r, t));
+      OS.prefs.set('a11y.reducedMotion', true);
+      OS.notify.push({ appId: 'files', title: 'T', body: 'B' });
+      const rgba = (c) => { const m = (c.match(/[\d.]+/g) || [0, 0, 0, 0]).map(Number); if (/^color\(srgb/.test(c)) for (let i = 0; i < 3; i++) m[i] *= 255; return m.length < 4 ? [...m, 1] : m; };
+      const over = (a, b) => [0, 1, 2].map((i) => a[i] * a[3] + b[i] * (1 - a[3])).concat(1);
+      const lum = (c) => { const [r, g, b] = c.map((v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      function audit(root, tag) {
+        const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        while (w.nextNode()) {
+          const e = w.currentNode.parentElement;
+          if (!w.currentNode.data.trim() || !e.getClientRects().length || e.closest('.byog-sr-only, [disabled], option, svg, #byog-os-start .byog-w10-lock, .byog-os-swatch--lg::before')) continue;
+          const chain = []; let skip = false;
+          for (let p = e; p; p = p.parentElement) {
+            const s = getComputedStyle(p);
+            if (s.visibility === 'hidden' || +s.opacity === 0) skip = true;
+            const bg = rgba(s.backgroundColor); chain.push(bg);
+            if (bg[3] === 1) break;
+            if (/gradient|url/.test(s.backgroundImage)) // a picture: no single color to measure
+              { skip = true; break; }
+          }
+          if (skip) continue;
+          let bg = [40, 60, 40, 1];
+          chain.reverse().forEach((c) => { bg = over(c, bg); });
+          const fg = over(rgba(getComputedStyle(e).color), bg), a = lum(fg), b = lum(bg), r = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          if (r < 4.4) out.add(tag + ' ' + (e.className || e.tagName) + ' "' + w.currentNode.data.trim().slice(0, 18) + '" ' + r.toFixed(1) + ' ' + getComputedStyle(e).color + ' on ' + bg.map(Math.round).slice(0, 3));
+        }
+      }
+      const apps = OS.registry.list().map((d) => d.id).filter((id) => id !== 'portal' && id !== 'music');
+      apps.forEach((id) => OS.registry.open(id));
+      await wait(700);
+      for (const accent of ['', '#ffe100', '#1a0a4a']) for (const mode of ['dark', 'light']) {
+        OS.themes.setMode(mode); OS.prefs.set('theme.accent', accent); OS.prefs.set('theme.window', accent ? 'accent' : '');
+        await wait(60);
+        const tag = mode + ' ' + (accent || 'blue');
+        document.querySelectorAll('.byog-os-win:not([hidden])').forEach((w) => audit(w, tag));
+        const set = document.querySelector('.byog-os-settings');
+        set.classList.remove('is-home'); set.querySelectorAll('.byog-os-set-sec').forEach((s) => s.classList.add('is-cat'));
+        audit(set, tag);
+        OS.notify.show(); audit(document.getElementById('byog-os-notes'), tag); OS.notify.hide();
+        document.getElementById('byog-os-clock-btn').click(); document.querySelectorAll('.byog-os-flyout:not([hidden])').forEach((f) => audit(f, tag)); document.getElementById('byog-os-clock-btn').click();
+        document.getElementById('byog-os-start-btn').click(); await wait(60); audit(document.getElementById('byog-os-start'), tag); document.getElementById('byog-os-start-btn').click();
+        OS.search.open(); await wait(60);
+        document.querySelectorAll('.byog-os-search-modal').forEach((m) => audit(m, tag));
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        audit(document.getElementById('byog-os-dock'), tag);
+      }
+      return [...out];
+    });
+    ok(!bad.length, bad.length + ' hard to read: ' + bad.slice(0, 60).join(' | '));
+    await ctx.close();
+  },
 };
 
 const only = process.argv[2] || '';

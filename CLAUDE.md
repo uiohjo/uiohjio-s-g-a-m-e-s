@@ -5,7 +5,7 @@ Bring-your-own-game site plus a browser desktop. Static HTML/CSS/JS, no framewor
 - Primary branch: `BYOG`. GitHub Pages serves the live site (https://sueur.info/) from it, so **a push to BYOG is a production release**. Work on a feature branch; merge only with the owner's OK.
 - Approved scope: https://uiohjo-os-master-roadmap-and-ntei.pages.grok.bot/ (123 features, M3-M11). Expand a milestone's section to see its spec. It loads its content in an iframe, so use a real browser, not curl.
 - Order of authority: roadmap for future features, source code for what exists, README/DESIGN for intent (both predate M2-M6).
-- Status: M1-M6 shipped (`a8f5b22`). M7 step 0 (tests, fixes) and step 1 (F1-F3 notifications, `js/byog-os-notify.js`) are done on the feature branch. Next: `js/byog-os-themes.js` (G1, G2, G5), then F4-F7, the other G items, F8-F9, and G9-G10 last.
+- Status: M1-M6 shipped (`a8f5b22`). On the feature branch: M7 step 0 (tests, fixes), step 1 (F1-F3 notifications) and step 2 (G1, G2, G5 theme engine). Next: F4-F7 quick settings, then G3, G4, G6-G8, then F8-F9, and G9-G10 last.
 
 ## Never break
 
@@ -30,6 +30,7 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 | `OS.desktop` (icons, wallpaper modes, widgets, layouts) | `js/byog-os-desktop-env.js` |
 | `OS.launcher` (dock, Start, badges) | `js/byog-os-launcher.js` |
 | `OS.search` | `js/byog-os-search.js` |
+| `OS.themes` (accent, title bar, transparency, light surfaces) | `js/byog-os-themes.js`, `css/byog-os-themes.css` |
 | `OS.notify` (history, app rules, focus modes) | `js/byog-os-notify.js`, `css/byog-os-notify.css` |
 | `OS.history`, file operations | `js/byog-os-files-ops.js` |
 
@@ -38,14 +39,14 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 
 ## Traps
 
-- An unknown pref *key* survives an older client; an unknown *enum value* is dropped and the loss syncs back. Add new keys instead of widening existing enums such as `theme`.
-- `sync` also sends `localStorage['byog-theme']` (resolved light/dark). An automatic mode must not sync its resolved value.
-- An unset `theme` renders Windows blue; an explicit `'pink'` renders pink. They are different states.
+- Clients from before M7 step 2 drop pref keys they do not know when they push settings; later ones pass them on. Every client drops unknown *enum values*. Add new keys instead of widening existing enums such as `theme`.
+- Light/dark/auto belongs to `js/byog-theme.js` (`window.BYOG_THEME`), shared with the classic page. `sync` sends `localStorage['byog-theme']`, so automatic mode must never write its computed value there.
+- An unset `theme` renders blue; an explicit `'pink'` renders pink. A non-empty `theme.accent` wins over both.
 - Asset paths built at runtime in JS break in the offline file unless `offline/build.py` embeds them.
 - Wallpaper: `desktop.wallpaperMode` draws a layer over the picture. Anything that sets a picture must also set the mode to `preset`.
 - New app icons need a `[data-w10i="<app id>"]` rule in `css/byog-os-win10.css`, or they render blank.
 - Send notifications with `OS.notify.push({ appId, title, body, priority, actions })`. History is device-only on purpose; rules and focus modes sync.
-- `--os-muted` is for dark surfaces. Panels that follow the light theme need `--w10-muted`.
+- Colors: tint with `rgba(var(--os-ink), x)`, never white; accent as text is `--os-accent-ink`, text on accent is `--os-on-accent`. A new window-like surface must join the light list in `css/byog-os-themes.css`. Durations are multiplied by `--os-motion-scale`.
 - CSS `display` rules can override `[hidden]`. Check on screen, especially on phones.
 
 ## Adding a module

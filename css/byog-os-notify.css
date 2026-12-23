@@ -45,7 +45,5 @@ body.byog-os .byog-os-napps legend { padding: 0 4px; font-size: .8rem; color: va
   body.byog-os .byog-os-note-action { min-height: 36px; }
 }
 body.byog-os .byog-a11y-select option { background: #fff; color: #111; } /* native lists open on white in some browsers */
-/* The panel and pop-ups follow the light theme, so their quieter text must too (--os-muted is for dark surfaces). */
-body.byog-os:not(.byog-a11y-hc) .byog-os-notes, body.byog-os:not(.byog-a11y-hc) .byog-os-ntoast { --os-muted: var(--w10-muted); }
 body.byog-os.byog-a11y-hc .byog-os-ntoast { background: #000; color: #fff; border: 2px solid #fff; }
-body.byog-os .byog-os-nfield input { color-scheme: dark; } /* Settings is always dark: keeps the time picker's icon visible */
+body.byog-os .byog-os-nfield input { color-scheme: var(--os-scheme); } /* keeps the time picker's icon visible */
