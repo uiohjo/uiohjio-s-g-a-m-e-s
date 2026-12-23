@@ -30,6 +30,8 @@
     OS.prefs.define('desktop.alignToGrid', { type: 'boolean', scope: 'accountSynced', default: true });
     OS.prefs.define('desktop.sortBy', { type: 'enum', scope: 'accountSynced', default: 'custom', values: ['custom', 'name', 'type'] });
     OS.prefs.define('desktop.wallpaperMode', { type: 'enum', scope: 'accountSynced', default: 'preset', values: ['preset', 'photo', 'solid', 'gradient', 'slideshow'] });
+    // Which of the 20 preloaded backgrounds is chosen (js/byog-wallpapers.js); 'field' is the default photo.
+    OS.prefs.define('desktop.wallpaperPreset', { type: 'string', scope: 'accountSynced', default: 'field', validate: function (v) { return /^[a-z0-9-]{1,40}$/.test(v); } });
     OS.prefs.define('desktop.wallpaperSolid', { type: 'string', scope: 'accountSynced', default: '#0f172a' });
     OS.prefs.define('desktop.wallpaperGradient', { type: 'string', scope: 'accountSynced', default: 'linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #312e81 100%)' });
     OS.prefs.define('desktop.slideshowIds', { type: 'array', scope: 'accountSynced', default: ['wp01', 'wp02', 'wp03', 'wp04', 'wp05'] });
@@ -582,13 +584,34 @@
     }
   }
 
+  // The offline build has no img/ folder: its pictures live inside the inlined stylesheet, so read them from there.
+  var embeddedWalls = Object.create(null);
+  function embeddedWallUrl(id) {
+    if (embeddedWalls[id]) return embeddedWalls[id];
+    var want = id === 'field' ? '.byog-w10-lock' : 'body.byog-os.byog-preload-on.byog-preload-' + id + ' .byog-w10-lock';
+    for (var i = 0; i < document.styleSheets.length; i++) {
+      var rules = null;
+      try { rules = document.styleSheets[i].cssRules; } catch (e) {}
+      for (var j = 0; rules && j < rules.length; j++) {
+        if (rules[j].selectorText !== want) continue;
+        var m = /url\(["']?(data:image\/[^"')]+)["']?\)/.exec(rules[j].style.backgroundImage);
+        if (m) return (embeddedWalls[id] = m[1]);
+      }
+    }
+    return null;
+  }
+
+  function presetUrl(id) {
+    return (window.__BYOG_OFFLINE_BUILD__ && embeddedWallUrl(id)) || 'img/wallpapers/' + id + '.jpg';
+  }
+
   function getWallpaperPresets() {
     var list = [];
     for (var i = 1; i <= 19; i++) {
       var id = 'wp' + (i < 10 ? '0' + i : '' + i);
-      list.push({ id: id, url: 'img/wallpapers/' + id + '.jpg' });
+      list.push({ id: id, url: presetUrl(id) });
     }
-    list.push({ id: 'field', url: 'img/wallpapers/field.jpg' });
+    list.push({ id: 'field', url: presetUrl('field') });
     return list;
   }
 
@@ -642,7 +665,7 @@
         return;
       }
     }
-    var url = cur === 'field' ? 'img/wallpapers/field.jpg' : 'img/wallpapers/' + cur + '.jpg';
+    var url = presetUrl(cur);
     layer.style.background = '#0b1020';
     layer.style.backgroundImage = 'url("' + url + '")';
     layer.style.backgroundSize = 'cover';

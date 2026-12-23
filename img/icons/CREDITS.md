@@ -8,7 +8,7 @@ Both projects are released under the MIT License, reproduced below. The files ar
 
 From Fluent Emoji: alarm_clock, artist_palette, bell_with_slash, bust_in_silhouette, computer_disk, crescent_moon,
 desktop_computer, file_folder, framed_picture, gear, headphone, inbox_tray, information, laptop, memo,
-page_facing_up, speaker_high_volume, star, sun, video_game.
+page_facing_up, speaker_high_volume, star, sun, video_game, wheelchair_symbol.
 
 ---
 

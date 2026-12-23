@@ -2114,7 +2114,7 @@
           items.push({ label: pinned ? 'Unpin from Favorites' : 'Pin to Favorites', fn: function () { Ops.toggleFavorite(FS, n.path); renderSidebar(); } });
         }
         items.push({ label: 'Quick Look', fn: function () { openQuickLook(n.path); } });
-        if (kind(n) === 'image') items.push({ label: 'Set as wallpaper', fn: function () { api.set('wall', 'photo'); api.set('wallPath', n.path); api.setWallImage(n.data); } });
+        if (kind(n) === 'image') items.push({ label: 'Set as wallpaper', fn: function () { if (window.BYOG_OS_KERNEL && window.BYOG_OS_KERNEL.prefs) window.BYOG_OS_KERNEL.prefs.set('desktop.wallpaperMode', 'preset'); api.set('wall', 'photo'); api.set('wallPath', n.path); api.setWallImage(n.data); } });
         items.push({ sep: true });
       }
       items.push({ label: multi ? 'Copy ' + selPaths.length + ' items' : 'Copy', fn: copySelected });

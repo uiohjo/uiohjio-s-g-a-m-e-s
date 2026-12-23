@@ -1,5 +1,5 @@
 /* Preloaded wallpaper picker: 20 built-in backgrounds (img/wallpapers/), shown in Settings under Wallpaper.
-   Additive: uses its own localStorage key and body class, so the existing wallpaper options keep working.
+   Additive: uses its own preference (desktop.wallpaperPreset) and body class, so the existing wallpaper options keep working.
    A preloaded picture only shows while the existing wallpaper setting is the default ("Glow"); picking
    Plain/Dots/Stripes/Photo, or uploading a picture, hides it. Clicking a thumbnail switches back to the default. */
 (function () {
@@ -16,9 +16,25 @@
   }
   LIST.push({ id: 'field', num: 20, name: 'Field (default)', thumb: WP_THUMBS[20], credit: OWNER + ' (default)' });
 
-  function saved() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
+  // The choice is an account-synced preference. KEY is where it lived before; it is moved over once, then removed.
+  var PREF = 'desktop.wallpaperPreset';
+  var OS = window.BYOG_OS_KERNEL, prefs = OS && OS.prefs || null;
+  function readKey() { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } }
+  function migrate() {
+    var old = readKey();
+    if (!prefs || !old) return;
+    if (find(old) && prefs.exportSynced()[PREF] === undefined) prefs.set(PREF, old);
+    try { localStorage.removeItem(KEY); } catch (e) {}
+  }
+  function saved() { var id = prefs ? prefs.get(PREF, '') : readKey(); return id === 'field' ? '' : id; }
+  function save(id) {
+    if (prefs) { prefs.set(PREF, id || 'field'); return; }
+    try { if (id && id !== 'field') localStorage.setItem(KEY, id); else localStorage.removeItem(KEY); } catch (e) {}
+  }
   function find(id) { for (var j = 0; j < LIST.length; j++) if (LIST[j].id === id) return LIST[j]; return null; }
+  // Is the picture itself showing (not Plain/Dots/Stripes/Photo, and not a solid, gradient or slideshow layer)?
   function baseWall() {
+    if (prefs) return prefs.get('wall', 'glow') === 'glow' && prefs.get('desktop.wallpaperMode', 'preset') === 'preset';
     try { var s = JSON.parse(localStorage.getItem('byog-os-settings') || '{}'); return !s.wall || s.wall === 'glow'; } catch (e) { return true; }
   }
   // Only touch the DOM when something actually changes, so our own writes never
@@ -33,8 +49,11 @@
     refresh();
   }
   function choose(id) {
-    try { if (id && id !== 'field') localStorage.setItem(KEY, id); else localStorage.removeItem(KEY); } catch (e) {}
-    if (id) {
+    save(id);
+    if (id && prefs) {
+      prefs.set('wall', 'glow');
+      prefs.set('desktop.wallpaperMode', 'preset'); // drop any solid, gradient or slideshow layer
+    } else if (id) {
       var glow = document.getElementById('byog-os-set-wall-glow');
       if (glow && !glow.checked) { glow.checked = true; glow.dispatchEvent(new Event('change', { bubbles: true })); }
     }
@@ -89,7 +108,7 @@
     var t = e.target;
     if (t && t.name === 'wall') {
       // The user picking "Glow" again goes back to the default field photo. (Thumbnail clicks switch to Glow with a synthetic event.)
-      if (t.value === 'glow' && e.isTrusted) { try { localStorage.removeItem(KEY); } catch (x) {} }
+      if (t.value === 'glow' && e.isTrusted) save('field');
       setTimeout(apply, 0);
     }
   }, true);
@@ -99,7 +118,9 @@
   }, true);
 
   function start() {
+    migrate();
     apply(); scan();
+    if (prefs) [PREF, 'wall', 'desktop.wallpaperMode'].forEach(function (k) { prefs.watch(k, apply); });
     // Settings builds its Wallpaper section when the app opens; look for it (cheap id lookup) when the DOM changes.
     var queued = false;
     new MutationObserver(function () {

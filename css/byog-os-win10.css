@@ -269,6 +269,7 @@ body.byog-os .byog-os-svg[data-w10i] > svg { opacity: 0; }
 body.byog-os .byog-os-svg[data-w10i="portal"] { background-image: url(../img/icons/video_game.svg); }
 body.byog-os .byog-os-svg[data-w10i="music"] { background-image: url(../img/icons/headphone.svg); }
 body.byog-os .byog-os-svg[data-w10i="files"] { background-image: url(../img/icons/file_folder.svg); }
+body.byog-os .byog-os-svg[data-w10i="browser"] { background-image: url(../img/icons/laptop.svg); }
 body.byog-os .byog-os-svg[data-w10i="editor"] { background-image: url(../img/icons/memo.svg); }
 body.byog-os .byog-os-svg[data-w10i="photos"] { background-image: url(../img/icons/framed_picture.svg); }
 body.byog-os .byog-os-svg[data-w10i="terminal"] { background-image: url(../img/icons/terminal.svg); }
@@ -288,6 +289,7 @@ body.byog-os .byog-w10-fnav-item[data-w10nav="games"]::before { background-image
 body.byog-os .byog-w10-fnav-item[data-w10nav="pc"]::before { background-image: url(../img/icons/laptop.svg); }
 body.byog-os .byog-w10-settile[data-w10cat="system"] .byog-w10-settile-ic, body.byog-os .byog-w10-setnav-item[data-w10cat="system"]::before { background-image: url(../img/icons/laptop.svg); }
 body.byog-os .byog-w10-settile[data-w10cat="personalization"] .byog-w10-settile-ic, body.byog-os .byog-w10-setnav-item[data-w10cat="personalization"]::before { background-image: url(../img/icons/artist_palette.svg); }
+body.byog-os .byog-w10-settile[data-w10cat="accessibility"] .byog-w10-settile-ic, body.byog-os .byog-w10-setnav-item[data-w10cat="accessibility"]::before { background-image: url(../img/icons/wheelchair_symbol.svg); }
 body.byog-os .byog-w10-settile[data-w10cat="accounts"] .byog-w10-settile-ic, body.byog-os .byog-w10-setnav-item[data-w10cat="accounts"]::before { background-image: url(../img/icons/bust_in_silhouette.svg); }
 body.byog-os .byog-w10-settile[data-w10cat="time"] .byog-w10-settile-ic, body.byog-os .byog-w10-setnav-item[data-w10cat="time"]::before { background-image: url(../img/icons/alarm_clock.svg); }
 body.byog-os .byog-w10-settile[data-w10cat="storage"] .byog-w10-settile-ic, body.byog-os .byog-w10-setnav-item[data-w10cat="storage"]::before { background-image: url(../img/icons/computer_disk.svg); }

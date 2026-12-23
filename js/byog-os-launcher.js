@@ -555,7 +555,6 @@
     b.appendChild(h('span', 'byog-os-launcher-label', desc.title));
     b.addEventListener('click', function () {
       close();
-      recordLaunch(desc.id);
       if (OS.registry) OS.registry.open(desc.id);
     });
     b.addEventListener('contextmenu', function (e) {
@@ -563,7 +562,7 @@
       if (host && host.showMenu) {
         var pinned = isPinned(desc.id);
         host.showMenu(e.clientX, e.clientY, [
-          { label: 'Open ' + desc.title, fn: function () { close(); recordLaunch(desc.id); OS.registry.open(desc.id); } },
+          { label: 'Open ' + desc.title, fn: function () { close(); OS.registry.open(desc.id); } },
           { label: pinned ? 'Unpin from Dock' : 'Pin to Dock', fn: function () { if (pinned) unpin(desc.id); else pin(desc.id); } }
         ], desc.title);
       }
@@ -707,8 +706,8 @@
 
     // Track launches from OS.events
     if (OS.events && OS.events.on) {
-      OS.events.on('registry:open', function (p) { if (p && p.id) recordLaunch(p.id); });
-      OS.events.on('wm:focus', function (p) { if (p && p.appId) recordLaunch(p.appId); });
+      // One count per opened window, however it was opened. Restoring a minimized window is not a launch.
+      OS.events.on('window:open', function (p) { if (p && !p.restored) recordLaunch(p.appId || p.id); });
       // D6: Notification Bus unread badge hooks
       OS.events.on('notify:badge', function (p) {
         if (p && p.appId != null) setBadge(p.appId, p.count);
@@ -731,6 +730,7 @@
       OS.prefs.watch('dock.autoHide', applyDockAppearance);
       OS.prefs.watch('dock.magnify', applyDockAppearance);
       OS.prefs.watch('launcher.customShortcuts', renderLauncherBody);
+      OS.prefs.watch('launcher.frecency', renderLauncherBody); // the Start button only shows the menu, so keep it current
     }
 
     // Watch App Registry for newly registered apps

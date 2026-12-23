@@ -18,7 +18,7 @@
  */
 'use strict';
 
-var VERSION = 'v6';
+var VERSION = 'v7';
 var CACHE = 'byog-offline-' + VERSION;
 var PREFIX = 'byog-offline-';
 
@@ -94,6 +94,7 @@ var PRECACHE = [
   'img/icons/sun.svg',
   'img/icons/terminal.svg',
   'img/icons/video_game.svg',
+  'img/icons/wheelchair_symbol.svg',
   'img/icons/browser.svg',
   'sfx/boot.mp3', 'sfx/welcome.mp3', 'sfx/open.mp3', 'sfx/close.mp3', 'sfx/min.mp3',
   'sfx/restore.mp3', 'sfx/menu.mp3', 'sfx/select.mp3', 'sfx/alert.mp3'

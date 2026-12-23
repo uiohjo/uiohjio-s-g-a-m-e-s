@@ -1745,7 +1745,7 @@
       place(app);
       sync(app);
       if (wasHidden) {
-        if (OS && OS.events) OS.events.emit('window:open', { id: app.id, title: app.title });
+        if (OS && OS.events) OS.events.emit('window:open', { id: app.id, appId: app.appId || app.id, title: app.title, restored: !!fromMin });
         if (OS && OS.a11y) OS.a11y.announce(app.title + (fromMin ? ' restored' : ' opened'));
         sfx(fromMin ? 'restore' : 'open');
         if (fromMin) animate(winEls(app), [{ transform: 'scale(.12)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240, dockPoint(app));

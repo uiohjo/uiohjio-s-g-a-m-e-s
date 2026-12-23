@@ -371,6 +371,12 @@
   ];
   var pendingCat = null;
   W.settingsCat = function (c) { pendingCat = c; var r = document.querySelector('.byog-w10-set'); if (r && r._w10go) { r._w10go(c); pendingCat = null; } };
+  // Open Settings at one section by its heading (used by search results).
+  var pendingSec = null;
+  W.settingsSection = function (name) {
+    var r = document.querySelector('.byog-w10-set');
+    if (r && r._w10sec) r._w10sec(name); else pendingSec = name;
+  };
   function enhanceSettings(root) {
     if (root.getAttribute('data-w10')) return;
     root.setAttribute('data-w10', '1');
@@ -414,9 +420,17 @@
       var sc = root.closest('.byog-os-winbody'); if (sc) sc.scrollTop = 0;
     }
     root._w10go = go;
+    root._w10sec = function (name) {
+      var s = secs.filter(function (x) { var h = x.querySelector('h3'); return h && h.textContent.trim() === name; })[0];
+      if (!s) { go(null); return; }
+      go(s.getAttribute('data-w10cat'));
+      s.scrollIntoView({ block: 'start' });
+      var h = s.querySelector('h3'); h.tabIndex = -1; h.focus({ preventScroll: true });
+    };
     back.addEventListener('click', function () { go(null); });
     go(null);
     if (pendingCat) { go(pendingCat); pendingCat = null; }
+    if (pendingSec) { root._w10sec(pendingSec); pendingSec = null; }
   }
 
   // ---------- Action Center quick actions ----------

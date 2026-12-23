@@ -714,7 +714,13 @@
     var f = new File([toBlob(n)], base(n.path), { type: 'text/html' });
     if (!A.playFile(f)) A.notify('Couldn\u2019t start the game', 'Open it from Game Portal with Load Game instead.', IC.game);
   }
+  // Solid, gradient and slideshow draw a layer over the picture; picking a picture must take that layer away.
+  function showPictureWall() {
+    var OS = window.BYOG_OS_KERNEL;
+    if (OS && OS.prefs) OS.prefs.set('desktop.wallpaperMode', 'preset');
+  }
   function setWallpaper(n) {
+    showPictureWall();
     A.setWallImage(n.data);
     A.set('wallPath', n.path);
     A.set('wall', 'photo');
@@ -1790,6 +1796,7 @@
           if (!n) { sync(); api.open('photos'); api.notify('Pick a photo', 'Open a picture in Photos and choose Set as wallpaper.', IC.photos); return; }
           api.setWallImage(n.data);
         }
+        showPictureWall();
         api.set('wall', v);
       });
       var up = button('byog-os-btn byog-os-btn--ghost', 'Upload a wallpaper picture');
@@ -2081,6 +2088,8 @@
       var sfxBtn = document.getElementById('byog-os-sound-btn');
       if (sfxBtn) new MutationObserver(sync).observe(sfxBtn, { attributes: true, attributeFilter: ['aria-pressed'] });
       app.onOpen = sync;
+      // Search results open Settings at one section: OS.registry.open('settings', 'Notifications').
+      app.onArg = function (name) { if (window.__byogW10 && window.__byogW10.settingsSection) window.__byogW10.settingsSection(String(name)); };
       FS.ready(sync);
     }
   });
