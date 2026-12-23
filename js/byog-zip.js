@@ -99,7 +99,7 @@
       p += 46 + nameLen + extraLen + commentLen;
 
       if (flags & 0x1 || flags & 0x40) throw ZipError('Encrypted .zip files are not supported.');
-      if (rawName.endsWith('/')) continue;
+      if (rawName.endsWith('/')) { var fold = own && normalizePath(rawName); if (fold) (files.folders = files.folders || []).push(fold); continue; }
       var name = normalizePath(rawName);
       if (name === null || name === '') continue;
       if (!own && /(^|\/)__MACOSX\//.test(name) || !own && /(^|\/)\.DS_Store$/.test(name)) continue;
@@ -705,5 +705,5 @@
     return buildHtml(files, entry);
   }
 
-  window.BYOGZip = Object.freeze({ unpack: unpack, LIMITS: LIMITS, read: readZip, write: write });
+  window.BYOGZip = Object.freeze({ unpack: unpack, LIMITS: LIMITS, read: readZip, write: write, mimeFor: mimeFor });
 })();

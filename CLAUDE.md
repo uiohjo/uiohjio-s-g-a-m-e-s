@@ -5,7 +5,7 @@ Bring-your-own-game site plus a browser desktop. Static HTML/CSS/JS, no framewor
 - Primary branch: `BYOG`. GitHub Pages serves the live site (https://sueur.info/) from it, so **a push to BYOG is a production release**. Work on a feature branch; merge only with the owner's OK.
 - Approved scope: https://uiohjo-os-master-roadmap-and-ntei.pages.grok.bot/ (123 features, M3-M11). Expand a milestone's section to see its spec. It loads its content in an iframe, so use a real browser, not curl.
 - Order of authority: roadmap for future features, source code for what exists, README/DESIGN for intent (both predate M2-M6).
-- Status: M1-M9 and M8.5 (outside the roadmap: Browser as an actual browser) shipped. The browser server runs on the owner's own machine. Next: M10.
+- Status: M1-M9 and M8.5 (outside the roadmap: Browser as an actual browser) shipped. The browser server runs on the owner's own machine. M10 is built (steps 1 to 3); merge it only with the owner's OK. Next: M11.
 - The live Worker is `byog-accounts` (api.sueur.info); its code equals `worker/src/index.js`, its settings differ from `worker/wrangler.toml`. How to update it: `worker/README.md`.
 
 ## Never break
@@ -50,7 +50,10 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 | `OS.backup` (`.byog-backup`: make, read, restore) | `js/byog-os-backup.js`, `js/byog-zip.js` |
 | `OS.time` (region, first weekday, second clock), `OS.power` (sleep, keep awake), `OS.version`, `OS.startup`, `OS.tasks` (in-page background jobs) | `js/byog-os-system.js` |
 | `OS.care` (storage use and cleanup, health check, report, restore points, reset) | `js/byog-os-care.js` |
-| `OS.history`, file operations | `js/byog-os-files-ops.js` |
+| `OS.shell` (commands for Terminal and scripts), Terminal, `OS.palette` (command palette) | `js/byog-os-shell.js`, `js/byog-os-terminal.js`, `css/byog-os-shell.css` |
+| `OS.archive` (.zip: make, browse, unpack) | `js/byog-os-archives.js`, `js/byog-zip.js` |
+| `OS.automation` (file scripts, macros, menu actions, batch queue) | `js/byog-os-automation.js` |
+| `OS.history`, file operations, `draft()` | `js/byog-os-files-ops.js` |
 
 - `js/byog-os.js`: boot, sign-in, shell, `notify()`, flyouts, theme application. `js/byog-os-apps.js`: VFS and built-in apps. `js/byog-os-win10.js`: observer-driven overlay (quick actions, lock screen, color icons).
 - `js/byog-os-sync.js` syncs all `accountSynced` prefs as ONE item, last writer wins. Keep it small: store VFS references, never images or audio.
@@ -101,6 +104,9 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 - `js/byog-os-studio.js` names its glossy icons as plain `'img/icons/glossy/x.svg'` strings; `offline/build.py` replaces those. Sound sets live in `sfx/glass` and `sfx/tap`.
 - CSS `display` rules can override `[hidden]`. Check on screen, especially on phones.
 
+- Terminal lines, file scripts, batch jobs and archives change files only through `__byogOSFilesOps.draft(FS, guard)`: work on the draft, show `changes()`, then `commit(label)`: all or nothing, one Undo. Never write to the VFS directly there.
+- File scripts are lines of `OS.shell`, never JS. A command that reaches past the files must be added with `{ live: true }`, which scripts cannot use. A script asks before it leaves its folder; a preview is required before it, or a batch job, changes anything.
+- Macros and menu actions sync and are untrusted: read them with `macros()`/`actions()`. A macro asks before its first run on a device and after any change; what was allowed (`automation.allowed`, `automation.folders`) never syncs or goes into a backup.
 - Browser has two engines. With a browser server (`browser-server/`, run by the owner on their own machine, no npm packages) a tab is a picture from a real Chromium; without one it is an iframe with sandbox `allow-scripts allow-forms`. The connection code (address and key) stays on the device in `byog-os-browser-server-v1`: never sync, log or report it.
 - Browser server: all of Chromium's traffic must go through `src/net.mjs` (blocks private addresses). `src/page.js` runs in every page in its own world; treat everything it sends as untrusted. Its messages arrive only while `Runtime.enable` is on. Changing a message means changing both sides, and the owner has to update the server.
 

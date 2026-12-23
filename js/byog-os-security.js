@@ -324,7 +324,7 @@
   P.define('apps.paths', { type: 'object', scope: 'deviceLocal', default: {} });
   function FS() { return window.__byogOSFS; }
   function isWeb(id) { return !!(OS.webapps && OS.webapps.has(id)); }
-  function scoped(id) { return id === 'terminal' || isWeb(id); }
+  function scoped(id) { return id === 'terminal' || id === 'automation' || isWeb(id); }
   function rule(id) { var all = P.get('apps.paths'), r = Object.prototype.hasOwnProperty.call(all, id) ? all[id] : null; r = r && typeof r === 'object' ? r : {}; return { only: isWeb(id) || r.only === true, read: r.read === true, dirs: Array.isArray(r.dirs) ? r.dirs.filter(function (x) { return typeof x === 'string'; }) : [] }; }
   function setRule(id, change) { var all = P.get('apps.paths'); all[id] = Object.assign(rule(id), change); P.set('apps.paths', all); }
   function roots(id) { return rule(id).dirs.map(function (x) { return FS().getById(x); }).filter(function (n) { return n && n.type === 'dir' && n.path !== '/' && !FS().isTrashed(n.path); }).map(function (n) { return n.path; }); }
@@ -450,6 +450,6 @@
   OS.security = Object.freeze({
     lock: lock, isLocked: function () { return locked; }, hasPasscode: hasPasscode, guard: guard, relock: relock, focus: focus, passcodeUI: passcodeUI,
     ask: askOver, inspect: inspect, vet: vet, mayRun: mayRun, mayDownload: mayDownload, frame: frame, view: view, openOutside: openOutside,
-    checkPermission: checkPermission, guardFS: guardFS, scoped: scoped, foldersUI: foldersUI, dropRule: dropRule, roots: roots, mayChange: function (id) { return !rule(id).read; }, forgetAllowed: forgetAllowed
+    checkPermission: checkPermission, guardFS: guardFS, scoped: scoped, foldersUI: foldersUI, pickFolder: pickFolder, dropRule: dropRule, roots: roots, mayChange: function (id) { return !rule(id).read; }, forgetAllowed: forgetAllowed
   });
 })();

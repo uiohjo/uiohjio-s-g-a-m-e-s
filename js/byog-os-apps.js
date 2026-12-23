@@ -52,7 +52,7 @@
   function parent(p) { var i = p.lastIndexOf('/'); return i <= 0 ? '/' : p.slice(0, i); }
   function base(p) { return p === '/' ? '/' : p.slice(p.lastIndexOf('/') + 1); }
   function ext(p) { var b = base(p), i = b.lastIndexOf('.'); return i > 0 ? b.slice(i + 1).toLowerCase() : ''; }
-  var TEXT_EXT = { txt: 1, md: 1, json: 1, csv: 1, log: 1, css: 1, js: 1, xml: 1, svgtxt: 1, ini: 1, cfg: 1, html: 1, htm: 1 };
+  var TEXT_EXT = { txt: 1, md: 1, json: 1, csv: 1, log: 1, css: 1, js: 1, xml: 1, svgtxt: 1, ini: 1, cfg: 1, html: 1, htm: 1, script: 1 };
   var IMG_EXT = { png: 1, jpg: 1, jpeg: 1, gif: 1, webp: 1, svg: 1, bmp: 1, avif: 1 };
   function isVideo(n) { return !!n && n.type === 'file' && (/^video\//.test(n.mime || '') || (/^(mp4|m4v|mov|ogv)$/.test(ext(n.path)) && !/^audio\//.test(n.mime || ''))); }
   function kind(n) {
@@ -756,7 +756,7 @@
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
   }
   // [type, name, program that opens it unless the person chose another]
-  var FILE_TYPES = [['image/*', 'Pictures', 'photos'], ['video/*', 'Videos', 'photos'], ['audio/*', 'Music and sounds', '@download'], ['text/html', 'Games and web pages', 'portal'], ['text/*', 'Text', 'editor'], ['text/calendar', 'Calendars', 'calendar']];
+  var FILE_TYPES = [['image/*', 'Pictures', 'photos'], ['video/*', 'Videos', 'photos'], ['audio/*', 'Music and sounds', '@download'], ['text/html', 'Games and web pages', 'portal'], ['text/*', 'Text', 'editor'], ['text/calendar', 'Calendars', 'calendar'], ['application/zip', 'Archives', 'archives'], ['text/x-uiohjo-script', 'File scripts', 'automation']];
   window.BYOG_OS_KERNEL.appKit = {
     dialog: dialog, download: download, fail: fail, readFile: readFile, uniqueName: uniqueName, fmtSize: fmtSize, setWallpaper: setWallpaper, showPictureWall: showPictureWall, el: el, button: button, max: MAX_FILE,
     fileTypes: FILE_TYPES, openers: openers
@@ -765,6 +765,8 @@
   function typeOf(n) {
     var k = kind(n);
     if (ext(n.path) === 'vault') return 'application/x-uiohjo-vault';
+    if (ext(n.path) === 'zip') return 'application/zip';
+    if (ext(n.path) === 'script') return 'text/x-uiohjo-script';
     if (k === 'game') return 'text/html';
     if (ext(n.path) === 'ics' || n.mime === 'text/calendar') return 'text/calendar';
     if (k === 'image') return 'image/*';
@@ -803,6 +805,8 @@
       window.BYOG_OS_KERNEL.looks.offer(/^data:/.test(n.data) ? atob(n.data.slice(n.data.indexOf(',') + 1)) : n.data);
     }
     else if (ext(n.path) === 'vault') A.open('vault', { path: n.path });
+    else if (ext(n.path) === 'zip') A.open('archives', { path: n.path });
+    else if (ext(n.path) === 'script' && how !== 'edit') A.open('automation', { path: n.path });
     else if (ext(n.path) === 'ics' || n.mime === 'text/calendar') A.open('calendar', { path: n.path });
     else if (k === 'game' && how !== 'edit') playNode(n);
     else if (k === 'text' || k === 'game') A.open('editor', { path: n.path });

@@ -1491,7 +1491,8 @@
               if (res && !res.noop && res.transferred.length) notify(res.mode === 'copy' ? 'Copied' : 'Moved', res.transferred.length + (res.transferred.length === 1 ? ' item' : ' items') + ' transferred to ' + name + '.', ICON.files);
             }).catch(function (err) { notify('Could not paste', err && err.message || String(err), ICON.files); });
           } },
-          Ops && '-',
+          Ops && '-'
+        ].concat(OS && OS.automation ? OS.automation.actionsFor([fs.get(node.path)]).concat('-') : [], [
           { label: 'Rename', fn: function () {
             desktopDialog({ title: 'Rename item', value: name, action: 'Rename' }).then(function (value) {
               var renamed = desktopName(value); if (renamed == null) return;
@@ -1506,7 +1507,7 @@
               catch (err) { notify('Could not delete item', err.message || String(err), ICON.files); }
             });
           } }
-        ], name);
+        ]), name);
       });
       iconsEl.appendChild(b);
     });
