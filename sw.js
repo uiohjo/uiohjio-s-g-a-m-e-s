@@ -18,7 +18,7 @@
  */
 'use strict';
 
-var VERSION = 'v16';
+var VERSION = 'v17';
 var CACHE = 'byog-offline-' + VERSION;
 var PREFIX = 'byog-offline-';
 
@@ -65,6 +65,7 @@ var PRECACHE = [
   'js/byog-os-files-ops.js',
   'js/byog-os-files-ui.js',
   'js/byog-os-apps.js',
+  'js/byog-os-care.js',
   'js/byog-os-settings-app.js',
   'js/byog-os-browser.js',
   'js/byog-os-capture.js',

@@ -9,6 +9,7 @@
  *   OS.registry.list(filter?)
  *   OS.registry.open(id, args?)
  *   OS.registry.defaultForMime(mime) / setDefaultForMime(mime, appId)
+ *   OS.registry.chosenFor(type, ext) / choose(typeOrExt, handler)   the person's own choice only, see FILE_TYPES in byog-os-apps.js
  *   OS.registry.watch(fn)
  *
  * Plain JS, no build step, zero network dependencies.
@@ -181,6 +182,18 @@
     return OS.prefs.set('mime.defaults', prefs);
   }
 
+  // mime.defaults maps a type ('text/*') or a file ending ('.md') to a program id or '@download'. The ending wins.
+  function chosenFor(type, ext) {
+    var all = OS.prefs.get('mime.defaults', {}) || {}, pick = '';
+    [ext && '.' + ext, type].some(function (k) { var v = k && Object.prototype.hasOwnProperty.call(all, k) && all[k]; if (v === '@download' || (typeof v === 'string' && map[v])) { pick = v; return true; } });
+    return pick; // a program that is not on this device does not count
+  }
+  function choose(key, handler) {
+    var all = OS.prefs.get('mime.defaults', {}) || {};
+    if (handler) all[key] = handler; else delete all[key];
+    return OS.prefs.set('mime.defaults', all);
+  }
+
   function watch(fn) {
     if (typeof fn !== 'function') return function () {};
     if (watchers.indexOf(fn) === -1) watchers.push(fn);
@@ -206,6 +219,8 @@
     setLauncher: setLauncher,
     defaultForMime: defaultForMime,
     setDefaultForMime: setDefaultForMime,
+    chosenFor: chosenFor,
+    choose: choose,
     watch: watch
   });
 })();

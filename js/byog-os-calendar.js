@@ -403,7 +403,7 @@
   function remind() {
     if (!document.body.classList.contains('byog-os-desk')) return;
     var now = Date.now(), own = calendars()[0];
-    if (!own.on) return;
+    if (!own.on || !OS.tasks.on('reminders')) return;
     expand(own, now - DAY, now + 8 * DAY).forEach(function (e) {
       if (e.alarm === null || +e.start + e.alarm > now) return;
       if (now > Math.max(+e.end, +e.start + 9e5)) return; // over: a late reminder helps nobody
@@ -417,6 +417,7 @@
     });
   }
 
+  OS.tasks.add({ id: 'reminders', title: 'Calendar reminders', note: function () { return 'Checks for due reminders every 20 seconds.'; } });
   var last = '', today = dayKey(new Date());
   function changed() {
     widgets = widgets.filter(function (w) { if (w.isConnected) fillWidget(w); return w.isConnected; });

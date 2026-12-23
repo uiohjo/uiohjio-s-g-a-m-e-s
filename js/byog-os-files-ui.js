@@ -2098,15 +2098,16 @@
       });
     }
 
+    function openMenu(items, x, y) { api.showMenu(x, y, items, 'Files'); }
     function openItemContextMenu(n, x, y, which) {
       var selPaths = getSelected(which);
       var multi = selPaths.length > 1;
       var inTrash = FS.isTrashed(n.path);
       if (inTrash) {
-        api.menu([
+        openMenu([
           { label: multi ? 'Restore ' + selPaths.length + ' items' : 'Restore', fn: function () { restoreSelectedFromTrash(false); } },
           { label: 'Properties\u2026', fn: function () { openProperties(selPaths); } },
-          { sep: true },
+          '-',
           { label: multi ? 'Delete permanently (' + selPaths.length + ')' : 'Delete permanently', fn: function () { deletePaths(selPaths); } }
         ], x, y);
         return;
@@ -2120,9 +2121,10 @@
           var pinned = Ops && Ops.isFavorite(n.id);
           items.push({ label: pinned ? 'Unpin from Favorites' : 'Pin to Favorites', fn: function () { Ops.toggleFavorite(FS, n.path); renderSidebar(); } });
         }
+        if (n.type === 'file' && H.askOpener) items.push({ label: 'Open with\u2026', fn: function () { H.askOpener(app, n).catch(function (e) { alertDlg(app, 'Something went wrong', e.message); }); } });
         items.push({ label: 'Quick Look', fn: function () { openQuickLook(n.path); } });
         if (kind(n) === 'image') items.push({ label: 'Set as wallpaper', fn: function () { if (window.BYOG_OS_KERNEL && window.BYOG_OS_KERNEL.prefs) window.BYOG_OS_KERNEL.prefs.set('desktop.wallpaperMode', 'preset'); api.set('wall', 'photo'); api.set('wallPath', n.path); api.setWallImage(n.data); } });
-        items.push({ sep: true });
+        items.push('-');
       }
       items.push({ label: multi ? 'Copy ' + selPaths.length + ' items' : 'Copy', fn: copySelected });
       if (!selPaths.some(function (p) { return p === '/Desktop'; })) {
@@ -2143,10 +2145,10 @@
       }
       items.push({ label: multi ? 'Batch Properties & Tags\u2026' : 'Properties & Tags\u2026', fn: function () { openProperties(selPaths); } });
       if (!selPaths.some(function (p) { return p === '/Desktop' || p === '/'; })) {
-        items.push({ sep: true });
+        items.push('-');
         items.push({ label: multi ? 'Move ' + selPaths.length + ' items to Trash' : 'Move to Trash', fn: function () { deletePaths(selPaths); } });
       }
-      api.menu(items, x, y);
+      openMenu(items, x, y);
     }
 
     // ----------------------- Multi-Window Spawner (B7) -----------------------
@@ -2465,7 +2467,7 @@
       e.preventDefault();
       var tab = getTab();
       if (tab.virtualView === 'trash') {
-        api.menu([
+        openMenu([
           { label: 'Restore all', fn: function () { restoreSelectedFromTrash(true); } },
           { label: 'Empty Trash', fn: emptyAllTrash }
         ], e.clientX, e.clientY);
@@ -2479,14 +2481,14 @@
         { label: 'Import from device\u2026', fn: function () { imp.click(); } }
       ];
       if (hasClip) {
-        menuItems.push({ sep: true });
+        menuItems.push('-');
         menuItems.push({ label: 'Paste', fn: function () { pasteInto(tab.cwd); } });
       }
-      menuItems.push({ sep: true });
+      menuItems.push('-');
       menuItems.push({ label: 'Bulk rename folder items\u2026', fn: function () { openBulkRename(); } });
       menuItems.push({ label: 'Find duplicates here\u2026', fn: function () { openDuplicates(tab.cwd); } });
       menuItems.push({ label: 'Folder properties\u2026', fn: function () { openProperties([tab.cwd]); } });
-      api.menu(menuItems, e.clientX, e.clientY);
+      openMenu(menuItems, e.clientX, e.clientY);
     });
 
     // ----------------------- Public _filesApi (Preserves M2 + Adds M4) -----------------------

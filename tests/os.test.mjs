@@ -1053,6 +1053,7 @@ const tests = {
     const r = await page.evaluate(async () => {
       const P = window.BYOG_OS_KERNEL.prefs; P.set('dock.position', 'left'); P.set('dock.style', 'floating'); P.set('dock.size', 'large');
       await new Promise((f) => setTimeout(f, 400));
+      await Promise.all(document.getElementById('byog-os-dock').getAnimations().map((a) => a.finished)); // it slides in at the start
       const d = document.getElementById('byog-os-dock').getBoundingClientRect();
       return [d.left, Math.round(d.width - innerWidth), Math.round(innerHeight - d.bottom), d.height].join();
     });
@@ -1499,6 +1500,164 @@ const tests = {
     });
     ok(!bad.length, bad.length + ' hard to read: ' + bad.slice(0, 60).join(' | '));
     await ctx.close();
+  },
+  async 'storage: the overview counts every store, and cleaning up touches only what it says'() {
+    const { ctx, page, errors } = await device();
+    const game = { name: 'g.html', mimeType: 'text/html', buffer: Buffer.from('<h1>hi</h1><script>localStorage.setItem("level", "' + 'x'.repeat(3000) + '")</script>') };
+    await desktop(page);
+    ok(await page.evaluate(async () => (await window.BYOG_OS_KERNEL.care.usage()).parts.length) === 7, 'parts');
+    const before = await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name).sort().join());
+    await page.evaluate(() => window.BYOG_OS_KERNEL.care.usage());
+    ok(await page.evaluate(async () => (await indexedDB.databases()).map((d) => d.name).sort().join()) === before, 'measuring created a database');
+    await page.setInputFiles('#game-file-input', game);
+    await page.waitForFunction(async () => { const p = (await window.BYOG_OS_KERNEL.care.usage()).parts, g = (id) => p.find((x) => x.id === id); return g('games').bytes > 3000 && g('saves').bytes > 6000; });
+    await page.evaluate(async () => { const FS = window.__byogOSFS; await FS.write('/Documents/big.txt', 'y'.repeat(50000)); await FS.write('/Documents/old.txt', 'z'.repeat(20000)); await FS.trash(['/Documents/old.txt']); });
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'page:storage'));
+    const bytes = (id) => page.evaluate((x) => +(document.querySelector('[data-part="' + x + '"]') || { getAttribute() {} }).getAttribute('data-bytes'), id);
+    await page.waitForFunction(() => +document.querySelector('[data-part="trash"]')?.getAttribute('data-bytes') === 20000);
+    ok(await bytes('files') >= 50000 && await bytes('settings') > 0, 'files ' + await bytes('files'));
+    ok(/big\.txt/.test(await page.textContent('.byog-os-care-big')), 'largest files');
+    await page.click('[data-part="trash"] button'); await page.click('.byog-os-dlg [data-choice="cancel"]');
+    ok(await page.evaluate(() => window.__byogOSFS.trashList().length) === 1, 'cancel emptied the trash');
+    await page.click('[data-part="trash"] button'); await page.click('.byog-os-dlg [data-choice="yes"]');
+    await page.waitForFunction(() => document.querySelector('[data-part="trash"]').getAttribute('data-bytes') === '0');
+    // The game is still open: what it holds must not come back when the page closes.
+    await page.click('[data-part="saves"] button');
+    await Promise.all([page.waitForEvent('load'), page.click('.byog-os-dlg [data-choice="yes"]')]);
+    await ready(page);
+    const now = await page.evaluate(async () => Object.fromEntries((await window.BYOG_OS_KERNEL.care.usage()).parts.map((p) => [p.id, p.count])));
+    ok(now.saves === 0 && now.games > 0, 'after clearing saves: ' + JSON.stringify(now));
+    ok(await page.evaluate(() => window.__byogOSFS.exists('/Documents/big.txt')), 'a file is gone');
+    await page.click('[data-part="games"] button');
+    await Promise.all([page.waitForEvent('load'), page.click('.byog-os-dlg [data-choice="yes"]')]);
+    await ready(page);
+    ok(await page.evaluate(async () => (await window.BYOG_OS_KERNEL.care.usage()).parts.find((p) => p.id === 'games').count) === 0, 'games stayed');
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
+  async 'default programs: a choice for a type or a file ending decides what opens, and a missing program is ignored'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    await page.evaluate(async () => { const FS = window.__byogOSFS; await FS.write('/Documents/a.html', '<p>a</p>', 'text/html'); await FS.write('/Documents/b.htm', '<p>b</p>', 'text/html'); });
+    const open = (p) => page.evaluate((x) => { const D = window.__byogOSDesk; D.close('editor', true); D.close('portal', true); return new Promise((r) => setTimeout(() => { window.__byogOSFS.openNode(x); setTimeout(() => r(window.BYOG_OS_KERNEL.wm.listWindows({ open: true }).map((w) => w.id).filter((i) => i === 'editor' || i === 'portal').join()), 300); }, 400)); }, p);
+    ok(await open('/Documents/a.html') === 'portal', 'a game must open in Game Portal at first');
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'find:Open games and web pages with'));
+    await page.selectOption('#byog-os-set-open-text-html', 'editor');
+    ok(await open('/Documents/a.html') === 'editor', 'the choice was ignored');
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.choose('.htm', 'portal'));
+    ok(await open('/Documents/b.htm') === 'portal' && await open('/Documents/a.html') === 'editor', 'the file ending must win');
+    await page.evaluate(() => { const R = window.BYOG_OS_KERNEL.registry; R.choose('.htm', 'gone'); R.choose('text/html', 'calculator'); });
+    ok(await open('/Documents/b.htm') === 'portal', 'a missing or unfit program must be ignored');
+    await page.evaluate(() => { const R = window.BYOG_OS_KERNEL.registry; R.choose('.htm', ''); R.choose('text/html', ''); });
+    // Open with, from the menu in Files
+    await page.evaluate(() => { window.__byogOSDesk.close('settings'); window.__byogOSDesk.open('files', { path: '/Documents' }); });
+    await page.click('.byog-os-win >> text=a.html', { button: 'right' });
+    await page.click('#byog-os-menu >> text=Open with');
+    await page.check('.byog-os-dlg input[type=checkbox]');
+    await page.click('.byog-os-dlg [data-choice="editor"]');
+    await page.waitForFunction(() => window.BYOG_OS_KERNEL.registry.chosenFor('text/html', 'html') === 'editor');
+    await page.evaluate(() => window.__byogOSDesk.close('editor', true));
+    await page.waitForSelector('#byog-os-win-editor', { state: 'hidden' });
+    const grid = await page.locator('.byog-os-fitem').last().boundingBox(); // the empty space of a folder has a menu too
+    await page.mouse.click(grid.x + grid.width / 2, grid.y + grid.height + 60, { button: 'right' });
+    await page.click('#byog-os-menu >> text=New folder');
+    await page.waitForSelector('.byog-os-win--files .byog-os-dlg');
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
+  async 'startup programs open once per session, and background activity can be paused'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Startup programs'));
+    await page.check('#byog-os-set-start-calculator');
+    await page.reload({ waitUntil: 'domcontentloaded' }); await ready(page);
+    const running = () => page.evaluate(() => window.BYOG_OS_KERNEL.wm.listWindows({ open: true }).map((w) => w.id).join());
+    ok(!/calculator/.test(await running()), 'it opened after a reload');
+    await page.evaluate(() => { sessionStorage.clear(); window.BYOG_OS_KERNEL.prefs.set('boot.quick', true); });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#byog-os-w10-lock:not([hidden]), #byog-os-boot-desktop');
+    if (await page.isVisible('#byog-os-boot-desktop')) await page.click('#byog-os-boot-desktop');
+    await page.waitForSelector('#byog-os-w10-lock:not([hidden])');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#byog-os-w10-lock', { state: 'hidden' });
+    await page.waitForTimeout(400);
+    await page.click('#byog-os-continue');
+    await ready(page);
+    ok(/calculator/.test(await running()), 'it did not open: ' + await running());
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Background activity'));
+    await page.click('.byog-os-set-list [aria-label="Close Calculator"]');
+    await page.waitForFunction(() => !document.querySelector('.byog-os-set-list [aria-label="Close Calculator"]'));
+    await page.evaluate(() => { const P = window.BYOG_OS_KERNEL.prefs; P.set('desktop.slideshowInterval', 5); P.set('desktop.wallpaperMode', 'slideshow'); });
+    await page.uncheck('#byog-os-set-task-slideshow');
+    const slide = () => page.getAttribute('#byog-os-wall-layer', 'data-slide');
+    const first = await slide();
+    await page.waitForTimeout(5600);
+    ok(await slide() === first, 'a paused slideshow moved');
+    await page.check('#byog-os-set-task-slideshow');
+    await page.waitForFunction((s) => document.getElementById('byog-os-wall-layer').getAttribute('data-slide') !== s, first);
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
+  async 'about: the build matches the service worker, the check finds problems, and the report holds nothing private'() {
+    const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/VERSION = '([^']+)'/)[1];
+    const { ctx, page } = await device(DESKTOP, makeApi());
+    await desktop(page, SITE + '/', { sp_access_token: 'SECRETTOKEN' });
+    await page.evaluate(() => window.BYOGAccounts.request('/signup', 'POST', { username: 'secretuser', password: 'a-good-password-1' }));
+    await page.reload({ waitUntil: 'domcontentloaded' }); await ready(page);
+    ok(await page.evaluate(() => window.BYOG_OS_KERNEL.version.build) === sw, 'build is not ' + sw);
+    await page.evaluate(() => window.__byogOSFS.write('/Documents/private-name.txt', 'privatetext'));
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'page:about'));
+    await page.evaluate(() => { setTimeout(() => { throw new Error('Cannot open "/Documents/private-name.txt"'); }, 0); });
+    await page.click('#byog-os-set-check');
+    await page.waitForFunction(() => /1 error since/.test(document.querySelector('.byog-os-settings').textContent));
+    const [file] = await Promise.all([page.waitForEvent('download'), page.click('#byog-os-set-report')]);
+    const text = fs.readFileSync(await file.path(), 'utf8');
+    ok(text.includes('Build: ' + sw) && text.includes('Cannot open') && text.includes('Health check'), text);
+    ok(!/private|SECRETTOKEN|secretuser/i.test(text), 'private: ' + text);
+    await ctx.close();
+  },
+  async 'reset settings can be undone from a restore point and keeps what people made'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    await page.evaluate(() => { const P = window.BYOG_OS_KERNEL.prefs; P.set('theme', 'mint'); P.set('dock.position', 'left'); P.set('desktop.widgets', [{ id: 'n1', type: 'notes', x: 10, y: 10 }]); P.set('clock24', true); window.BYOG_OS_KERNEL.registry.open('settings', 'page:about'); });
+    const state = () => page.evaluate(() => { const P = window.BYOG_OS_KERNEL.prefs; return [P.get('theme.accent') || P.get('theme'), P.get('dock.position'), P.get('clock24'), JSON.stringify(P.get('desktop.widgets')).includes('n1')].join(); });
+    ok(await state() === 'mint,left,true,true', 'setup: ' + await state());
+    await page.click('#byog-os-set-resetsettings'); await page.click('.byog-os-dlg [data-choice="yes"]');
+    ok(await state() === 'pink,bottom,false,true', 'after the reset: ' + await state());
+    await page.click('[aria-label^="Go back to"]'); await page.click('.byog-os-dlg [data-choice="yes"]');
+    ok(await state() === 'mint,left,true,true', 'after going back: ' + await state());
+    await page.reload({ waitUntil: 'domcontentloaded' }); await ready(page);
+    ok(await state() === 'mint,left,true,true', 'after a reload: ' + await state());
+    for (let i = 0; i < 7; i++) await page.evaluate(() => window.BYOG_OS_KERNEL.care.savePoint());
+    ok(await page.evaluate(() => window.BYOG_OS_KERNEL.care.points().length) === 5, 'points pile up');
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
+  async 'erase everything empties this browser but not the account, and needs a working sign-out'() {
+    const api = makeApi();
+    const a = await device(DESKTOP, api);
+    await desktop(a.page, SITE + '/', { 'other-site-key': 'keep' });
+    await a.page.evaluate(() => window.BYOGAccounts.request('/signup', 'POST', { username: 'eraser', password: 'a-good-password-1' }));
+    await a.page.reload({ waitUntil: 'domcontentloaded' }); await ready(a.page);
+    await a.page.evaluate(async () => { await window.__byogOSFS.write('/Documents/mine.txt', 'keep me'); window.BYOG_OS_KERNEL.prefs.set('theme', 'mint'); await window.__byogOSSync.now(); });
+    await a.page.waitForFunction(async () => { await window.__byogOSSync.now(); return /Last synced/.test(window.__byogOSSync.status()); });
+    const erase = async (word) => { await a.page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'page:about')); await a.page.click('#byog-os-set-erase'); await a.page.fill('.byog-os-dlg input', word); await a.page.click('.byog-os-dlg [data-choice="ok"]'); };
+    const has = () => a.page.evaluate(() => window.__byogOSFS.exists('/Documents/mine.txt'));
+    await erase('no'); await a.page.click('.byog-os-dlg [data-choice="ok"]');
+    ok(await has(), 'erased without the word');
+    await a.ctx.route(API + '/logout', (r) => r.abort());
+    await erase('ERASE'); await a.page.waitForSelector('.byog-os-dlg >> text=Nothing was erased'); await a.page.click('.byog-os-dlg [data-choice="ok"]');
+    ok(await has(), 'erased while still signed in');
+    await a.ctx.unroute(API + '/logout');
+    await Promise.all([a.page.waitForEvent('load'), erase('erase')]);
+    await a.page.waitForTimeout(500);
+    const left = await a.page.evaluate(async () => ({ keys: Object.keys(localStorage), mine: !!(window.__byogOSFS && window.__byogOSFS.exists('/Documents/mine.txt')), user: window.BYOGAccounts.user(), theme: window.BYOG_OS_KERNEL.prefs.get('theme') }));
+    ok(!left.mine && !left.user && left.theme === 'pink' && left.keys.includes('other-site-key') && !left.keys.some((k) => /sync/.test(k)), JSON.stringify(left));
+    await desktop(a.page);
+    await a.page.evaluate(() => window.BYOGAccounts.request('/login', 'POST', { username: 'eraser', password: 'a-good-password-1' }));
+    await a.page.reload({ waitUntil: 'domcontentloaded' }); await ready(a.page);
+    await a.page.waitForFunction(() => window.__byogOSFS.exists('/Documents/mine.txt') && window.BYOG_OS_KERNEL.prefs.get('theme') === 'mint', null, { timeout: 15000 });
+    await a.ctx.close();
   },
 };
 

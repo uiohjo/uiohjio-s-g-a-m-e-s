@@ -1027,7 +1027,8 @@
     if (!built) buildDesktop();
     updateChip();
     var want = ss(OPEN_KEY);
-    if (want) { ss(OPEN_KEY, null); if (apps[want]) apps[want].launch(); }
+    if (want) { ss(OPEN_KEY, null); var at = want.split(' ')[0]; if (apps[at]) apps[at].launch(want.slice(at.length + 1) || undefined); } // 'settings page:storage' opens one place
+    if (resumed !== true && OS.startup) OS.startup.run();
     if (pendingPortal) { pendingPortal = false; apps.portal.launch(); }
   }
 

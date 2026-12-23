@@ -44,7 +44,8 @@
       if (typeof Blob !== 'undefined' && v instanceof Blob) return v.size;
       if (ArrayBuffer.isView(v)) return v.byteLength;
       if (typeof v === 'string') return v.length * 2;
-      return JSON.stringify(v).length * 2;
+      if (typeof v === 'object') return Object.keys(v).reduce(function (n, k) { return n + k.length * 2 + sizeOf(v[k]); }, 0);
+      return 8;
     } catch (e) { return 0; }
   }
   async function dbStats(name, store) {
@@ -107,6 +108,12 @@
       saveCount: saves.count
     };
   }
+  // Also used by the desktop's Settings (js/byog-os-care.js). The page must reload after clearing: other scripts hold copies.
+  window.BYOG_STORAGE = Object.freeze({
+    sizeOf: sizeOf, stats: stats,
+    clearGames: async function () { await dbClear('byog-recent', 'games'); await dbClear('byog-last-game', 'last'); },
+    clearSaves: async function () { await dbClear('byog-saves', 'games'); sessionKeys().forEach(function (k) { try { sessionStorage.removeItem(k); } catch (e) {} }); }
+  });
   function fmt(bytes) {
     if (bytes < 1024) return bytes + ' B';
     if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(bytes < 10240 ? 1 : 0) + ' KB';

@@ -612,6 +612,7 @@
     return list;
   }
 
+  OS.tasks.add({ id: 'slideshow', title: 'Wallpaper slideshow', note: function () { return getPref('desktop.wallpaperMode', 'preset') === 'slideshow' ? 'Changes the picture every ' + getPref('desktop.slideshowInterval', 30) + ' seconds.' : 'Not in use: the wallpaper isn\u2019t a slideshow.'; } });
   function applyWallpaper() {
     var layer = ensureWallLayer();
     if (!layer) return;
@@ -640,6 +641,7 @@
       var intervalSec = Math.max(5, Number(getPref('desktop.slideshowInterval', 30)) || 30);
       paintSlideshowFrame(ids);
       slideshowTimer = setInterval(function () {
+        if (!OS.tasks.on('slideshow')) return;
         slideshowIndex = (slideshowIndex + 1) % ids.length;
         paintSlideshowFrame(ids);
       }, intervalSec * 1000);
