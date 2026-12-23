@@ -20,7 +20,7 @@
   var DBS = ['byog-os-files', 'byog-os-shortcuts', 'byog-os-layouts', 'byog-recent', 'byog-last-game', 'byog-saves'];
   var OURS = /^(byog|sp_)/; // this address can also hold other people's pages, whose data is not ours to touch
   // Things people made. A restore point or a settings reset leaves them alone.
-  var KEEP = ['desktop.widgets', 'desktop.customShortcuts', 'desktop.groups', 'launcher.customShortcuts', 'files.favorites', 'files.smartFolders', 'files.lastCwd', 'theme.profiles', 'launcher.frecency', 'search.history', 'wm.workspaces'];
+  var KEEP = ['apps.favorites', 'desktop.widgets', 'desktop.customShortcuts', 'desktop.groups', 'launcher.customShortcuts', 'files.favorites', 'files.smartFolders', 'files.lastCwd', 'theme.profiles', 'launcher.frecency', 'search.history', 'wm.workspaces'];
   function h(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function btn(text, fn, cls) { var b = h('button', cls || 'byog-os-btn byog-os-btn--ghost', text); b.type = 'button'; b.addEventListener('click', fn); return b; }
   function K() { return OS.appKit; }
@@ -180,13 +180,13 @@
   }
 
   // ===================== H9: this browser, health check, report =====================
-  function features() {
+  function features() { // [name, works here, id used in `uses` of a program's descriptor]
     var n = navigator, d = document, m = n.mediaDevices || {};
     return [
-      ['Files and saves that last', !!window.indexedDB], ['Working without internet', !!n.serviceWorker], ['Encryption (Web Crypto)', !!(window.crypto && crypto.subtle)],
-      ['WebAssembly games', typeof WebAssembly === 'object'], ['3D graphics (WebGL)', !!(window.WebGL2RenderingContext || window.WebGLRenderingContext)], ['Game controllers', !!n.getGamepads],
-      ['Full screen', !!(d.fullscreenEnabled || d.webkitFullscreenEnabled)], ['Picture-in-picture video', !!d.pictureInPictureEnabled], ['Screen capture', !!m.getDisplayMedia],
-      ['Keeping the screen on', !!n.wakeLock], ['Bluetooth devices', !!n.bluetooth], ['Battery level', !!n.getBattery]
+      ['Files and saves that last', !!window.indexedDB, 'storage'], ['Working without internet', !!n.serviceWorker, 'offline'], ['Encryption (Web Crypto)', !!(window.crypto && crypto.subtle), 'crypto'],
+      ['WebAssembly games', typeof WebAssembly === 'object', 'wasm'], ['3D graphics (WebGL)', !!(window.WebGL2RenderingContext || window.WebGLRenderingContext), 'webgl'], ['Game controllers', !!n.getGamepads, 'pad'],
+      ['Full screen', !!(d.fullscreenEnabled || d.webkitFullscreenEnabled), 'full'], ['Picture-in-picture video', !!d.pictureInPictureEnabled, 'pip'], ['Screen capture', !!m.getDisplayMedia, 'capture'],
+      ['Keeping the screen on', !!n.wakeLock, 'awake'], ['Bluetooth devices', !!n.bluetooth, 'bluetooth'], ['Battery level', !!n.getBattery, 'battery']
     ];
   }
   function browserName() {

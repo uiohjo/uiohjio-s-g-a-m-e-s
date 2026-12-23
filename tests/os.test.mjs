@@ -1659,6 +1659,94 @@ const tests = {
     await a.page.waitForFunction(() => window.__byogOSFS.exists('/Documents/mine.txt') && window.BYOG_OS_KERNEL.prefs.get('theme') === 'mint', null, { timeout: 15000 });
     await a.ctx.close();
   },
+  async 'app library: finds, filters, favorites reach the Start menu, and every program is described'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    const bare = await page.evaluate(() => window.BYOG_OS_KERNEL.registry.list().filter((d) => !d.description || !d.version || !d.tags.length || window.BYOG_OS_KERNEL.library.problems(d.id).length).map((d) => d.id));
+    assert.deepEqual(bare, []);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('library'));
+    const shown = () => page.$$eval('.byog-os-lib-card', (l) => l.map((c) => c.dataset.app).join());
+    await page.fill('#byog-os-lib-find', 'spreads'); ok(await page.isVisible('text=No program matches.'), 'no empty message');
+    await page.fill('#byog-os-lib-find', 'commands'); ok(await shown() === 'terminal', 'search: ' + await shown());
+    await page.fill('#byog-os-lib-find', '');
+    await page.click('.byog-os-lib-chips >> text=Media'); ok(await shown() === 'music,photos', 'shelf: ' + await shown());
+    await page.click('[data-star="photos"]');
+    await page.waitForSelector('[data-star="photos"][aria-pressed="true"]');
+    ok(await page.evaluate(() => document.activeElement.getAttribute('data-star')) === 'photos', 'the keyboard focus got lost');
+    await page.click('.byog-os-lib-chips >> text=Favorites'); ok(await shown() === 'photos', 'favorites: ' + await shown());
+    await page.click('.byog-os-lib-open'); await page.click('.byog-os-lib-page >> text=#pictures'); ok(await shown() === 'photos', 'tag: ' + await shown());
+    await page.evaluate(() => window.BYOG_OS_KERNEL.launcher.open());
+    ok(await page.$$eval('.byog-os-launcher-grid--favorites [data-app]', (l) => l.map((x) => x.dataset.app).join()) === 'photos', 'not in the Start menu');
+    await page.click('.byog-os-launcher-grid--favorites [data-app]', { button: 'right' });
+    await page.click('#byog-os-menu >> text=App info');
+    ok(await page.textContent('.byog-os-lib-head h2') === 'Photos', 'App info');
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
+  async 'permissions: a program cannot work without what was turned off, and comes back with what it was asked to open'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'App permissions'));
+    await page.uncheck('[data-grant="editor:files"]'); await page.uncheck('[data-grant="calendar:web"]');
+    ok(await page.isDisabled('[data-grant="files:files"]'), 'Files can lose its files');
+    await page.evaluate(() => window.__byogOSFS.openNode('/Documents/Welcome.txt'));
+    await page.waitForSelector('#byog-os-win-editor .byog-os-nogrant');
+    ok(await page.evaluate(() => [...document.querySelector('#byog-os-win-editor .byog-os-nogrant').parentNode.children].every((c) => c.inert || c.matches('.byog-os-nogrant')) && !document.querySelector('#byog-os-win-editor textarea').value), 'the editor still works');
+    await page.reload({ waitUntil: 'domcontentloaded' }); await ready(page);
+    ok(await page.evaluate(() => { const g = window.BYOG_OS_KERNEL.grants; return !g.check('editor', 'files') && g.check('files', 'files') && !g.check('nobody', 'files') && !g.check('calculator', 'files'); }), 'the choice was forgotten');
+    // A program that is not built in starts with nothing and cannot call itself built in.
+    ok(await page.evaluate(() => { const O = window.BYOG_OS_KERNEL; O.registry.register({ id: 'other', title: 'Other', source: 'system', capabilities: ['files'], required: ['files'], build() {} }); const a = O.grants.check('other', 'files'); O.grants.set('other', 'files', true); const b = O.grants.check('other', 'files'); O.registry.unregister('other'); return !a && b && !O.grants.check('other', 'files'); }), 'a new program got files by itself');
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('calendar'));
+    ok(!(await page.$('#byog-os-win-calendar .byog-os-nogrant')), 'Calendar works without the internet');
+    await page.evaluate(() => window.__byogOSFS.openNode('/Documents/Welcome.txt'));
+    await page.click('#byog-os-win-editor .byog-os-nogrant >> text=Allow');
+    await page.waitForFunction(() => document.querySelector('#byog-os-win-editor textarea').value.length > 10 && !document.querySelector('.byog-os-nogrant'));
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
+  async 'app library: repair and reset change one program only, spare unsaved work, and are written down'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page, SITE + '/', { 'byog-os-browser-bookmarks-v1': '[{"title":"a","url":"https://example.com/"}]' });
+    const st = () => page.evaluate(() => { const P = window.BYOG_OS_KERNEL.prefs; return [P.get('editor.textSize'), P.get('terminal.textSize'), !!localStorage.getItem('byog-os-browser-bookmarks-v1')].join(); });
+    await page.evaluate(() => { const O = window.BYOG_OS_KERNEL; O.prefs.set('editor.textSize', 150); O.prefs.set('terminal.textSize', 150); O.notify.setRule('editor', { mode: 'block' }); O.registry.open('editor'); });
+    await page.fill('#byog-os-win-editor textarea', 'not saved');
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('library', 'editor'));
+    await page.click('#byog-os-lib-reset'); await page.click('.byog-os-dlg [data-choice="yes"]');
+    await page.waitForFunction(() => /Save your work/.test(document.getElementById('byog-os-lib-say').textContent));
+    ok(await st() === '150,150,true' && await page.inputValue('#byog-os-win-editor textarea') === 'not saved', 'work was lost: ' + await st());
+    await page.evaluate(() => window.__byogOSDesk.close('editor', true)); await page.waitForTimeout(300);
+    await page.click('#byog-os-lib-reset'); await page.click('.byog-os-dlg [data-choice="yes"]');
+    await page.waitForFunction(() => /was reset/.test(document.getElementById('byog-os-lib-say').textContent));
+    ok(await st() === '100,150,true' && await page.evaluate(() => window.BYOG_OS_KERNEL.notify.getRule('editor').mode) === 'allow', 'reset: ' + await st());
+    await page.click('#byog-os-lib-repair');
+    await page.waitForFunction(() => /No damage/.test(document.getElementById('byog-os-lib-say').textContent));
+    const log = await page.evaluate(() => window.BYOG_OS_KERNEL.library.history('editor').map((x) => x.what));
+    ok(log[0] === 'Repaired' && log[1] === 'Reset' && /First seen/.test(log[2]) && log.length === 3, log.join('|'));
+    await page.evaluate(() => window.__byogOSFS.openNode('/Documents/Welcome.txt'));
+    await page.waitForFunction(() => document.querySelector('#byog-os-win-editor textarea').value.length > 10);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.library.reset('browser'));
+    ok(await st() === '100,150,false', 'browser: ' + await st());
+    // Every program must survive being built again.
+    const bad = await page.evaluate(async () => { const O = window.BYOG_OS_KERNEL, out = []; window.__byogOSDesk.close('editor', true); window.__byogOSDesk.close('library'); await new Promise((r) => setTimeout(r, 400)); for (const d of O.registry.list()) if (d.id !== 'library') { const r = await O.library.repair(d.id); if (!r.ok) out.push(d.id + ': ' + r.text); } return out; });
+    assert.deepEqual(bad, []);
+    await page.evaluate(() => { const a = JSON.parse(localStorage.getItem('byog-os-app-history')); a.version = '2.7'; localStorage.setItem('byog-os-app-history', JSON.stringify(a)); });
+    await page.reload({ waitUntil: 'domcontentloaded' }); await ready(page);
+    ok(/from version 2\.7 to/.test(await page.evaluate(() => window.BYOG_OS_KERNEL.library.history('photos')[0].what)), 'the update is missing');
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
+  async 'compatibility: badges follow what the browser can do'() {
+    const { ctx, page } = await device(devices['iPhone 13']);
+    await ctx.addInitScript(() => { try { delete Navigator.prototype.getGamepads; } catch (e) {} });
+    await desktop(page, OFFLINE);
+    const level = (id) => page.evaluate((x) => { const c = window.BYOG_OS_KERNEL.library.compat(x); return c.level + ' ' + c.badges.map((b) => b[1]).join(); }, id);
+    ok(/^part Works, with parts missing,Works offline$/.test(await level('portal')), await level('portal'));
+    ok(await level('browser') === 'ok Works in this browser,Needs internet', await level('browser'));
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('library', 'portal'));
+    ok(await page.isVisible('.byog-os-lib-badges .is-part'), 'badge');
+    ok(await page.evaluate(() => { const e = document.querySelector('.byog-os-lib'); return e.scrollWidth <= e.clientWidth && e.getBoundingClientRect().right <= innerWidth + 1; }), 'too wide for a phone');
+    await ctx.close();
+  },
 };
 
 const only = process.argv[2] || '';

@@ -603,7 +603,9 @@
         var pinned = isPinned(desc.id);
         host.showMenu(e.clientX, e.clientY, [
           { label: 'Open ' + desc.title, fn: function () { close(); OS.registry.open(desc.id); } },
-          { label: pinned ? 'Unpin from Dock' : 'Pin to Dock', fn: function () { if (pinned) unpin(desc.id); else pin(desc.id); } }
+          { label: pinned ? 'Unpin from Dock' : 'Pin to Dock', fn: function () { if (pinned) unpin(desc.id); else pin(desc.id); } },
+          { label: OS.library.isFavorite(desc.id) ? 'Remove from favorites' : 'Add to favorites', fn: function () { OS.library.setFavorite(desc.id, !OS.library.isFavorite(desc.id)); renderLauncherBody(); } },
+          { label: 'App info', fn: function () { close(); OS.registry.open('library', desc.id); } }
         ], desc.title);
       }
     });
@@ -638,6 +640,15 @@
     var q = launcherSearchEl ? launcherSearchEl.value.trim().toLowerCase() : '';
     var allApps = OS.registry ? OS.registry.list() : [];
     var customSc = listCustomShortcuts();
+
+    if (!q && activeCategory === 'all') {
+      var favs = OS.library.favorites().map(function (id) { return OS.registry.get(id); }).filter(Boolean);
+      if (favs.length) {
+        var favGrid = h('div', 'byog-os-launcher-grid byog-os-launcher-grid--favorites');
+        favs.forEach(function (d) { favGrid.appendChild(makeAppTile(d)); });
+        launcherBodyEl.appendChild(h('p', 'byog-os-start-head', 'Favorites')); launcherBodyEl.appendChild(favGrid);
+      }
+    }
 
     // Recent / Suggested section (only in start mode with no query and category === 'all')
     if (!q && activeCategory === 'all') {

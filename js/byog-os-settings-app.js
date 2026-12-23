@@ -103,7 +103,7 @@
       ] }
     ] },
     { id: 'apps', t: 'Apps', d: 'Program settings, defaults, startup', secs: [
-      { t: 'Program settings', items: [{ build: appsPart }] },
+      { t: 'Program settings', items: [{ build: appsPart }, { button: 'Open App Library', id: 'openlibrary', keywords: 'favorites repair reset history versions compatibility', run: function () { A.open('library'); } }] },
       { t: 'Default programs', keywords: 'open with file type extension mime', items: [
         { note: 'Which program opens a file when you double-click it. To choose for one kind of file ending, right-click a file and pick Open with.' },
         { build: defaultsPart, finds: [['Open pictures with', '#byog-os-set-open-image', 'photos default program'], ['Open videos with', '#byog-os-set-open-video', 'default program'], ['Open music and sounds with', '#byog-os-set-open-audio', 'default program'], ['Open games and web pages with', '#byog-os-set-open-text-html', 'html default program'], ['Open text with', '#byog-os-set-open-text', 'editor default program'], ['Open calendars with', '#byog-os-set-open-text-calendar', 'ics default program']] }
@@ -164,15 +164,20 @@
         { link: 'Pointer size and larger click targets', to: 'Mouse and touch', keywords: 'mouse cursor' }
       ] }
     ] },
-    { id: 'privacy', t: 'Privacy', d: 'Clear activity, what is kept where', secs: [
+    { id: 'privacy', t: 'Privacy', d: 'App permissions, clear activity', secs: [
+      { t: 'App permissions', keywords: 'grants access revoke allow block capabilities', items: [
+        { note: 'What each program may use on this device. A program that needs something you turn off says so when you open it. For notifications, see System.' },
+        { build: function (box, ctx) { OS.grants.settingsUI(box, ctx); }, finds: [['Which programs may use your files', '[data-grant="files:files"]', 'permission access documents'], ['Which programs may use the internet', '[data-grant="browser:web"]', 'permission access network']] }
+      ] },
       { t: 'Activity on this device', items: [
         { button: 'Clear search history', id: 'clear-search', run: function () { OS.search.clearHistory(); say('Search history cleared', 'Your local search history was cleared.'); } },
         { button: 'Clear Browser history', id: 'clear-browser', keywords: 'web pages visited', run: function () { try { localStorage.removeItem('byog-os-browser-history-v1'); } catch (e) {} OS.events.emit('browser:clearHistory'); say('Browser history cleared', 'Bookmarks are still there.'); } },
         { button: 'Clear recent programs', id: 'clear-recent', keywords: 'start menu frequent', run: function () { P.set('launcher.frecency', {}); say('Recent programs cleared', 'The Start menu starts a new list.'); } },
+        { button: 'Clear program history', id: 'clear-library', keywords: 'app library log', run: function () { OS.library.clearHistory(); say('Program history cleared', 'App Library starts a new list.'); } },
         { button: 'Clear notification history', id: 'clear-notes', run: function () { OS.notify.clear(); } }
       ] },
       { t: 'What is kept where', keywords: 'data cookies tracking', items: [
-        { note: 'Search, Browser and notification history and the list of recent programs stay in this browser. Files, settings and game shortcuts also go to your account while you are signed in.' },
+        { note: 'Search, Browser, notification and program history and the list of recent programs stay in this browser. Files, settings and game shortcuts also go to your account while you are signed in.' },
         { note: 'Games and web pages run in a closed frame and can\u2019t read your files, settings or account.' }
       ] }
     ] },
@@ -416,6 +421,7 @@
       { t: 'In Uiohjo OS', items: [
         { id: 'apptheme', label: 'Theme of its windows', keywords: 'dark light', options: [['', 'Same as the desktop'], ['light', 'Light'], ['dark', 'Dark']], select: true, get: function () { return (P.get('theme.apps')[d.id] || {}).mode || ''; }, set: function (v) { OS.themes.setApp(d.id, { mode: v, accent: (P.get('theme.apps')[d.id] || {}).accent }); } },
         { id: 'appnotes', label: 'Notifications', options: [['allow', 'Allow'], ['quiet', 'Quiet'], ['block', 'Block']], select: true, get: function () { return OS.notify.getRule(d.id).mode; }, set: function (v) { OS.notify.setRule(d.id, { mode: v }); } },
+        { button: 'Permissions, repair and history', id: 'appinfo', keywords: 'app library reset', run: function () { OS.registry.open('library', d.id); } },
         { button: 'Open ' + d.title, id: 'appopen', run: function () { OS.registry.open(d.id); } }
       ] }
     ];

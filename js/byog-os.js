@@ -995,6 +995,14 @@
   // What the extra programs get to use. Only this page's code sees it; games run in the sandboxed iframe.
   var api = {
     h: h, btn: btn, svg: svg, ICON: ICON, sfx: sfx, notify: notify, open: openApp,
+    closeWindow: closeWin,
+    // Builds a closed program's window again (Repair). False when it cannot start.
+    rebuild: function (id) {
+      var app = apps[id];
+      if (!app || app.open || id === 'portal' || id === 'music' || !SPECS[id] || !SPECS[id].build) return null;
+      app.body.textContent = ''; app.onOpen = app.onClose = app.onArg = app.beforeClose = null;
+      try { SPECS[id].build(app, api); return true; } catch (e) { app.body.textContent = 'This program could not start.'; return false; }
+    },
     close: function (id, force) { if (apps[id]) closeWin(apps[id], force); },
     get: getSet, set: setSet, watch: function (f) { setWatchers.push(f); },
     sfxOn: function () { return sfxOn; }, setSfx: function (on) { setSfx(on); },
@@ -1174,6 +1182,7 @@
           items.push({ label: isPin ? 'Unpin from Dock' : 'Pin to Dock', fn: function () { if (isPin) OS.launcher.unpin(app.id); else OS.launcher.pin(app.id); } });
         }
         if (OS && OS.settings && OS.settings.hasPage(app.appId || app.id)) items.push({ label: 'Settings for ' + app.title, fn: function () { openApp('settings', 'app:' + (app.appId || app.id)); } });
+        if (OS && OS.library) items.push({ label: 'App info', fn: function () { openApp('library', app.appId || app.id); } });
         showMenu(r.left, r.top - 8 - 150, items, app.title);
       });
       app.dockBtn = b;
@@ -1687,6 +1696,7 @@
         if (fromMin) animate(winEls(app), [{ transform: 'scale(.12)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240, dockPoint(app));
         else animate(winEls(app), [{ transform: 'translateY(10px) scale(.94)', opacity: 0 }, { transform: 'none', opacity: 1 }], 210, framePoint(app));
       }
+      if (OS && OS.grants && OS.grants.wall(app, arg)) return; // something it needs is switched off
       if (arg !== undefined && app.onArg) app.onArg(arg);
     };
     app.dockClick = function () {

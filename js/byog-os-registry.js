@@ -10,6 +10,7 @@
  *   OS.registry.open(id, args?)
  *   OS.registry.defaultForMime(mime) / setDefaultForMime(mime, appId)
  *   OS.registry.chosenFor(type, ext) / choose(typeOrExt, handler)   the person's own choice only, see FILE_TYPES in byog-os-apps.js
+ *   OS.registry.describe(id, fields)   description, tags, version... kept apart from register(), see js/byog-os-library.js
  *   OS.registry.watch(fn)
  *
  * Plain JS, no build step, zero network dependencies.
@@ -22,6 +23,7 @@
   var map = Object.create(null);
   var order = [];
   var watchers = [];
+  var notes = Object.create(null);
   var launcher = null;
 
   var DEFAULT_PINNED = { portal: true, music: true, files: true };
@@ -45,7 +47,7 @@
     var category = raw.category || raw.group || existing.category || 'apps';
     var pinned = raw.pinned !== undefined ? !!raw.pinned
       : (existing.pinned !== undefined ? existing.pinned : !!DEFAULT_PINNED[id]);
-    return {
+    return Object.assign(details(raw, existing), {
       id: id,
       title: String(raw.title || existing.title || id),
       icon: raw.icon !== undefined ? raw.icon : (existing.icon || ''),
@@ -60,14 +62,26 @@
       desktop: raw.desktop !== undefined ? !!raw.desktop : (existing.desktop !== undefined ? existing.desktop : true),
       start: raw.start !== undefined ? !!raw.start : (existing.start !== undefined ? existing.start : true),
       mimeTypes: Array.isArray(raw.mimeTypes) ? raw.mimeTypes.slice() : (existing.mimeTypes ? existing.mimeTypes.slice() : []),
-      capabilities: Array.isArray(raw.capabilities) ? raw.capabilities.slice() : (existing.capabilities ? existing.capabilities.slice() : []),
       settings: Array.isArray(raw.settings) ? raw.settings.slice() : (existing.settings || []), // shown in Settings, see js/byog-os-settings-app.js
       startup: raw.startup !== undefined ? !!raw.startup : !!existing.startup,
       order: typeof raw.order === 'number' ? raw.order : (typeof existing.order === 'number' ? existing.order : null),
       build: typeof raw.build === 'function' ? raw.build : (existing.build || null),
       ready: typeof raw.ready === 'function' ? raw.ready : (existing.ready || null),
       launch: typeof raw.launch === 'function' ? raw.launch : (existing.launch || null)
-    };
+    });
+  }
+
+  // Fields every program has besides what it needs to run. describe() can come before or after register().
+  function describe(id, fields) {
+    notes[id] = Object.assign({}, notes[id], fields);
+    if (map[id]) register({ id: id });
+  }
+  function details(raw, existing) {
+    var n = notes[raw.id.trim()] || {};
+    function pick(k, d) { return raw[k] !== undefined ? raw[k] : n[k] !== undefined ? n[k] : existing[k] !== undefined ? existing[k] : d; }
+    function list(k) { var v = pick(k, []); return Array.isArray(v) ? v.slice() : []; }
+    return { description: String(pick('description', '')), version: String(pick('version', '')), source: String(pick('source', '')), shelf: String(pick('shelf', 'Tools')), tags: list('tags').map(String),
+      capabilities: list('capabilities'), required: list('required'), uses: list('uses'), online: !!pick('online', false), data: pick('data', null) };
   }
 
   function register(descriptor) {
@@ -221,6 +235,7 @@
     setDefaultForMime: setDefaultForMime,
     chosenFor: chosenFor,
     choose: choose,
+    describe: describe,
     watch: watch
   });
 })();
