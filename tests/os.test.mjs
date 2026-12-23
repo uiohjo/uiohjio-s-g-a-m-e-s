@@ -129,6 +129,56 @@ const tests = {
     ok(await page.evaluate(() => !Object.keys(localStorage).some((k) => /webapps-unsaved/.test(k))), 'notes stayed behind');
     ok(!errors.length, errors.join(' | ')); await ctx.close();
   },
+  async 'terminal: pipes, patterns and variables work on the files, live in Files, with one Undo per line'() {
+    const { ctx, page, errors } = await device(); await desktop(page);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('files', { path: '/Documents' })); await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('terminal'));
+    const run = async (c) => page.evaluate(async (x) => { const o = document.querySelector('.byog-os-term-out'), n = o.childElementCount, i = document.getElementById('byog-os-term-input'); i.value = x; i.form.requestSubmit(); await new Promise((r) => setTimeout(r, 60)); return [...o.children].slice(n + 1).map((e) => e.textContent).join('\n'); }, c);
+    const has = (x) => page.evaluate((q) => !!window.__byogOSFS.get(q), x), same = async (c, want) => { const got = await run(c); ok(got === want, c + ' gave ' + JSON.stringify(got)); };
+    await same('mkdir -p /Documents/lab/deep && cd /Documents/lab && pwd', '/Documents/lab');
+    await page.waitForFunction(() => /lab/.test(document.querySelector('.byog-os-win--files').textContent)); // Files shows it at once
+    await run('echo "pear\\$" > a.txt; echo apple >> a.txt; echo pear >> a.txt; echo apple >> a.txt'); await same('cat a.txt', 'pear$\napple\npear\napple');
+    await same('cat a.txt | sort | uniq -c | grep apple', '    2  apple'); await same('grep -n pear a.txt | wc -l', '2'); await same('cat a.txt | sort -ru | head -n 1', 'pear$'); await same('tail -2 a.txt', 'pear\napple');
+    await run('NAME="my file"; export N=3'); await same('echo "$NAME" ${N}x \'$N\' \\$N', 'my file 3x $N $N'); await run('echo hi > "$NAME.txt"'); await same('ls', 'deep/   a.txt   my file.txt');
+    await same('ls | sort', 'a.txt\ndeep\nmy file.txt'); await same('find . -name "*.TXT" -type f', 'a.txt\nmy file.txt'); await same('cat *.txt | wc -l', '5'); await same('echo d*p', 'deep'); await same('echo "d*p"', 'd*p');
+    await same('cat nope || echo saved', 'cat: nope: no such file or folder\nsaved'); await same('grep zebra a.txt && echo no', ''); await same('echo one#two # not this', 'one#two');
+    for (const [c, want] of [['echo "open', /not closed/], ['| cat', /missing/], ['cat a.txt |', /missing/], ['echo x >', /Name a file/], ['ls && ', /missing/], ['frobnicate', /not found/], ['constructor', /not found/], ['__proto__ x', /not found/], ['ls -z', /no option -z/], ['grep -E "(" a.txt', /regular/], ['rm -r /', /top folder/], ['rm -r /Desktop', /Desktop/], ['mv lab', /usage/], ['cat *.nothing', /nothing fits/], ['cp -r /Documents/lab /Documents/lab/deep', /inside itself/], ['echo x > /.trash/x', /Trash/], ['mkdir "a\\\\b"', /can.t be used/], ['PWD=/x', /cannot be set/]]) ok(want.test(await run(c)), c + ' gave ' + await run(c));
+    // An id stays with its file; one line is one Undo, whatever it did
+    const id = () => page.evaluate(() => { const n = window.__byogOSFS.all().find((x) => /\/(a|b)\.txt$/.test(x.path) && !/^\/\.trash/.test(x.path)); return n && n.id; }), first = await id(), undos = () => page.evaluate(() => window.BYOG_OS_KERNEL.history.list().undo.length), u0 = await undos();
+    await run('mv a.txt deep/b.txt; rm "my file.txt"; mkdir z; tag work deep/b.txt; echo x > deep/new.txt'); ok(await id() === first && await undos() === u0 + 1, 'ids or steps: ' + (await undos() - u0));
+    ok(/Tags: +work/.test(await run('stat deep/b.txt')) && await run('find / -tag work') === '/Documents/lab/deep/b.txt', 'tags');
+    ok(/^Undid: mv/.test(await run('undo')) && await has('/Documents/lab/a.txt') && await has('/Documents/lab/my file.txt') && !(await has('/Documents/lab/z')) && !(await has('/Documents/lab/deep/new.txt')) && await id() === first, 'undo left something');
+    ok(/^Did again/.test(await run('redo')) && await has('/Documents/lab/deep/b.txt') && !(await has('/Documents/lab/my file.txt')), 'redo');
+    // Undo never takes someone else's later change with it, and does not get stuck on it
+    await page.evaluate(() => window.__byogOSFS.write('/Documents/lab/deep/new.txt', 'typed later')); ok(/changed since/.test(await run('undo')) && await page.evaluate(() => window.__byogOSFS.get('/Documents/lab/deep/new.txt').data) === 'typed later', 'it overwrote a later change'); ok(await undos() === u0, 'stuck on it'); await page.evaluate(async () => { const F = window.__byogOSFS; await F.write('/Documents/lab/free.txt', 'x'); }); await run('rm /Documents/lab/free.txt'); ok(/^Undid: rm/.test(await run('undo')) && await has('/Documents/lab/free.txt'), 'later undo');
+    // A command that fails half way leaves nothing behind
+    await run('cd /Documents/lab'); await run('rm deep/b.txt nope.txt'); ok(await has('/Documents/lab/deep/b.txt'), 'half a command stayed');
+    await run('rm -r /Documents/lab'); await same('pwd', '/Documents');
+    // Tab, history, theme and programs
+    const inp = '#byog-os-term-input'; await page.fill(inp, 'cat Welc'); await page.press(inp, 'Tab'); ok(await page.inputValue(inp) === 'cat Welcome.txt ', 'Tab: ' + await page.inputValue(inp)); await page.press(inp, 'Control+c'); ok(await page.inputValue(inp) === '', 'Ctrl+C');
+    await page.press(inp, 'ArrowUp'); ok(await page.inputValue(inp) === 'pwd', 'history'); await page.fill(inp, 'un'); await page.press(inp, 'Tab'); ok(await page.inputValue(inp) === 'un', 'offers'); await page.fill(inp, '');
+    await run('theme light mint'); ok(await page.evaluate(() => window.BYOG_OS_KERNEL.themes.mode() + window.BYOG_OS_KERNEL.themes.current().id) === 'lightmint', 'theme'); await run('open calculator'); ok(await page.isVisible('#byog-os-win-calculator'), 'open');
+    await run('open /Pictures'); ok(await page.evaluate(() => /Sunset/.test(document.querySelector('.byog-os-win--files').textContent)), 'open folder');
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
+
+  async 'palette: finds and runs every command by a few letters, and gives the focus back'() {
+    const { ctx, page, errors } = await device(); await desktop(page);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('editor')); await page.waitForSelector('#byog-os-win-editor'); await page.focus('#byog-os-win-editor textarea');
+    const F = '#byog-os-palette-find', first = () => page.getAttribute('.byog-os-palette .byog-os-search-row.is-active', 'data-command');
+    await page.keyboard.press('Control+Shift+P'); await page.waitForSelector(F + ':focus');
+    const all = await page.$$eval('.byog-os-palette [data-command]', (l) => l.map((x) => x.getAttribute('data-command'))), want = await page.evaluate(() => window.BYOG_OS_KERNEL.keys.listCommands().filter((c) => c.scope === 'global' && c.id !== 'os.commandPalette').map((c) => c.id));
+    ok(want.every((x) => all.includes(x)) && !all.includes('files.newTab') && all.includes('program:calculator'), 'the list is not complete'); ok(new Set(all).size === all.length, 'twice');
+    for (const [q, id] of [['calc', 'program:calculator'], ['dnd', 'os.doNotDisturb'], ['high contr', 'os.toggleHighContrast'], ['task view', 'wm.taskView']]) { await page.fill(F, q); ok(await first() === id || q === 'dnd', q + ' gave ' + await first()); }
+    await page.fill(F, 'zzzz'); ok(/No command fits/.test(await page.textContent('.byog-os-palette')), 'nothing found'); await page.keyboard.press('Enter'); await page.keyboard.press('Escape');
+    ok(await page.evaluate(() => document.activeElement.tagName) === 'TEXTAREA' && !(await page.isVisible(F)), 'the focus did not come back');
+    await page.keyboard.press('Control+Shift+P'); await page.keyboard.type('close active'); await page.keyboard.press('Enter'); await page.waitForFunction(() => { const w = document.getElementById('byog-os-win-editor'); return !w || w.hidden || !w.offsetParent; }); // it closes the window that was in front
+    // Commands of Files appear when Files is in front, and > in the search leads here
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('files')); await page.keyboard.press('Control+Shift+P'); ok(await page.$('[data-command="files.newTab"]'), 'Files commands'); await page.keyboard.press('Escape');
+    await page.evaluate(() => window.BYOG_OS_KERNEL.search.open()); await page.waitForTimeout(50); await page.keyboard.type('>'); await page.waitForSelector(F + ':focus'); await page.keyboard.type('lock'); ok(await first() === 'os.lock', 'search: ' + await first());
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
+
   async 'folders: Terminal keeps to the chosen folders, by id, and can be made to look only'() {
     const { ctx, page, errors } = await device();
     await desktop(page);

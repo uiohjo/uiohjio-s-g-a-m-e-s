@@ -189,6 +189,7 @@
         return { ok: true, label: entry.label };
       }, function (err) {
         undoStack.push(entry);
+        if (err && err.stale) undoStack.pop(); // the files changed since: it would block everything before it
         historyBusy = false;
         emitHistory();
         return { ok: false, label: entry.label, error: err && err.message ? err.message : String(err) };
@@ -210,6 +211,7 @@
         return { ok: true, label: entry.label };
       }, function (err) {
         redoStack.push(entry);
+        if (err && err.stale) redoStack.pop();
         historyBusy = false;
         emitHistory();
         return { ok: false, label: entry.label, error: err && err.message ? err.message : String(err) };
@@ -418,6 +420,151 @@
       }
       return dst;
     });
+  }
+
+  // ======================= Drafts: many changes, one step, one Undo (M10) =======================
+  // Terminal, file scripts and batch jobs change a draft first. changes() says what would happen; commit() does it
+  // all at once or not at all, and leaves one entry in the history. Nodes keep their ids when they move.
+  // guard: OS.security.guardFS(app), when the draft belongs to a program with folder limits.
+  function newId() {
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+    return 'fs-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  }
+  function sameNode(a, b) { return a === b || !!a && !!b && a.id === b.id && a.type === b.type && a.data === b.data && JSON.stringify(a.meta || {}) === JSON.stringify(b.meta || {}); }
+  function staleError(p) { var e = new Error('\u201c' + base(p) + '\u201d has changed since, so this was left alone.'); e.stale = true; return e; }
+
+  function draft(FS, guard) {
+    var was = Object.create(null), nodes = Object.create(null), log = [];
+    FS.all().forEach(function (n) { was[n.path] = nodes[n.path] = n; });
+    function look(p) { if (guard) guard.need(p); }
+    function change(p) {
+      if (guard) guard.need(p, true);
+      if (isTrashPath(p)) throw new Error('Use Files to change what is in Trash.');
+    }
+    function set(p, n) { log.push([p, nodes[p]]); if (n) nodes[p] = n; else delete nodes[p]; }
+    function under(p) { var pre = p + '/'; return Object.keys(nodes).filter(function (k) { return k === p || k.indexOf(pre) === 0; }); }
+    function spot(p) { // where something new may go
+      var name = base(p), up = nodes[parent(p)];
+      if (p === '/' || !name || /[\/\\\x00-\x1f]/.test(name) || name.length > 120) throw new Error('That name can\u2019t be used. Avoid slashes and keep it short.');
+      if (!up || up.type !== 'dir') throw new Error('No such folder: ' + parent(p));
+    }
+    function copyOf(n, over) { var m = {}; for (var k in n) m[k] = k === 'meta' ? cloneMetaObj(n.meta) : n[k]; for (var o in over) m[o] = over[o]; if (m.meta && !Object.keys(m.meta).length) delete m.meta; return m; }
+    function source(p) {
+      if (!nodes[p]) throw new Error(base(p) + ': no such file or folder');
+      if (p === '/' || p === '/Desktop') throw new Error((p === '/' ? 'The top folder' : 'The Desktop location') + ' can\u2019t be moved or removed.');
+    }
+    function put(a, b, keep) {
+      if (nodes[b] && nodes[b].type === 'dir') b = norm(base(a), b);
+      if (keep) { if (guard) guard.inside(a); if (!nodes[a]) throw new Error(base(a) + ': no such file or folder'); if (a === '/') throw new Error('The top folder can\u2019t be copied.'); if (isTrashPath(a)) throw new Error('Restore it from Trash first.'); }
+      else { change(a); source(a); }
+      change(b);
+      if (a === b) return b;
+      if (b.indexOf(a + '/') === 0) throw new Error('A folder can\u2019t go inside itself.');
+      if (nodes[b]) throw new Error(base(b) + ' already exists.');
+      spot(b);
+      var t = Date.now(), list = under(a).map(function (k) { return [k, b + k.slice(a.length), nodes[k]]; });
+      if (!keep) list.forEach(function (x) { set(x[0], null); });
+      list.forEach(function (x) { set(x[1], copyOf(x[2], keep ? { path: x[1], mtime: t, id: newId() } : { path: x[1], mtime: t })); });
+      return b;
+    }
+    var D = {
+      get: function (p) { look(p); return nodes[p] || null; },
+      exists: function (p) { return !!D.get(p); },
+      list: function (p) {
+        look(p);
+        var pre = p === '/' ? '/' : p + '/';
+        return Object.keys(nodes).filter(function (k) { return k !== p && k !== '/.trash' && k.indexOf(pre) === 0 && k.slice(pre.length).indexOf('/') === -1 && (!guard || guard.sees(k)); })
+          .map(function (k) { return nodes[k]; })
+          .sort(function (a, b) { return (a.type === b.type ? 0 : a.type === 'dir' ? -1 : 1) || base(a.path).localeCompare(base(b.path), undefined, { numeric: true, sensitivity: 'base' }); });
+      },
+      walk: function (p, fn) { D.list(p).forEach(function (n) { fn(n); if (n.type === 'dir') D.walk(n.path, fn); }); },
+      mkdir: function (p, parents) {
+        change(p);
+        if (nodes[p]) { if (parents && nodes[p].type === 'dir') return nodes[p]; throw new Error(base(p) + ' already exists.'); }
+        if (parents && parent(p) !== '/' && !nodes[parent(p)]) D.mkdir(parent(p), true);
+        spot(p);
+        var n = { id: newId(), path: p, type: 'dir', mtime: Date.now() }; set(p, n); return n;
+      },
+      write: function (p, data, mime) {
+        change(p);
+        var o = nodes[p];
+        if (o && o.type === 'dir') throw new Error(base(p) + ' is a folder.');
+        spot(p);
+        data = String(data == null ? '' : data);
+        if (data.length > FS.maxSize) throw new Error('That file is too big (the limit is about 64 MB).');
+        var n = { id: o ? o.id : newId(), path: p, type: 'file', mime: mime || o && o.mime || (/^data:/.test(data) ? data.slice(5, data.indexOf(';')) : 'text/plain'), data: data, mtime: Date.now() };
+        if (o && o.meta) { n.meta = cloneMetaObj(o.meta); }
+        set(p, n); return n;
+      },
+      move: function (a, b) { return put(a, b, false); },
+      copy: function (a, b) { return put(a, b, true); },
+      trash: function (p) {
+        change(p); source(p);
+        var t = Date.now(), slot = '/.trash/' + newId() + '__' + base(p), list = under(p).map(function (k) { return [k, slot + k.slice(p.length), nodes[k]]; });
+        if (!nodes['/.trash']) set('/.trash', { id: newId(), path: '/.trash', type: 'dir', mtime: t });
+        list.forEach(function (x) { set(x[0], null); });
+        list.forEach(function (x) {
+          var m = copyOf(x[2], { path: x[1] });
+          if (x[0] === p) m.meta = Object.assign(cloneMetaObj(m.meta), { trashedAt: t, origPath: p });
+          set(x[1], m);
+        });
+      },
+      tag: function (p, add, remove) {
+        change(p); if (!nodes[p]) throw new Error(base(p) + ': no such file or folder');
+        var m = cloneMetaObj(nodes[p].meta), gone = normalizeTags(remove).map(function (x) { return x.toLowerCase(); });
+        m.tags = normalizeTags((m.tags || []).concat(normalizeTags(add))).filter(function (x) { return gone.indexOf(x.toLowerCase()) === -1; });
+        if (!m.tags.length) delete m.tags;
+        set(p, copyOf(nodes[p], { meta: m }));
+      },
+      free: function (p) { // the same name, or the next one that is not taken
+        if (!nodes[p]) return p;
+        var b = base(p), dot = b.lastIndexOf('.'), stem = dot > 0 ? b.slice(0, dot) : b, x = dot > 0 ? b.slice(dot) : '';
+        for (var i = 2; ; i++) { var c = norm(stem + ' (' + i + ')' + x, parent(p)); if (!nodes[c]) return c; }
+      },
+      mark: function () { return log.length; },
+      rollback: function (m) { while (log.length > m) { var x = log.pop(); if (x[1]) nodes[x[0]] = x[1]; else delete nodes[x[0]]; } },
+      touched: function () {
+        var seen = Object.create(null);
+        log.forEach(function (x) { seen[x[0]] = 1; });
+        return Object.keys(seen).filter(function (p) { return !sameNode(was[p] || null, nodes[p] || null); });
+      },
+      // [{ what: 'new' | 'change' | 'move' | 'trash' | 'tags', path, to, dir }]; what is inside a moved or new folder is not listed again
+      changes: function () {
+        var ids = Object.create(null), out = [], t = D.touched();
+        t.forEach(function (p) { if (was[p]) ids[was[p].id] = p; });
+        t.forEach(function (p) {
+          var n = nodes[p]; if (!n || p === '/.trash') return;
+          var from = ids[n.id], up = parent(p), upFrom = nodes[up] && ids[nodes[up].id];
+          if (from === undefined) { out.push({ what: 'new', path: p, dir: n.type === 'dir' }); return; }
+          if (from !== p) {
+            if (upFrom === undefined || upFrom === up || norm(base(p), upFrom) !== from) out.push(isTrashPath(p) ? { what: 'trash', path: from, dir: n.type === 'dir' } : { what: 'move', path: from, to: p, dir: n.type === 'dir' });
+            if (was[from].data !== n.data) out.push({ what: 'change', path: p });
+          } else out.push({ what: was[p].data !== n.data ? 'change' : 'tags', path: p, dir: n.type === 'dir' });
+        });
+        return out.sort(function (a, b) { return a.path < b.path ? -1 : a.path > b.path ? 1 : 0; });
+      },
+      commit: function (label) {
+        var list = D.touched(), changes = D.changes(), before = {}, after = {};
+        if (!list.length) return Promise.resolve([]);
+        list.forEach(function (p) { before[p] = was[p] || null; after[p] = nodes[p] || null; });
+        function go(from, to) {
+          for (var i = 0; i < list.length; i++) {
+            var p = list[i], live = FS.get(p);
+            if (!sameNode(live, from[p])) return Promise.reject(staleError(p));
+            if (live && live.type === 'dir' && !to[p]) { // something else was put in a folder that would go
+              var other = FS.list(p).filter(function (n) { return !(n.path in to); })[0]; if (other) return Promise.reject(staleError(p));
+            }
+            if (to[p]) { var up = parent(p); if (up !== p && !(up in to ? to[up] : FS.get(up))) return Promise.reject(staleError(p)); }
+          }
+          return FS.commit(list.filter(function (p) { return to[p]; }).map(function (p) { return to[p]; }), list.filter(function (p) { return !to[p]; }));
+        }
+        return go(before, after).then(function () {
+          history.push({ label: String(label || 'File changes').slice(0, 80), undo: function () { return go(after, before); }, redo: function () { return go(before, after); } });
+          return changes;
+        });
+      }
+    };
+    return D;
   }
 
   // ======================= Metadata: Tags, Color Labels, Icons (B2, B13) =======================
@@ -1377,6 +1524,7 @@
     formatLocation: formatLocation,
     loadPrefs: loadPrefs,
     savePrefs: savePrefs,
+    draft: draft,
     // M4 additive API
     isTrashPath: isTrashPath,
     history: history,

@@ -350,6 +350,7 @@
       refuse(p, write && checkPermission(id, 'files', { path: p }));
     }
     return {
+      sees: on, need: need, inside: inside, // the questions on their own, for drafts (js/byog-os-files-ops.js)
       get: function (p) { need(p); return F.get(p); },
       list: function (p) { need(p); return F.list(p).filter(function (n) { return on(n.path); }); },
       write: function (p, d, m) { need(p, true); return F.write(p, d, m); }, create: function (p, d, m) { need(p, true); return F.create(p, d, m); }, mkdir: function (p) { need(p, true); return F.mkdir(p); },

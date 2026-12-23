@@ -299,6 +299,9 @@
       seedList(function (n) { n.mtime = t; nodes.push(n); });
       return commitNodes(nodes, Object.keys(fs).filter(function (p) { return !nodes.some(function (n) { return n.path === p; }); }));
     },
+    // Several changes at once, all or none. Only for the drafts in js/byog-os-files-ops.js, which check names, folders and sizes.
+    commit: function (puts, dels) { return commitNodes(puts, dels); },
+    maxSize: MAX_STORED,
     persistent: function () { return fsPersist; },
     version: 2,
     isTrashed: isTrashedPath,
@@ -1700,127 +1703,6 @@
       app.onClose = function () { cur = -1; dropFilm(); };
       FS.watch(function () { if (app.open) { var p = list[cur] && list[cur].path; collect(); cur = p ? list.findIndex(function (n) { return n.path === p; }) : -1; render(); } });
       FS.ready(render);
-    }
-  });
-
-  // ======================= Terminal =======================
-  registerApp({
-    id: 'terminal', title: 'Terminal', icon: IC.terminal, w: 680, h: 420,
-    settings: [{ key: 'terminal.textSize', label: 'Text size', min: 70, max: 220, step: 10, unit: '%', keywords: 'font zoom' }],
-    keywords: 'command line shell console prompt cli',
-    build: function (app, api) {
-      A = api;
-      var cwd = '/', hist = [], hi = 0;
-      var SEC = window.BYOG_OS_KERNEL.security, FS = SEC.guardFS('terminal'); // only what the person lets Terminal use
-      var root = el('div', 'byog-os-app byog-os-term');
-      var out = el('div', 'byog-os-term-out'); out.setAttribute('role', 'log'); out.setAttribute('aria-live', 'polite');
-      var line = el('form', 'byog-os-term-line');
-      var ps = el('span', 'byog-os-term-ps');
-      var inp = el('input', 'byog-os-term-in'); inp.id = 'byog-os-term-input'; inp.autocomplete = 'off'; inp.spellcheck = false; inp.setAttribute('aria-label', 'Command'); inp.setAttribute('autocapitalize', 'off');
-      line.appendChild(ps); line.appendChild(inp);
-      root.appendChild(out); root.appendChild(line);
-      var P = window.BYOG_OS_KERNEL.prefs, size = function () { out.style.zoom = line.style.zoom = P.get('terminal.textSize') / 100; };
-      P.watch('terminal.textSize', size); size();
-      app.body.appendChild(root);
-      root.addEventListener('click', function () { if (!window.getSelection || !String(window.getSelection())) inp.focus(); });
-      function who() { var u = api.user(); return u && u.username ? String(u.username) : 'guest'; }
-      function prompt() { return who() + '@uiohjo:' + (cwd === '/' ? '~' : '~' + cwd) + '$'; }
-      function print(t, cls) { var d = el('div', 'byog-os-term-row' + (cls ? ' ' + cls : ''), t); out.appendChild(d); out.scrollTop = out.scrollHeight; }
-      function paintPs() { ps.textContent = prompt() + ' '; }
-      function need(a, n, usage) { if (a.length < n) throw new Error('usage: ' + usage); }
-      function dir(p) { var n = FS.get(p); if (!n) throw new Error(base(p) + ': no such file or folder'); return n; }
-      var CMDS = {
-        help: ['help', 'list the commands', function () {
-          Object.keys(CMDS).forEach(function (k) { print('  ' + (CMDS[k][0] + '                    ').slice(0, 22) + CMDS[k][1]); });
-          print('Files are the same ones the Files program shows. This is a pretend shell; nothing runs on your computer.');
-        }],
-        ls: ['ls [folder]', 'list a folder', function (a) {
-          var p = norm(a[0] || '.', cwd), n = dir(p);
-          if (n.type !== 'dir') { print(base(p)); return; }
-          var l = FS.list(p);
-          if (!l.length) return;
-          print(l.map(function (x) { return base(x.path) + (x.type === 'dir' ? '/' : ''); }).join('   '));
-        }],
-        cd: ['cd [folder]', 'change folder', function (a) { var p = norm(a[0] || '~', cwd), n = dir(p); if (n.type !== 'dir') throw new Error(base(p) + ': not a folder'); cwd = p; }],
-        pwd: ['pwd', 'show the current folder', function () { print(cwd); }],
-        cat: ['cat <file>', 'show a text file', function (a) {
-          need(a, 1, 'cat <file>'); var n = dir(norm(a[0], cwd));
-          if (n.type === 'dir') throw new Error(a[0] + ': is a folder');
-          if (/^data:/.test(n.data || '')) throw new Error(a[0] + ': not a text file (try: open ' + a[0] + ')');
-          String(n.data || '').split('\n').forEach(function (l) { print(l); });
-        }],
-        echo: ['echo <text> [> file]', 'print text, or write it to a file', function (a, raw) {
-          var m = raw.match(/^(.*?)(>>?)\s*(\S+)\s*$/);
-          if (!m) { print(raw); return; }
-          var p = norm(m[3], cwd), prev = FS.get(p), text = m[1].replace(/^\s*["']?|["']?\s*$/g, '');
-          return FS.write(p, (m[2] === '>>' && prev && prev.data && !/^data:/.test(prev.data) ? prev.data + '\n' : '') + text, 'text/plain');
-        }],
-        touch: ['touch <file>', 'make an empty file', function (a) { need(a, 1, 'touch <file>'); return Promise.all(a.map(function (x) { var p = norm(x, cwd); return !FS.get(p) ? FS.create(p, '', 'text/plain') : Promise.resolve(); })); }],
-        mkdir: ['mkdir <folder>', 'make a folder', function (a) { need(a, 1, 'mkdir <folder>'); return Promise.all(a.map(function (x) { return FS.mkdir(norm(x, cwd)); })); }],
-        rm: ['rm [-r] <path>', 'delete a file (-r for folders)', function (a) {
-          var r = a[0] === '-r' || a[0] === '-rf'; if (r) a = a.slice(1);
-          need(a, 1, 'rm [-r] <path>');
-          return Promise.all(a.map(function (x) { var p = norm(x, cwd), n = dir(p); if (n.type === 'dir' && !r) throw new Error(x + ': is a folder (use rm -r)'); return FS.remove(p, true).then(function () { if (cwd === p || cwd.indexOf(p + '/') === 0) cwd = parent(p); }); }));
-        }],
-        mv: ['mv <from> <to>', 'move or rename', function (a) { need(a, 2, 'mv <from> <to>'); return FS.move(norm(a[0], cwd), norm(a[1], cwd)); }],
-        cp: ['cp <from> <to>', 'copy', function (a) { need(a, 2, 'cp <from> <to>'); return FS.move(norm(a[0], cwd), norm(a[1], cwd), true); }],
-        tree: ['tree', 'show folders and files below here', function () {
-          (function walk(p, pad) { FS.list(p).forEach(function (n) { print(pad + base(n.path) + (n.type === 'dir' ? '/' : '')); if (n.type === 'dir') walk(n.path, pad + '  '); }); })(cwd, '');
-        }],
-        open: ['open <file|program>', 'open a file or a program', function (a) {
-          need(a, 1, 'open <file|program>');
-          var p = norm(a[0], cwd), n = null, no = null;
-          try { n = FS.get(p); } catch (e) { no = e; }
-          if (n) { openNode(n); return; }
-          var q = a.join(' ').toLowerCase(), hit = api.programs().filter(function (x) { return x.id === q || x.title.toLowerCase() === q || x.title.toLowerCase().split(' ')[0] === q; })[0];
-          if (!hit) throw no || new Error(a[0] + ': no such file or program');
-          if (!SEC.checkPermission('terminal', 'automation')) throw new Error('Terminal may not open programs (see its page in App Library)');
-          api.open(hit.id);
-        }],
-        edit: ['edit <file>', 'open a file in Text Editor', function (a) { need(a, 1, 'edit <file>'); var p = norm(a[0], cwd); return (!FS.get(p) ? FS.create(p, '', 'text/plain') : Promise.resolve()).then(function () { api.open('editor', { path: p }); }); }],
-        date: ['date', 'show the date and time', function () { print(new Date().toString()); }],
-        whoami: ['whoami', 'show who is signed in', function () { print(who()); }],
-        uname: ['uname', 'show the system name', function () { print('Uiohjo OS (browser desktop) on ' + (navigator.platform || 'the web')); }],
-        history: ['history', 'show earlier commands', function () { hist.forEach(function (c, i) { print('  ' + (i + 1) + '  ' + c); }); }],
-        clear: ['clear', 'clear the screen', function () { out.textContent = ''; }]
-      };
-      function run(raw) {
-        raw = raw.trim();
-        print(prompt() + ' ' + raw, 'is-cmd');
-        if (!raw) return;
-        hist.push(raw); if (hist.length > 100) hist.shift(); hi = hist.length;
-        var sp = raw.indexOf(' '), cmd = (sp < 0 ? raw : raw.slice(0, sp)).toLowerCase(), rest = sp < 0 ? '' : raw.slice(sp + 1).trim();
-        var args = (rest.match(/"[^"]*"|'[^']*'|\S+/g) || []).map(function (x) { return x.replace(/^["']|["']$/g, ''); });
-        var c = CMDS[cmd];
-        if (!c) { print(cmd + ': command not found. Type help for the list.', 'is-err'); return; }
-        try { Promise.resolve(c[2](args, rest)).then(paintPs).catch(function (e) { print(cmd + ': ' + (e && e.message ? e.message : e), 'is-err'); paintPs(); }); }
-        catch (e) { print(cmd + ': ' + (e && e.message ? e.message : e), 'is-err'); paintPs(); }
-      }
-      line.addEventListener('submit', function (e) { e.preventDefault(); var v = inp.value; inp.value = ''; run(v); paintPs(); });
-      inp.addEventListener('keydown', function (e) {
-        if (e.key === 'ArrowUp') { e.preventDefault(); if (hi > 0) { hi--; inp.value = hist[hi]; } }
-        else if (e.key === 'ArrowDown') { e.preventDefault(); if (hi < hist.length) { hi++; inp.value = hist[hi] || ''; } }
-        else if (e.key === 'Tab') {
-          e.preventDefault();
-          var parts = inp.value.split(' '), last = parts[parts.length - 1];
-          if (parts.length === 1) { var cm = Object.keys(CMDS).filter(function (k) { return k.indexOf(last) === 0; }); if (cm.length === 1) inp.value = cm[0] + ' '; else if (cm.length) print(cm.join('   ')); return; }
-          var d = last.lastIndexOf('/'), dirp = norm(d >= 0 ? last.slice(0, d + 1) || '/' : '.', cwd), pre = d >= 0 ? last.slice(d + 1) : last;
-          var m = [];
-          try { if (FS.get(dirp)) m = FS.list(dirp).filter(function (n) { return base(n.path).toLowerCase().indexOf(pre.toLowerCase()) === 0; }); } catch (x) {} // a folder Terminal may not use
-          if (m.length === 1) { parts[parts.length - 1] = (d >= 0 ? last.slice(0, d + 1) : '') + base(m[0].path) + (m[0].type === 'dir' ? '/' : ''); inp.value = parts.join(' '); }
-          else if (m.length) print(m.map(function (n) { return base(n.path); }).join('   '));
-        }
-        else if (e.key.toLowerCase() === 'l' && e.ctrlKey) { e.preventDefault(); out.textContent = ''; }
-      });
-      app.onArg = function () {};
-      var greeted = false;
-      var oldLaunch = app.launch;
-      app.onOpen = function () {
-        if (!greeted) { greeted = true; print('Uiohjo OS terminal. Type help to see the commands.'); }
-        paintPs(); setTimeout(function () { inp.focus({ preventScroll: true }); }, 0);
-      };
-      paintPs();
-      app._run = run; // used by the local tests only
     }
   });
 

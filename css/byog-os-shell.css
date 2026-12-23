@@ -648,3 +648,9 @@ body.byog-os .byog-os-search-meta {
   color: var(--os-muted);
   border-top: 1px solid rgba(var(--os-ink), 0.08);
 }
+
+/* Command palette (M10): the search box with one list */
+body.byog-os .byog-os-palette .byog-os-search-modal { width: min(620px, 94vw); }
+body.byog-os .byog-os-palette .byog-os-search-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px; }
+body.byog-os .byog-os-palette .byog-os-search-row-text { flex: 1 1 auto; }
+body.byog-os .byog-os-palette-keys { flex: 0 0 auto; font-family: inherit; font-size: 11px; color: var(--os-text); border: 1px solid rgba(var(--os-ink), 0.25); border-radius: 4px; padding: 1px 6px; }

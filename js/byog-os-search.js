@@ -728,6 +728,7 @@
     });
 
     inputEl.addEventListener('input', function () {
+      if (/^\s*>/.test(inputEl.value) && OS.palette) { var rest = inputEl.value.replace(/^\s*>\s*/, ''); inputEl.value = ''; OS.palette.open(rest); return; } // > is for commands
       activeIndex = 0;
       renderResults();
     });

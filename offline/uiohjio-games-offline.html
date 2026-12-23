@@ -7398,6 +7398,12 @@ body.byog-os .byog-os-search-meta {
   border-top: 1px solid rgba(var(--os-ink), 0.08);
 }
 
+/* Command palette (M10): the search box with one list */
+body.byog-os .byog-os-palette .byog-os-search-modal { width: min(620px, 94vw); }
+body.byog-os .byog-os-palette .byog-os-search-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 8px; }
+body.byog-os .byog-os-palette .byog-os-search-row-text { flex: 1 1 auto; }
+body.byog-os .byog-os-palette-keys { flex: 0 0 auto; font-family: inherit; font-size: 11px; color: var(--os-text); border: 1px solid rgba(var(--os-ink), 0.25); border-radius: 4px; padding: 1px 6px; }
+
 </style>
   <style data-src="css/byog-os-notify.css">
 /* Uiohjo OS — Notification center, pop-ups and their settings (Milestone 7, js/byog-os-notify.js).
@@ -7911,6 +7917,8 @@ body.byog-os .byog-os-quick-look[aria-pressed="true"] { background: var(--os-acc
   
   
 
+  
+  
   
   
   
@@ -16227,7 +16235,7 @@ window.addEventListener('DOMContentLoaded', () => {
   var OS = window.BYOG_OS_KERNEL = window.BYOG_OS_KERNEL || {};
   if (OS.time || !OS.prefs) return;
   var P = OS.prefs;
-  OS.version = Object.freeze({ os: '2.9', build: 'v23' }); // 2.<milestone>
+  OS.version = Object.freeze({ os: '2.10', build: 'v24' }); // 2.<milestone>
   function goodLocale(v) { try { return v === '' || Intl.getCanonicalLocales(v).length === 1; } catch (e) { return false; } }
   function goodZone(v) { try { return v === '' || !!new Intl.DateTimeFormat('en', { timeZone: v }); } catch (e) { return false; } }
 
@@ -16912,6 +16920,7 @@ window.addEventListener('DOMContentLoaded', () => {
     resetAllBindings: resetAllBindings,
     execute: execute,
     setContextProvider: setContextProvider,
+    context: function () { return contextProvider ? contextProvider() : { scope: 'desktop' }; },
     setPaused: setPaused
   });
 })();
@@ -22034,6 +22043,7 @@ window.addEventListener('DOMContentLoaded', () => {
     });
 
     inputEl.addEventListener('input', function () {
+      if (/^\s*>/.test(inputEl.value) && OS.palette) { var rest = inputEl.value.replace(/^\s*>\s*/, ''); inputEl.value = ''; OS.palette.open(rest); return; } // > is for commands
       activeIndex = 0;
       renderResults();
     });
@@ -23903,6 +23913,7 @@ window.addEventListener('DOMContentLoaded', () => {
         return { ok: true, label: entry.label };
       }, function (err) {
         undoStack.push(entry);
+        if (err && err.stale) undoStack.pop(); // the files changed since: it would block everything before it
         historyBusy = false;
         emitHistory();
         return { ok: false, label: entry.label, error: err && err.message ? err.message : String(err) };
@@ -23924,6 +23935,7 @@ window.addEventListener('DOMContentLoaded', () => {
         return { ok: true, label: entry.label };
       }, function (err) {
         redoStack.push(entry);
+        if (err && err.stale) redoStack.pop();
         historyBusy = false;
         emitHistory();
         return { ok: false, label: entry.label, error: err && err.message ? err.message : String(err) };
@@ -24132,6 +24144,151 @@ window.addEventListener('DOMContentLoaded', () => {
       }
       return dst;
     });
+  }
+
+  // ======================= Drafts: many changes, one step, one Undo (M10) =======================
+  // Terminal, file scripts and batch jobs change a draft first. changes() says what would happen; commit() does it
+  // all at once or not at all, and leaves one entry in the history. Nodes keep their ids when they move.
+  // guard: OS.security.guardFS(app), when the draft belongs to a program with folder limits.
+  function newId() {
+    try { if (window.crypto && crypto.randomUUID) return crypto.randomUUID(); } catch (e) {}
+    return 'fs-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+  }
+  function sameNode(a, b) { return a === b || !!a && !!b && a.id === b.id && a.type === b.type && a.data === b.data && JSON.stringify(a.meta || {}) === JSON.stringify(b.meta || {}); }
+  function staleError(p) { var e = new Error('\u201c' + base(p) + '\u201d has changed since, so this was left alone.'); e.stale = true; return e; }
+
+  function draft(FS, guard) {
+    var was = Object.create(null), nodes = Object.create(null), log = [];
+    FS.all().forEach(function (n) { was[n.path] = nodes[n.path] = n; });
+    function look(p) { if (guard) guard.need(p); }
+    function change(p) {
+      if (guard) guard.need(p, true);
+      if (isTrashPath(p)) throw new Error('Use Files to change what is in Trash.');
+    }
+    function set(p, n) { log.push([p, nodes[p]]); if (n) nodes[p] = n; else delete nodes[p]; }
+    function under(p) { var pre = p + '/'; return Object.keys(nodes).filter(function (k) { return k === p || k.indexOf(pre) === 0; }); }
+    function spot(p) { // where something new may go
+      var name = base(p), up = nodes[parent(p)];
+      if (p === '/' || !name || /[\/\\\x00-\x1f]/.test(name) || name.length > 120) throw new Error('That name can\u2019t be used. Avoid slashes and keep it short.');
+      if (!up || up.type !== 'dir') throw new Error('No such folder: ' + parent(p));
+    }
+    function copyOf(n, over) { var m = {}; for (var k in n) m[k] = k === 'meta' ? cloneMetaObj(n.meta) : n[k]; for (var o in over) m[o] = over[o]; if (m.meta && !Object.keys(m.meta).length) delete m.meta; return m; }
+    function source(p) {
+      if (!nodes[p]) throw new Error(base(p) + ': no such file or folder');
+      if (p === '/' || p === '/Desktop') throw new Error((p === '/' ? 'The top folder' : 'The Desktop location') + ' can\u2019t be moved or removed.');
+    }
+    function put(a, b, keep) {
+      if (nodes[b] && nodes[b].type === 'dir') b = norm(base(a), b);
+      if (keep) { if (guard) guard.inside(a); if (!nodes[a]) throw new Error(base(a) + ': no such file or folder'); if (a === '/') throw new Error('The top folder can\u2019t be copied.'); if (isTrashPath(a)) throw new Error('Restore it from Trash first.'); }
+      else { change(a); source(a); }
+      change(b);
+      if (a === b) return b;
+      if (b.indexOf(a + '/') === 0) throw new Error('A folder can\u2019t go inside itself.');
+      if (nodes[b]) throw new Error(base(b) + ' already exists.');
+      spot(b);
+      var t = Date.now(), list = under(a).map(function (k) { return [k, b + k.slice(a.length), nodes[k]]; });
+      if (!keep) list.forEach(function (x) { set(x[0], null); });
+      list.forEach(function (x) { set(x[1], copyOf(x[2], keep ? { path: x[1], mtime: t, id: newId() } : { path: x[1], mtime: t })); });
+      return b;
+    }
+    var D = {
+      get: function (p) { look(p); return nodes[p] || null; },
+      exists: function (p) { return !!D.get(p); },
+      list: function (p) {
+        look(p);
+        var pre = p === '/' ? '/' : p + '/';
+        return Object.keys(nodes).filter(function (k) { return k !== p && k !== '/.trash' && k.indexOf(pre) === 0 && k.slice(pre.length).indexOf('/') === -1 && (!guard || guard.sees(k)); })
+          .map(function (k) { return nodes[k]; })
+          .sort(function (a, b) { return (a.type === b.type ? 0 : a.type === 'dir' ? -1 : 1) || base(a.path).localeCompare(base(b.path), undefined, { numeric: true, sensitivity: 'base' }); });
+      },
+      walk: function (p, fn) { D.list(p).forEach(function (n) { fn(n); if (n.type === 'dir') D.walk(n.path, fn); }); },
+      mkdir: function (p, parents) {
+        change(p);
+        if (nodes[p]) { if (parents && nodes[p].type === 'dir') return nodes[p]; throw new Error(base(p) + ' already exists.'); }
+        if (parents && parent(p) !== '/' && !nodes[parent(p)]) D.mkdir(parent(p), true);
+        spot(p);
+        var n = { id: newId(), path: p, type: 'dir', mtime: Date.now() }; set(p, n); return n;
+      },
+      write: function (p, data, mime) {
+        change(p);
+        var o = nodes[p];
+        if (o && o.type === 'dir') throw new Error(base(p) + ' is a folder.');
+        spot(p);
+        data = String(data == null ? '' : data);
+        if (data.length > FS.maxSize) throw new Error('That file is too big (the limit is about 64 MB).');
+        var n = { id: o ? o.id : newId(), path: p, type: 'file', mime: mime || o && o.mime || (/^data:/.test(data) ? data.slice(5, data.indexOf(';')) : 'text/plain'), data: data, mtime: Date.now() };
+        if (o && o.meta) { n.meta = cloneMetaObj(o.meta); }
+        set(p, n); return n;
+      },
+      move: function (a, b) { return put(a, b, false); },
+      copy: function (a, b) { return put(a, b, true); },
+      trash: function (p) {
+        change(p); source(p);
+        var t = Date.now(), slot = '/.trash/' + newId() + '__' + base(p), list = under(p).map(function (k) { return [k, slot + k.slice(p.length), nodes[k]]; });
+        if (!nodes['/.trash']) set('/.trash', { id: newId(), path: '/.trash', type: 'dir', mtime: t });
+        list.forEach(function (x) { set(x[0], null); });
+        list.forEach(function (x) {
+          var m = copyOf(x[2], { path: x[1] });
+          if (x[0] === p) m.meta = Object.assign(cloneMetaObj(m.meta), { trashedAt: t, origPath: p });
+          set(x[1], m);
+        });
+      },
+      tag: function (p, add, remove) {
+        change(p); if (!nodes[p]) throw new Error(base(p) + ': no such file or folder');
+        var m = cloneMetaObj(nodes[p].meta), gone = normalizeTags(remove).map(function (x) { return x.toLowerCase(); });
+        m.tags = normalizeTags((m.tags || []).concat(normalizeTags(add))).filter(function (x) { return gone.indexOf(x.toLowerCase()) === -1; });
+        if (!m.tags.length) delete m.tags;
+        set(p, copyOf(nodes[p], { meta: m }));
+      },
+      free: function (p) { // the same name, or the next one that is not taken
+        if (!nodes[p]) return p;
+        var b = base(p), dot = b.lastIndexOf('.'), stem = dot > 0 ? b.slice(0, dot) : b, x = dot > 0 ? b.slice(dot) : '';
+        for (var i = 2; ; i++) { var c = norm(stem + ' (' + i + ')' + x, parent(p)); if (!nodes[c]) return c; }
+      },
+      mark: function () { return log.length; },
+      rollback: function (m) { while (log.length > m) { var x = log.pop(); if (x[1]) nodes[x[0]] = x[1]; else delete nodes[x[0]]; } },
+      touched: function () {
+        var seen = Object.create(null);
+        log.forEach(function (x) { seen[x[0]] = 1; });
+        return Object.keys(seen).filter(function (p) { return !sameNode(was[p] || null, nodes[p] || null); });
+      },
+      // [{ what: 'new' | 'change' | 'move' | 'trash' | 'tags', path, to, dir }]; what is inside a moved or new folder is not listed again
+      changes: function () {
+        var ids = Object.create(null), out = [], t = D.touched();
+        t.forEach(function (p) { if (was[p]) ids[was[p].id] = p; });
+        t.forEach(function (p) {
+          var n = nodes[p]; if (!n || p === '/.trash') return;
+          var from = ids[n.id], up = parent(p), upFrom = nodes[up] && ids[nodes[up].id];
+          if (from === undefined) { out.push({ what: 'new', path: p, dir: n.type === 'dir' }); return; }
+          if (from !== p) {
+            if (upFrom === undefined || upFrom === up || norm(base(p), upFrom) !== from) out.push(isTrashPath(p) ? { what: 'trash', path: from, dir: n.type === 'dir' } : { what: 'move', path: from, to: p, dir: n.type === 'dir' });
+            if (was[from].data !== n.data) out.push({ what: 'change', path: p });
+          } else out.push({ what: was[p].data !== n.data ? 'change' : 'tags', path: p, dir: n.type === 'dir' });
+        });
+        return out.sort(function (a, b) { return a.path < b.path ? -1 : a.path > b.path ? 1 : 0; });
+      },
+      commit: function (label) {
+        var list = D.touched(), changes = D.changes(), before = {}, after = {};
+        if (!list.length) return Promise.resolve([]);
+        list.forEach(function (p) { before[p] = was[p] || null; after[p] = nodes[p] || null; });
+        function go(from, to) {
+          for (var i = 0; i < list.length; i++) {
+            var p = list[i], live = FS.get(p);
+            if (!sameNode(live, from[p])) return Promise.reject(staleError(p));
+            if (live && live.type === 'dir' && !to[p]) { // something else was put in a folder that would go
+              var other = FS.list(p).filter(function (n) { return !(n.path in to); })[0]; if (other) return Promise.reject(staleError(p));
+            }
+            if (to[p]) { var up = parent(p); if (up !== p && !(up in to ? to[up] : FS.get(up))) return Promise.reject(staleError(p)); }
+          }
+          return FS.commit(list.filter(function (p) { return to[p]; }).map(function (p) { return to[p]; }), list.filter(function (p) { return !to[p]; }));
+        }
+        return go(before, after).then(function () {
+          history.push({ label: String(label || 'File changes').slice(0, 80), undo: function () { return go(after, before); }, redo: function () { return go(before, after); } });
+          return changes;
+        });
+      }
+    };
+    return D;
   }
 
   // ======================= Metadata: Tags, Color Labels, Icons (B2, B13) =======================
@@ -25091,6 +25248,7 @@ window.addEventListener('DOMContentLoaded', () => {
     formatLocation: formatLocation,
     loadPrefs: loadPrefs,
     savePrefs: savePrefs,
+    draft: draft,
     // M4 additive API
     isTrashPath: isTrashPath,
     history: history,
@@ -28003,6 +28161,9 @@ window.addEventListener('DOMContentLoaded', () => {
       seedList(function (n) { n.mtime = t; nodes.push(n); });
       return commitNodes(nodes, Object.keys(fs).filter(function (p) { return !nodes.some(function (n) { return n.path === p; }); }));
     },
+    // Several changes at once, all or none. Only for the drafts in js/byog-os-files-ops.js, which check names, folders and sizes.
+    commit: function (puts, dels) { return commitNodes(puts, dels); },
+    maxSize: MAX_STORED,
     persistent: function () { return fsPersist; },
     version: 2,
     isTrashed: isTrashedPath,
@@ -29407,127 +29568,6 @@ window.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // ======================= Terminal =======================
-  registerApp({
-    id: 'terminal', title: 'Terminal', icon: IC.terminal, w: 680, h: 420,
-    settings: [{ key: 'terminal.textSize', label: 'Text size', min: 70, max: 220, step: 10, unit: '%', keywords: 'font zoom' }],
-    keywords: 'command line shell console prompt cli',
-    build: function (app, api) {
-      A = api;
-      var cwd = '/', hist = [], hi = 0;
-      var SEC = window.BYOG_OS_KERNEL.security, FS = SEC.guardFS('terminal'); // only what the person lets Terminal use
-      var root = el('div', 'byog-os-app byog-os-term');
-      var out = el('div', 'byog-os-term-out'); out.setAttribute('role', 'log'); out.setAttribute('aria-live', 'polite');
-      var line = el('form', 'byog-os-term-line');
-      var ps = el('span', 'byog-os-term-ps');
-      var inp = el('input', 'byog-os-term-in'); inp.id = 'byog-os-term-input'; inp.autocomplete = 'off'; inp.spellcheck = false; inp.setAttribute('aria-label', 'Command'); inp.setAttribute('autocapitalize', 'off');
-      line.appendChild(ps); line.appendChild(inp);
-      root.appendChild(out); root.appendChild(line);
-      var P = window.BYOG_OS_KERNEL.prefs, size = function () { out.style.zoom = line.style.zoom = P.get('terminal.textSize') / 100; };
-      P.watch('terminal.textSize', size); size();
-      app.body.appendChild(root);
-      root.addEventListener('click', function () { if (!window.getSelection || !String(window.getSelection())) inp.focus(); });
-      function who() { var u = api.user(); return u && u.username ? String(u.username) : 'guest'; }
-      function prompt() { return who() + '@uiohjo:' + (cwd === '/' ? '~' : '~' + cwd) + '$'; }
-      function print(t, cls) { var d = el('div', 'byog-os-term-row' + (cls ? ' ' + cls : ''), t); out.appendChild(d); out.scrollTop = out.scrollHeight; }
-      function paintPs() { ps.textContent = prompt() + ' '; }
-      function need(a, n, usage) { if (a.length < n) throw new Error('usage: ' + usage); }
-      function dir(p) { var n = FS.get(p); if (!n) throw new Error(base(p) + ': no such file or folder'); return n; }
-      var CMDS = {
-        help: ['help', 'list the commands', function () {
-          Object.keys(CMDS).forEach(function (k) { print('  ' + (CMDS[k][0] + '                    ').slice(0, 22) + CMDS[k][1]); });
-          print('Files are the same ones the Files program shows. This is a pretend shell; nothing runs on your computer.');
-        }],
-        ls: ['ls [folder]', 'list a folder', function (a) {
-          var p = norm(a[0] || '.', cwd), n = dir(p);
-          if (n.type !== 'dir') { print(base(p)); return; }
-          var l = FS.list(p);
-          if (!l.length) return;
-          print(l.map(function (x) { return base(x.path) + (x.type === 'dir' ? '/' : ''); }).join('   '));
-        }],
-        cd: ['cd [folder]', 'change folder', function (a) { var p = norm(a[0] || '~', cwd), n = dir(p); if (n.type !== 'dir') throw new Error(base(p) + ': not a folder'); cwd = p; }],
-        pwd: ['pwd', 'show the current folder', function () { print(cwd); }],
-        cat: ['cat <file>', 'show a text file', function (a) {
-          need(a, 1, 'cat <file>'); var n = dir(norm(a[0], cwd));
-          if (n.type === 'dir') throw new Error(a[0] + ': is a folder');
-          if (/^data:/.test(n.data || '')) throw new Error(a[0] + ': not a text file (try: open ' + a[0] + ')');
-          String(n.data || '').split('\n').forEach(function (l) { print(l); });
-        }],
-        echo: ['echo <text> [> file]', 'print text, or write it to a file', function (a, raw) {
-          var m = raw.match(/^(.*?)(>>?)\s*(\S+)\s*$/);
-          if (!m) { print(raw); return; }
-          var p = norm(m[3], cwd), prev = FS.get(p), text = m[1].replace(/^\s*["']?|["']?\s*$/g, '');
-          return FS.write(p, (m[2] === '>>' && prev && prev.data && !/^data:/.test(prev.data) ? prev.data + '\n' : '') + text, 'text/plain');
-        }],
-        touch: ['touch <file>', 'make an empty file', function (a) { need(a, 1, 'touch <file>'); return Promise.all(a.map(function (x) { var p = norm(x, cwd); return !FS.get(p) ? FS.create(p, '', 'text/plain') : Promise.resolve(); })); }],
-        mkdir: ['mkdir <folder>', 'make a folder', function (a) { need(a, 1, 'mkdir <folder>'); return Promise.all(a.map(function (x) { return FS.mkdir(norm(x, cwd)); })); }],
-        rm: ['rm [-r] <path>', 'delete a file (-r for folders)', function (a) {
-          var r = a[0] === '-r' || a[0] === '-rf'; if (r) a = a.slice(1);
-          need(a, 1, 'rm [-r] <path>');
-          return Promise.all(a.map(function (x) { var p = norm(x, cwd), n = dir(p); if (n.type === 'dir' && !r) throw new Error(x + ': is a folder (use rm -r)'); return FS.remove(p, true).then(function () { if (cwd === p || cwd.indexOf(p + '/') === 0) cwd = parent(p); }); }));
-        }],
-        mv: ['mv <from> <to>', 'move or rename', function (a) { need(a, 2, 'mv <from> <to>'); return FS.move(norm(a[0], cwd), norm(a[1], cwd)); }],
-        cp: ['cp <from> <to>', 'copy', function (a) { need(a, 2, 'cp <from> <to>'); return FS.move(norm(a[0], cwd), norm(a[1], cwd), true); }],
-        tree: ['tree', 'show folders and files below here', function () {
-          (function walk(p, pad) { FS.list(p).forEach(function (n) { print(pad + base(n.path) + (n.type === 'dir' ? '/' : '')); if (n.type === 'dir') walk(n.path, pad + '  '); }); })(cwd, '');
-        }],
-        open: ['open <file|program>', 'open a file or a program', function (a) {
-          need(a, 1, 'open <file|program>');
-          var p = norm(a[0], cwd), n = null, no = null;
-          try { n = FS.get(p); } catch (e) { no = e; }
-          if (n) { openNode(n); return; }
-          var q = a.join(' ').toLowerCase(), hit = api.programs().filter(function (x) { return x.id === q || x.title.toLowerCase() === q || x.title.toLowerCase().split(' ')[0] === q; })[0];
-          if (!hit) throw no || new Error(a[0] + ': no such file or program');
-          if (!SEC.checkPermission('terminal', 'automation')) throw new Error('Terminal may not open programs (see its page in App Library)');
-          api.open(hit.id);
-        }],
-        edit: ['edit <file>', 'open a file in Text Editor', function (a) { need(a, 1, 'edit <file>'); var p = norm(a[0], cwd); return (!FS.get(p) ? FS.create(p, '', 'text/plain') : Promise.resolve()).then(function () { api.open('editor', { path: p }); }); }],
-        date: ['date', 'show the date and time', function () { print(new Date().toString()); }],
-        whoami: ['whoami', 'show who is signed in', function () { print(who()); }],
-        uname: ['uname', 'show the system name', function () { print('Uiohjo OS (browser desktop) on ' + (navigator.platform || 'the web')); }],
-        history: ['history', 'show earlier commands', function () { hist.forEach(function (c, i) { print('  ' + (i + 1) + '  ' + c); }); }],
-        clear: ['clear', 'clear the screen', function () { out.textContent = ''; }]
-      };
-      function run(raw) {
-        raw = raw.trim();
-        print(prompt() + ' ' + raw, 'is-cmd');
-        if (!raw) return;
-        hist.push(raw); if (hist.length > 100) hist.shift(); hi = hist.length;
-        var sp = raw.indexOf(' '), cmd = (sp < 0 ? raw : raw.slice(0, sp)).toLowerCase(), rest = sp < 0 ? '' : raw.slice(sp + 1).trim();
-        var args = (rest.match(/"[^"]*"|'[^']*'|\S+/g) || []).map(function (x) { return x.replace(/^["']|["']$/g, ''); });
-        var c = CMDS[cmd];
-        if (!c) { print(cmd + ': command not found. Type help for the list.', 'is-err'); return; }
-        try { Promise.resolve(c[2](args, rest)).then(paintPs).catch(function (e) { print(cmd + ': ' + (e && e.message ? e.message : e), 'is-err'); paintPs(); }); }
-        catch (e) { print(cmd + ': ' + (e && e.message ? e.message : e), 'is-err'); paintPs(); }
-      }
-      line.addEventListener('submit', function (e) { e.preventDefault(); var v = inp.value; inp.value = ''; run(v); paintPs(); });
-      inp.addEventListener('keydown', function (e) {
-        if (e.key === 'ArrowUp') { e.preventDefault(); if (hi > 0) { hi--; inp.value = hist[hi]; } }
-        else if (e.key === 'ArrowDown') { e.preventDefault(); if (hi < hist.length) { hi++; inp.value = hist[hi] || ''; } }
-        else if (e.key === 'Tab') {
-          e.preventDefault();
-          var parts = inp.value.split(' '), last = parts[parts.length - 1];
-          if (parts.length === 1) { var cm = Object.keys(CMDS).filter(function (k) { return k.indexOf(last) === 0; }); if (cm.length === 1) inp.value = cm[0] + ' '; else if (cm.length) print(cm.join('   ')); return; }
-          var d = last.lastIndexOf('/'), dirp = norm(d >= 0 ? last.slice(0, d + 1) || '/' : '.', cwd), pre = d >= 0 ? last.slice(d + 1) : last;
-          var m = [];
-          try { if (FS.get(dirp)) m = FS.list(dirp).filter(function (n) { return base(n.path).toLowerCase().indexOf(pre.toLowerCase()) === 0; }); } catch (x) {} // a folder Terminal may not use
-          if (m.length === 1) { parts[parts.length - 1] = (d >= 0 ? last.slice(0, d + 1) : '') + base(m[0].path) + (m[0].type === 'dir' ? '/' : ''); inp.value = parts.join(' '); }
-          else if (m.length) print(m.map(function (n) { return base(n.path); }).join('   '));
-        }
-        else if (e.key.toLowerCase() === 'l' && e.ctrlKey) { e.preventDefault(); out.textContent = ''; }
-      });
-      app.onArg = function () {};
-      var greeted = false;
-      var oldLaunch = app.launch;
-      app.onOpen = function () {
-        if (!greeted) { greeted = true; print('Uiohjo OS terminal. Type help to see the commands.'); }
-        paintPs(); setTimeout(function () { inp.focus({ preventScroll: true }); }, 0);
-      };
-      paintPs();
-      app._run = run; // used by the local tests only
-    }
-  });
-
   // ======================= Calculator =======================
   registerApp({
     id: 'calculator', title: 'Calculator', icon: IC.calc, w: 320, h: 470, keywords: 'calc math numbers add sum',
@@ -30763,6 +30803,7 @@ window.addEventListener('DOMContentLoaded', () => {
       refuse(p, write && checkPermission(id, 'files', { path: p }));
     }
     return {
+      sees: on, need: need, inside: inside, // the questions on their own, for drafts (js/byog-os-files-ops.js)
       get: function (p) { need(p); return F.get(p); },
       list: function (p) { need(p); return F.list(p).filter(function (n) { return on(n.path); }); },
       write: function (p, d, m) { need(p, true); return F.write(p, d, m); }, create: function (p, d, m) { need(p, true); return F.create(p, d, m); }, mkdir: function (p) { need(p, true); return F.mkdir(p); },
@@ -31870,6 +31911,540 @@ window.addEventListener('DOMContentLoaded', () => {
   OS.registry.register({ id: 'vault', title: 'Vault', icon: OS.icons.lock, w: 860, h: 560, minW: 300, desktop: false, pinned: false, mimeTypes: [MIME], keywords: 'encrypt encryption secret private password passphrase locked files', build: build });
 
   OS.vault = Object.freeze({ supported: supported, seal: seal, open: open, isSealed: isSealed, askNew: askNew });
+})();
+
+</script>
+<script data-src="js/byog-os-shell.js">
+/*
+ * Uiohjo OS: the command language of Terminal and file scripts (Milestone 10: L1, L4).
+ *
+ *   OS.shell.session({ user })                 where someone is: folder, variables, history
+ *   OS.shell.run(line, session, { app })       does one line; the files change in one step with one Undo
+ *   OS.shell.complete(text, session, { app })  what Tab offers
+ *   OS.shell.add(name, [usage, help, fn, { live }])   for commands in other files
+ *
+ * It is a small language of its own: words, quotes, $variables, * and ?, pipes, > and >>, ; && ||. Nothing is ever
+ * handed to eval, the page or the computer. Commands reach files only through a draft (js/byog-os-files-ops.js) with
+ * the program's folder limits. "live" commands act outside the files (open a program, change the theme, undo); they
+ * need the automation permission where they start something, and scripts cannot use them.
+ * Plain JS, no build step.
+ */
+(function () {
+  'use strict';
+  var OS = window.BYOG_OS_KERNEL = window.BYOG_OS_KERNEL || {}, Ops = window.__byogOSFilesOps;
+  if (OS.shell || !Ops) return;
+  var norm = Ops.norm, base = Ops.base, parent = Ops.parent, MAX_OUT = 5000000;
+  function FS() { return window.__byogOSFS; }
+  function fail(m) { throw new Error(m); }
+
+  // ===================== Reading a line =====================
+  // Gives [{ op: '' | '&&' | '||' | ';', pipe: [{ words: [word], redir: [{ mode, word }] }] }]; a word is [{ t | v, q }].
+  function parse(src) {
+    var i = 0, list = [], cmd, pipe, op = '';
+    function fresh() { cmd = { words: [], redir: [] }; }
+    function endCmd() { if (!cmd.words.length) fail(cmd.redir.length ? 'A command is missing before >.' : 'A command is missing.'); pipe.push(cmd); fresh(); }
+    function endPipe(next) { if (!pipe.length && !cmd.words.length && !cmd.redir.length) { if (next !== ';' && next !== '') fail('A command is missing before ' + next + '.'); if (op === '&&' || op === '||') fail('A command is missing after ' + op + '.'); } else { endCmd(); list.push({ op: op, pipe: pipe }); } pipe = []; op = next; }
+    function variable(q) {
+      var m = /^\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))/.exec(src.slice(i));
+      if (!m) { i++; return { t: '$', q: q }; }
+      i += m[0].length; return { v: m[1] || m[2], q: q };
+    }
+    function word() {
+      var w = [], t = '', c;
+      function flush() { if (t) w.push({ t: t, q: false }); t = ''; }
+      while (i < src.length && !/[\s;|<>]/.test(c = src[i]) && !(c === '&' && src[i + 1] === '&')) {
+        if (c === '\\') { flush(); if (i + 1 < src.length) w.push({ t: src[i + 1], q: true }); i += 2; }
+        else if (c === '\'') { flush(); var e = src.indexOf('\'', i + 1); if (e < 0) fail('A quote (\') is not closed.'); w.push({ t: src.slice(i + 1, e), q: true }); i = e + 1; }
+        else if (c === '"') {
+          flush(); i++; var s = '', any = false;
+          while (i < src.length && src[i] !== '"') {
+            if (src[i] === '\\' && /["\\$]/.test(src[i + 1] || '')) { s += src[i + 1]; i += 2; }
+            else if (src[i] === '$') { if (s) w.push({ t: s, q: true }); s = ''; any = true; w.push(variable(true)); }
+            else s += src[i++];
+          }
+          if (i >= src.length) fail('A quote (") is not closed.');
+          i++; if (s || !any) w.push({ t: s, q: true });
+        }
+        else if (c === '$') { flush(); w.push(variable(false)); }
+        else { t += c; i++; }
+      }
+      flush(); return w;
+    }
+    fresh(); pipe = [];
+    while (i < src.length) {
+      var c = src[i];
+      if (/\s/.test(c)) i++;
+      else if (c === '#') break;
+      else if (c === ';') { i++; endPipe(';'); }
+      else if (c === '&' && src[i + 1] === '&') { i += 2; endPipe('&&'); }
+      else if (c === '|' && src[i + 1] === '|') { i += 2; endPipe('||'); }
+      else if (c === '|') { i++; endCmd(); cmd.piped = true; }
+      else if (c === '<') fail('< is not supported. Use cat and a pipe.');
+      else if (c === '>') {
+        var mode = src[i + 1] === '>' ? '>>' : '>'; i += mode.length;
+        while (/\s/.test(src[i] || '')) i++;
+        var to = word(); if (!to.length) fail('Name a file after ' + mode + '.');
+        cmd.redir.push({ mode: mode, word: to });
+      }
+      else cmd.words.push(word());
+    }
+    if (cmd.piped && !cmd.words.length) fail('A command is missing after |.');
+    endPipe('');
+    return list;
+  }
+
+  // * is any text and ? is one character. Written out, because a pattern turned into a regular expression can hang the page.
+  function like(text, pat) {
+    var t = 0, p = 0, star = -1, back = 0;
+    while (t < text.length) {
+      if (p < pat.length && pat[p] === '*') { star = p++; back = t; }
+      else if (p < pat.length && (pat[p] === '?' || pat[p] === text[t])) { p++; t++; }
+      else if (star >= 0) { p = star + 1; t = ++back; }
+      else return false;
+    }
+    while (pat[p] === '*') p++;
+    return p === pat.length;
+  }
+  function value(name, s) { return name === 'PWD' ? s.cwd : Object.prototype.hasOwnProperty.call(s.env, name) ? String(s.env[name]) : ''; }
+  function plain(w, s) { return w.map(function (x) { return x.v ? value(x.v, s) : x.t; }).join(''); }
+  function expand(w, s, d) {
+    var text = plain(w, s), wild = w.some(function (x) { return !x.q && !x.v && /[*?]/.test(x.t); });
+    if (!wild) return w.length === 1 && w[0].v && !w[0].q && !text ? [] : [text];
+    var rooted = /^[\/~]/.test(text), parts = text.replace(/^~?\//, '').split('/').filter(Boolean), at = [{ path: rooted ? '/' : s.cwd, shown: rooted ? '/' : '' }];
+    parts.forEach(function (part, i) {
+      var last = i === parts.length - 1, next = [];
+      at.forEach(function (a) {
+        if (!/[*?]/.test(part)) { var p = norm(part, a.path); if (d.get(p)) next.push({ path: p, shown: a.shown + part + (last ? '' : '/') }); return; }
+        d.list(a.path).forEach(function (n) { var b = base(n.path); if ((b[0] !== '.' || part[0] === '.') && (last || n.type === 'dir') && like(b, part)) next.push({ path: n.path, shown: a.shown + b + (last ? '' : '/') }); });
+      });
+      at = next;
+    });
+    if (!at.length) fail(text + ': nothing fits');
+    return at.map(function (a) { return a.shown; });
+  }
+
+  // ===================== Commands =====================
+  function need(c, n) { if (c.args.length < n) fail('usage: ' + c.usage); }
+  function flags(c, known) { // -la or -l -a; -- ends them
+    var f = {}, rest = [], open = true;
+    c.args.forEach(function (a) {
+      if (open && a === '--') { open = false; return; }
+      if (open && /^-[A-Za-z]+$/.test(a)) a.slice(1).split('').forEach(function (x) { if (known.indexOf(x) < 0) fail('no option -' + x + ' (usage: ' + c.usage + ')'); f[x] = true; });
+      else rest.push(a);
+    });
+    c.args = rest; return f;
+  }
+  function count(c, def) { // head -n 5, head -5
+    var n = def, rest = [];
+    for (var i = 0; i < c.args.length; i++) {
+      var m = /^-(?:n)?(\d+)$/.exec(c.args[i]);
+      if (m) n = +m[1]; else if (c.args[i] === '-n') { n = parseInt(c.args[++i], 10); if (!(n >= 0)) fail('usage: ' + c.usage); } else rest.push(c.args[i]);
+    }
+    c.args = rest; return n;
+  }
+  function at(c, a) { return norm(a, c.s.cwd); }
+  function node(c, a) { var n = c.d.get(at(c, a)); if (!n) fail(a + ': no such file or folder'); return n; }
+  function isText(n) { return n.type === 'file' && !/^data:/.test(n.data || ''); }
+  function text(c, a) {
+    var n = node(c, a);
+    if (n.type === 'dir') fail(a + ': is a folder');
+    if (!isText(n)) fail(a + ': not a text file (try: open ' + a + ')');
+    return String(n.data || '');
+  }
+  function lines(t) { if (!t) return []; var l = t.replace(/\r\n/g, '\n').split('\n'); if (l[l.length - 1] === '') l.pop(); return l; }
+  function input(c) { // the files named, or what comes through the pipe
+    if (c.args.length) return c.args.reduce(function (all, a) { return all.concat(lines(text(c, a))); }, []);
+    if (c.input === null) fail('usage: ' + c.usage);
+    return lines(c.input);
+  }
+  function size(n) { var d = String(n.data || ''), m = /^data:[^,]*;base64,/.exec(d); return m ? Math.floor((d.length - m[0].length) * 3 / 4) : isText(n) ? new Blob([d]).size : d.length; }
+  function when(n) { return n.mtime ? new Date(n.mtime).toLocaleString(OS.time ? OS.time.locale() : undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''; }
+  function pad(t, n, left) { t = String(t); while (t.length < n) t = left ? ' ' + t : t + ' '; return t; }
+  function mayStart(c) { if (!OS.security.checkPermission(c.app, 'automation')) fail('Terminal may not open programs (see its page in App Library)'); }
+
+  var CMDS = Object.create(null);
+  function add(name, def) { CMDS[name] = { usage: def[0], help: def[1], fn: def[2], live: !!(def[3] && def[3].live) }; }
+
+  add('help', ['help [command]', 'list the commands, or explain one', function (c) {
+    if (c.args[0]) { var h = CMDS[c.args[0]]; if (!h) fail(c.args[0] + ': no such command'); c.out(h.usage + '\n  ' + h.help); return; }
+    Object.keys(CMDS).sort().forEach(function (k) { c.out('  ' + pad(CMDS[k].usage, 34) + ' ' + CMDS[k].help); });
+    c.out('');
+    c.out('Join commands with | (use the result), && (then), || (otherwise) and ; (next). > writes to a file and >> adds to it.');
+    c.out('* and ? stand for parts of names, and $NAME for a variable. Tab completes names. undo takes the last line back.');
+    c.out('Files are the same ones the Files program shows. Nothing here runs on your computer.');
+  }]);
+  add('ls', ['ls [-l] [-a] [path…]', 'list a folder (-l details, -a hidden too)', function (c) {
+    var f = flags(c, 'la'), l = c.args.length ? c.args : ['.'], many = l.length > 1, files = [];
+    function show(list) {
+      if (f.l) list.forEach(function (n) { c.out(pad(n.type === 'dir' ? '-' : Ops.formatBytes(size(n)), 9, true) + '  ' + pad(when(n), 22) + '  ' + base(n.path) + (n.type === 'dir' ? '/' : '')); });
+      else if (c.piped) list.forEach(function (n) { c.out(base(n.path)); });
+      else if (list.length) c.out(list.map(function (n) { return base(n.path) + (n.type === 'dir' ? '/' : ''); }).join('   '));
+    }
+    var dirs = l.map(function (a) { return [a, node(c, a)]; }).filter(function (x) { if (x[1].type !== 'dir') { files.push(x[1]); return false; } return true; });
+    show(files);
+    dirs.forEach(function (x) { if (many) c.out(x[0] + ':'); show(c.d.list(x[1].path).filter(function (n) { return f.a || base(n.path)[0] !== '.'; })); });
+  }]);
+  add('cd', ['cd [folder]', 'change folder', function (c) { var p = at(c, c.args[0] || '~'), n = node(c, c.args[0] || '~'); if (n.type !== 'dir') fail(c.args[0] + ': not a folder'); c.s.cwd = p; }]);
+  add('pwd', ['pwd', 'show the current folder', function (c) { c.out(c.s.cwd); }]);
+  add('tree', ['tree [folder]', 'show folders and files below here', function (c) {
+    (function go(p, gap) { c.d.list(p).forEach(function (n) { c.out(gap + base(n.path) + (n.type === 'dir' ? '/' : '')); if (n.type === 'dir') go(n.path, gap + '  '); }); })(at(c, c.args[0] || '.'), '');
+  }]);
+  add('cat', ['cat <file…>', 'show text files', function (c) { if (!c.args.length && c.input === null) need(c, 1); input(c).forEach(c.out); }]);
+  add('head', ['head [-n 10] [file…]', 'the first lines', function (c) { var n = count(c, 10); input(c).slice(0, n).forEach(c.out); }]);
+  add('tail', ['tail [-n 10] [file…]', 'the last lines', function (c) { var n = count(c, 10), l = input(c); l.slice(Math.max(0, l.length - n)).forEach(c.out); }]);
+  add('sort', ['sort [-r] [-n] [-u] [file…]', 'sort lines (-r backwards, -n by number, -u once each)', function (c) {
+    var f = flags(c, 'rnu'), l = input(c).slice().sort(function (a, b) { return f.n && (parseFloat(a) || 0) - (parseFloat(b) || 0) || a.localeCompare(b); });
+    if (f.r) l.reverse(); if (f.u) l = l.filter(function (x, i) { return !i || x !== l[i - 1]; }); l.forEach(c.out);
+  }]);
+  add('uniq', ['uniq [-c] [file…]', 'drop repeated lines next to each other (-c count them)', function (c) {
+    var f = flags(c, 'c'), l = input(c), n = 0;
+    l.forEach(function (x, i) { n++; if (l[i + 1] !== x) { c.out((f.c ? pad(n, 5, true) + '  ' : '') + x); n = 0; } });
+  }]);
+  add('wc', ['wc [-l] [-w] [-c] [file…]', 'count lines, words and characters', function (c) {
+    var f = flags(c, 'lwc'), t = c.args.length ? c.args.map(function (a) { return text(c, a); }).join('') : c.input; if (t === null) need(c, 1);
+    var r = [['l', lines(t).length], ['w', (t.match(/\S+/g) || []).length], ['c', t.length]].filter(function (x) { return !(f.l || f.w || f.c) || f[x[0]]; });
+    c.out(r.map(function (x) { return x[1]; }).join('  '));
+  }]);
+  add('grep', ['grep [-i] [-v] [-n] [-c] [-l] [-r] [-E] <text> [file…]', 'find lines with a text (-r in folders, -E a regular expression)', function (c) {
+    var f = flags(c, 'ivnclrE'); need(c, 1);
+    var q = c.args.shift(), test, files = [], hits = 0;
+    if (f.E) {
+      if (!c.typed) fail('-E works only when you type it in Terminal');
+      var re; try { re = new RegExp(q, f.i ? 'i' : ''); } catch (e) { fail('that is not a regular expression'); }
+      test = function (x) { return re.test(x); };
+    } else { if (f.i) q = q.toLowerCase(); test = function (x) { return (f.i ? x.toLowerCase() : x).indexOf(q) !== -1; }; }
+    if (!c.args.length && f.r) c.args = ['.'];
+    c.args.forEach(function (a) {
+      var n = node(c, a);
+      if (n.type !== 'dir') { text(c, a); files.push([a, n]); return; }
+      if (!f.r) fail(a + ': is a folder (use grep -r)');
+      c.d.walk(n.path, function (x) { if (isText(x)) files.push([(a === '.' ? '' : a.replace(/\/$/, '') + '/') + x.path.slice(n.path === '/' ? 1 : n.path.length + 1), x]); });
+    });
+    if (!c.args.length) { if (c.input === null) need(c, 9); files = [['', { data: c.input }]]; }
+    var named = f.r || files.length > 1;
+    files.forEach(function (x) {
+      var got = lines(String(x[1].data || '')).map(function (t, i) { return [t, i + 1]; }).filter(function (t) { return test(t[0]) !== !!f.v; });
+      hits += got.length;
+      if (f.l) { if (got.length) c.out(x[0]); } else if (f.c) c.out((named ? x[0] + ':' : '') + got.length);
+      else got.forEach(function (t) { c.out((named ? x[0] + ':' : '') + (f.n ? t[1] + ':' : '') + t[0]); });
+    });
+    if (!hits) c.no();
+  }]);
+  add('find', ['find [folder] [-name <pattern>] [-type f|d] [-tag <tag>]', 'find files and folders by name, kind or tag', function (c) {
+    var a = c.args, from = '.', name = '', type = '', tag = '';
+    for (var i = 0; i < a.length; i++) {
+      if (/^-(name|type|tag)$/.test(a[i])) { if (a[i + 1] === undefined) fail('usage: ' + c.usage); if (a[i] === '-name') name = a[++i]; else if (a[i] === '-type') type = a[++i]; else tag = a[++i].toLowerCase(); }
+      else if (i === 0) from = a[i]; else fail('usage: ' + c.usage);
+    }
+    if (type && !/^[fd]$/.test(type)) fail('-type is f for files or d for folders');
+    var root = node(c, from); if (root.type !== 'dir') fail(from + ': not a folder');
+    var pre = from === '.' ? '' : from.replace(/\/$/, '') + '/', hit = 0;
+    c.d.walk(root.path, function (n) {
+      if (name && !like(base(n.path).toLowerCase(), name.toLowerCase()) || type && (type === 'd') !== (n.type === 'dir')) return;
+      if (tag && !(n.meta && n.meta.tags || []).some(function (t) { return t.toLowerCase() === tag; })) return;
+      hit++; c.out(pre + n.path.slice(root.path === '/' ? 1 : root.path.length + 1));
+    });
+    if (!hit) c.no();
+  }]);
+  add('stat', ['stat <path…>', 'show the details of a file or folder', function (c) {
+    need(c, 1);
+    c.args.forEach(function (a) {
+      var n = node(c, a), inside = 0; if (n.type === 'dir') c.d.walk(n.path, function () { inside++; });
+      c.out('Name:     ' + base(n.path)); c.out('Place:    ' + n.path); c.out('Kind:     ' + (n.type === 'dir' ? 'folder, ' + inside + ' inside' : n.mime || 'file'));
+      if (n.type !== 'dir') c.out('Size:     ' + Ops.formatBytes(size(n)));
+      c.out('Changed:  ' + when(n)); if (n.meta && n.meta.tags) c.out('Tags:     ' + n.meta.tags.join(', ')); c.out('Id:       ' + n.id);
+    });
+  }]);
+  add('echo', ['echo <text>', 'print text; with > file it is written there', function (c) { c.out(c.args.join(' ')); }]);
+  add('touch', ['touch <file…>', 'make empty files', function (c) { need(c, 1); c.args.forEach(function (a) { var p = at(c, a); if (!c.d.get(p)) c.d.write(p, '', 'text/plain'); }); }]);
+  add('mkdir', ['mkdir [-p] <folder…>', 'make folders (-p with the ones above)', function (c) { var f = flags(c, 'p'); need(c, 1); c.args.forEach(function (a) { c.d.mkdir(at(c, a), f.p); }); }]);
+  add('rm', ['rm [-r] [-f] <path…>', 'move files to Trash (-r folders too)', function (c) {
+    var f = flags(c, 'rf'); need(c, 1);
+    c.args.forEach(function (a) { var n = c.d.get(at(c, a)); if (!n) { if (f.f) return; fail(a + ': no such file or folder'); } if (n.type === 'dir' && !f.r) fail(a + ': is a folder (use rm -r)'); c.d.trash(n.path); });
+  }]);
+  function many(c, keep) {
+    var f = flags(c, 'rf'); need(c, 2);
+    var to = c.args.pop(), t = c.d.get(at(c, to));
+    if (c.args.length > 1 && !(t && t.type === 'dir')) fail(to + ': not a folder');
+    if (/\/$/.test(to) && !t) fail(to + ': no such folder');
+    c.args.forEach(function (a) {
+      var from = at(c, a), n = node(c, a), dst = t && t.type === 'dir' ? norm(base(from), t.path) : at(c, to), there = c.d.get(dst);
+      if (there && f.f && dst !== from && there.type === 'file' && n.type === 'file') c.d.trash(dst); // the old one stays in Trash
+      if (keep) c.d.copy(from, dst); else c.d.move(from, dst);
+    });
+  }
+  add('mv', ['mv [-f] <from…> <to>', 'move or rename (-f replaces a file)', function (c) { many(c, false); }]);
+  add('cp', ['cp [-f] <from…> <to>', 'copy files or folders (-f replaces a file)', function (c) { many(c, true); }]);
+  add('tag', ['tag [-d] <tag> <path…>', 'add a tag (-d takes it off)', function (c) { var f = flags(c, 'd'); need(c, 2); var t = c.args.shift(); c.args.forEach(function (a) { c.d.tag(at(c, a), f.d ? [] : [t], f.d ? [t] : []); }); }]);
+  add('env', ['env', 'show the variables', function (c) { ['PWD'].concat(Object.keys(c.s.env)).sort().forEach(function (k) { c.out(k + '=' + value(k, c.s)); }); }]);
+  add('export', ['export NAME=text', 'set a variable', function (c) { need(c, 1); c.args.forEach(function (a) { if (!assign(a, c.s)) fail('usage: export NAME=text'); }); }]);
+  add('unset', ['unset NAME', 'remove a variable', function (c) { need(c, 1); c.args.forEach(function (a) { delete c.s.env[a]; }); }]);
+  add('date', ['date', 'show the date and time', function (c) { c.out(new Date().toString()); }]);
+  add('whoami', ['whoami', 'show who is signed in', function (c) { c.out(c.s.env.USER); }]);
+  add('uname', ['uname', 'show the system name', function (c) { c.out('Uiohjo OS ' + OS.version.os + ' (browser desktop)'); }]);
+  add('history', ['history', 'show earlier commands', function (c) { c.s.hist.forEach(function (h, i) { c.out(pad(i + 1, 5, true) + '  ' + h); }); }]);
+  add('clear', ['clear', 'clear the screen', function (c) { c.clear(); }, { live: true }]);
+  add('open', ['open <file or program>', 'open a file or a program', function (c) {
+    need(c, 1);
+    var n = null, no = null;
+    try { n = c.d.get(at(c, c.args[0])); } catch (e) { no = e; }
+    if (n && c.args.length === 1) { if (n.type === 'dir') { mayStart(c); OS.registry.open('files', { path: n.path }); } else FS().openNode(n.path); return; }
+    var q = c.args.join(' ').toLowerCase(), hit = OS.registry.list().filter(function (x) { return x.id === q || x.title.toLowerCase() === q || x.title.toLowerCase().split(' ')[0] === q; })[0];
+    if (!hit) throw no || new Error(c.args.join(' ') + ': no such file or program');
+    mayStart(c); OS.registry.open(hit.id);
+  }, { live: true }]);
+  add('edit', ['edit <file>', 'open a file in Text Editor', function (c) {
+    need(c, 1); var p = at(c, c.args[0]), go = function () { OS.registry.open('editor', { path: p }); };
+    if (c.d.get(p)) { text(c, c.args[0]); return go(); }
+    c.d.write(p, '', 'text/plain'); return c.save('New file ' + base(p)).then(go);
+  }, { live: true }]);
+  add('theme', ['theme [light|dark|auto|<color>]', 'show or change the look', function (c) {
+    var T = OS.themes, all = T.list().map(function (x) { return x.id; });
+    if (!c.args.length) { c.out(T.mode() + ', ' + T.current().id); c.out('Colors: ' + all.join(', ')); return; }
+    mayStart(c);
+    c.args.forEach(function (a) { a = a.toLowerCase(); if (/^(light|dark|auto)$/.test(a)) T.setMode(a); else if (all.indexOf(a) !== -1) T.setPreset(a); else fail(a + ': no such look'); });
+  }, { live: true }]);
+  add('run', ['run [command id]', 'do a desktop command, or list them', function (c) {
+    if (!c.args.length) { OS.keys.listCommands().forEach(function (k) { c.out(pad(k.id, 28) + ' ' + k.title); }); return; }
+    mayStart(c);
+    if (!OS.keys.getCommand(c.args[0])) fail(c.args[0] + ': no such command (type run to list them)');
+    if (!OS.keys.execute(c.args[0])) fail(c.args[0] + ': it did not work');
+  }, { live: true }]);
+  ['undo', 'redo'].forEach(function (w) {
+    add(w, [w, w === 'undo' ? 'take back the last change to files' : 'do again what was undone', function (c) {
+      var S = OS.security;
+      if (!S.checkPermission(c.app, 'files', { path: '/', write: true })) fail('Terminal has folder limits, and ' + w + ' could reach outside them. Use Files.');
+      return OS.history[w]().then(function (r) { if (!r.ok) fail(r.empty ? 'nothing to ' + w : r.error); c.out((w === 'undo' ? 'Undid: ' : 'Did again: ') + r.label); });
+    }, { live: true }]);
+  });
+
+  function assign(a, s) { var m = /^([A-Za-z_]\w*)=([\s\S]*)$/.exec(a); if (!m || m[1] === 'PWD') return false; s.env[m[1]] = m[2]; return true; }
+
+  // ===================== Doing it =====================
+  function session(o) { return { cwd: '/', env: { HOME: '/', USER: o && o.user || 'guest' }, hist: [] }; }
+
+  // Does a parsed line on a draft. h: { app, typed, live, out(text, isError), clear() }. Gives true when the last command worked.
+  async function exec(list, s, d, h) {
+    var good = true;
+    for (var i = 0; i < list.length; i++) {
+      var step = list[i];
+      if (step.op === '&&' && !good || step.op === '||' && good) continue;
+      var data = null, mark = h.draft().mark(), name = '';
+      try {
+        good = true;
+        for (var j = 0; j < step.pipe.length; j++) {
+          var one = step.pipe[j], last = j === step.pipe.length - 1, words = [];
+          one.words.forEach(function (w) { words.push.apply(words, expand(w, s, h.draft())); });
+          if (step.pipe.length === 1 && words.length && one.words[0][0].t && !one.words[0][0].q && words.every(function (w) { return /^[A-Za-z_]\w*=/.test(w); })) { words.forEach(function (w) { if (!assign(w, s)) fail('PWD cannot be set. Use cd.'); }); continue; }
+          name = (words.shift() || '').toLowerCase();
+          var def = CMDS[name], buf = [], len = 0, toFile = one.redir.length > 0;
+          if (!def) { var bad = name; name = ''; fail(bad + ': command not found. Type help for the list.'); }
+          if (def.live && !h.live) fail('scripts can\u2019t use this');
+          var ok = true, ctx = {
+            args: words, usage: def.usage, input: data, piped: !last || toFile, s: s, d: h.draft(), app: h.app, typed: h.typed, clear: h.clear, save: h.save,
+            out: function (t) { t = String(t); len += t.length + 1; if (len > MAX_OUT) fail('that is too much text'); buf.push(t); }, no: function () { ok = false; }
+          };
+          if (def.live) { await h.save(); ctx.d = h.draft(); mark = ctx.d.mark(); }
+          await def.fn(ctx);
+          good = ok;
+          var text = buf.length ? buf.join('\n') + '\n' : '';
+          one.redir.forEach(function (r) {
+            var p = norm(plain(r.word, s), s.cwd), o = h.draft().get(p);
+            if (r.mode === '>>' && o && /^data:/.test(o.data || '')) fail(base(p) + ': not a text file');
+            var was = r.mode === '>>' && o ? String(o.data || '') : ''; if (was && !/\n$/.test(was)) was += '\n';
+            h.draft().write(p, was + text, o && !/^data:/.test(o.data || '') ? o.mime : 'text/plain');
+          });
+          data = toFile ? '' : text;
+          if (last && buf.length && !toFile) buf.forEach(function (t) { h.out(t); });
+        }
+      } catch (e) {
+        good = false; h.draft().rollback(mark);
+        h.out((name ? name + ': ' : '') + (e && e.message ? e.message : e), true);
+        if (h.stop) return false;
+      }
+    }
+    return good;
+  }
+
+  function settle(s) { var F = FS(); while (s.cwd !== '/' && !(F.get(s.cwd) && F.get(s.cwd).type === 'dir')) s.cwd = parent(s.cwd); }
+
+  function run(line, s, o) {
+    var guard = OS.security.guardFS(o.app), d = Ops.draft(FS(), guard), list;
+    var h = {
+      app: o.app, typed: true, live: true, out: o.out, clear: o.clear || function () {}, draft: function () { return d; },
+      save: function (label) { return d.commit(label || line).then(function (r) { d = Ops.draft(FS(), guard); return r; }); }
+    };
+    try { list = parse(line); } catch (e) { o.out(e.message, true); return Promise.resolve(false); }
+    return exec(list, s, d, h).then(function (good) {
+      return h.save().then(function () { settle(s); return good; }, function (e) { settle(s); o.out(e && e.message || String(e), true); return false; });
+    });
+  }
+
+  function complete(textIn, s, o) {
+    var m = /(?:^|.*[\s|;&>])((?:\\.|[^\s|;&>\\])*)$/.exec(textIn), last = m ? m[1] : textIn, head = textIn.slice(0, textIn.length - last.length), first = /(^|[|;&])\s*$/.test(head);
+    if (first) { var c = Object.keys(CMDS).filter(function (k) { return k.indexOf(last) === 0; }).sort(); return { text: head + (c.length === 1 ? c[0] + ' ' : shared(c) || last), offers: c.length > 1 ? c : [] }; }
+    var raw = last.replace(/\\(.)/g, '$1'), cut = raw.lastIndexOf('/') + 1, dir = raw.slice(0, cut), part = raw.slice(cut).toLowerCase(), hits = [];
+    try { var d = Ops.draft(FS(), OS.security.guardFS(o.app)), p = norm(dir || '.', s.cwd); if (d.get(p)) hits = d.list(p).filter(function (n) { var b = base(n.path); return b.toLowerCase().indexOf(part) === 0 && (part || b[0] !== '.'); }); } catch (e) {} // a folder Terminal may not use
+    function esc(t) { return t.replace(/[\s"'\\$*?;&|<>#]/g, '\\$&'); }
+    if (!hits.length) return { text: textIn, offers: [] };
+    if (hits.length === 1) return { text: head + esc(dir + base(hits[0].path)) + (hits[0].type === 'dir' ? '/' : ' '), offers: [] };
+    var names = hits.map(function (n) { return base(n.path); }), more = shared(names);
+    return { text: more.length > part.length ? head + esc(dir + more) : textIn, offers: names };
+  }
+  function shared(l) { // what all of them start with
+    if (!l.length) return ''; var a = l[0];
+    l.forEach(function (x) { while (x.toLowerCase().indexOf(a.toLowerCase()) !== 0) a = a.slice(0, -1); });
+    return a;
+  }
+
+  OS.shell = Object.freeze({ parse: parse, like: like, session: session, run: run, exec: exec, complete: complete, add: add, commands: function () { return Object.keys(CMDS); }, node: node, at: at, flags: flags, need: need });
+})();
+
+</script>
+<script data-src="js/byog-os-terminal.js">
+/*
+ * Uiohjo OS: Terminal and the command palette (Milestone 10: L1, L2).
+ *
+ *   Terminal          a window on OS.shell (js/byog-os-shell.js)
+ *   OS.palette.open(text), close(), isOpen(), rank(text, items)
+ *
+ * The palette lists every command of js/byog-os-keys.js that works right now, and every program. Ctrl+Shift+P opens
+ * it, and so does typing > in the search. It keeps no list of what was used.
+ * Plain JS, no build step.
+ */
+(function () {
+  'use strict';
+  var OS = window.BYOG_OS_KERNEL = window.BYOG_OS_KERNEL || {};
+  if (OS.palette || !OS.shell || !OS.registry) return;
+  var P = OS.prefs;
+  function h(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+  // ===================== L1: Terminal =====================
+  OS.registry.register({
+    id: 'terminal', title: 'Terminal', icon: OS.icons.terminal, w: 680, h: 420,
+    settings: [{ key: 'terminal.textSize', label: 'Text size', min: 70, max: 220, step: 10, unit: '%', keywords: 'font zoom' }],
+    keywords: 'command line shell console prompt cli',
+    build: function (app, api) {
+      var S = OS.shell, s = S.session(), at = 0, held = '', jobs = Promise.resolve(), greeted = false;
+      var root = h('div', 'byog-os-app byog-os-term'), out = h('div', 'byog-os-term-out'), line = h('form', 'byog-os-term-line'), ps = h('span', 'byog-os-term-ps'), inp = h('input', 'byog-os-term-in');
+      out.setAttribute('role', 'log'); out.setAttribute('aria-live', 'polite');
+      inp.id = 'byog-os-term-input'; inp.autocomplete = 'off'; inp.spellcheck = false; inp.setAttribute('aria-label', 'Command'); inp.setAttribute('autocapitalize', 'off'); inp.setAttribute('autocorrect', 'off'); inp.setAttribute('enterkeyhint', 'go');
+      line.appendChild(ps); line.appendChild(inp); root.appendChild(out); root.appendChild(line); app.body.appendChild(root);
+      function size() { out.style.zoom = line.style.zoom = P.get('terminal.textSize') / 100; }
+      P.watch('terminal.textSize', size); size();
+      function who() { var u = api.user(); return u && u.username ? String(u.username) : 'guest'; }
+      function prompt() { return who() + '@uiohjo:' + (s.cwd === '/' ? '~' : '~' + s.cwd) + '$'; }
+      function paint() { ps.textContent = prompt() + ' '; }
+      function print(t, cls) {
+        out.appendChild(h('div', 'byog-os-term-row' + (cls ? ' ' + cls : ''), t));
+        while (out.childElementCount > 5000) out.firstChild.remove();
+      }
+      function end() { out.scrollTop = out.scrollHeight; }
+      function clear() { out.textContent = ''; }
+      function run(raw) { // one after the other, also when they come quickly
+        raw = raw.trim();
+        if (raw) { s.hist.push(raw); if (s.hist.length > 200) s.hist.shift(); }
+        at = s.hist.length; held = '';
+        return (jobs = jobs.then(function () {
+          s.env.USER = who(); print(prompt() + ' ' + raw, 'is-cmd'); end();
+          return raw ? S.run(raw, s, { app: 'terminal', clear: clear, out: function (t, bad) { t.split('\n').forEach(function (x) { print(x, bad ? 'is-err' : ''); }); } }) : true;
+        }).catch(function (e) { print(e && e.message || String(e), 'is-err'); }).then(function (r) { paint(); end(); return r; }));
+      }
+      root.addEventListener('click', function () { if (!String(window.getSelection())) inp.focus({ preventScroll: true }); });
+      line.addEventListener('submit', function (e) { e.preventDefault(); var v = inp.value; inp.value = ''; run(v); });
+      inp.addEventListener('keydown', function (e) {
+        var k = e.key.toLowerCase();
+        if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+          e.preventDefault(); if (at === s.hist.length) held = inp.value;
+          at = Math.max(0, Math.min(s.hist.length, at + (e.key === 'ArrowUp' ? -1 : 1))); inp.value = at === s.hist.length ? held : s.hist[at];
+          inp.setSelectionRange(inp.value.length, inp.value.length);
+        } else if (e.key === 'Tab' && !e.shiftKey && inp.value.trim()) { // an empty line leaves Tab to the keyboard user
+          e.preventDefault(); var r = S.complete(inp.value.slice(0, inp.selectionStart), s, { app: 'terminal' }), rest = inp.value.slice(inp.selectionStart);
+          inp.value = r.text + rest; inp.setSelectionRange(r.text.length, r.text.length); if (r.offers.length) { print(r.offers.join('   ')); end(); }
+        } else if (k === 'l' && e.ctrlKey) { e.preventDefault(); clear(); }
+        else if (k === 'c' && e.ctrlKey && !e.shiftKey && inp.selectionStart === inp.selectionEnd) { e.preventDefault(); print(prompt() + ' ' + inp.value + '^C', 'is-cmd'); end(); inp.value = ''; at = s.hist.length; }
+      });
+      app.onOpen = function () {
+        if (!greeted) { greeted = true; print('Uiohjo OS terminal. Type help to see the commands.'); }
+        paint(); setTimeout(function () { inp.focus({ preventScroll: true }); }, 0);
+      };
+      paint();
+      app._run = run; // used by the local tests only
+    }
+  });
+
+  // ===================== L2: the command palette =====================
+  // Every letter of the text must appear in order. Starts of words and letters next to each other count most.
+  function score(text, q) {
+    text = text.toLowerCase(); var whole = text.indexOf(q);
+    if (whole >= 0) return 1000 - whole + (whole === 0 || /[^a-z0-9]/.test(text[whole - 1]) ? 500 : 0) - text.length / 100;
+    var t = -1, sum = 0;
+    for (var i = 0; i < q.length; i++) {
+      if (q[i] === ' ') continue;
+      var next = text.indexOf(q[i], t + 1); if (next < 0) return -1;
+      sum += next === t + 1 ? 8 : /[^a-z0-9]/.test(text[next - 1] || ' ') ? 6 : Math.max(-3, 1 - (next - t) / 4); t = next;
+    }
+    return sum - text.length / 100;
+  }
+  function rank(q, items) {
+    q = q.trim().toLowerCase(); if (!q) return items.slice();
+    return items.map(function (x, i) { return { x: x, i: i, n: Math.max(score(x.title, q), score(x.group + ' ' + x.title, q) - 20) }; })
+      .filter(function (r) { return r.n > (q.length > 2 ? q.length * 2 : 0); }).sort(function (a, b) { return b.n - a.n || a.i - b.i; }).map(function (r) { return r.x; });
+  }
+  var back, find, list, foot, shown = [], cur = 0, ctx = null, before = null;
+  function isOpen() { return !!back && !back.hidden; }
+  function gather() {
+    var all = OS.keys.listCommands().filter(function (c) { return c.id !== 'os.commandPalette' && (c.scope === 'global' || c.scope === ctx.scope); })
+      .map(function (c) { return { id: c.id, title: c.title, group: c.category, chord: c.chord, run: function () { return OS.keys.execute(c.id, ctx); } }; });
+    var have = all.map(function (c) { return c.title.toLowerCase(); });
+    OS.registry.list().forEach(function (d) { var t = 'Open ' + d.title; if (have.indexOf(t.toLowerCase()) === -1) all.push({ id: 'program:' + d.id, title: t, group: 'Programs', chord: '', run: function () { OS.registry.open(d.id); return true; } }); });
+    return all;
+  }
+  function select(i) {
+    var rows = list.querySelectorAll('.byog-os-search-row'); cur = rows.length ? (i + rows.length) % rows.length : 0;
+    rows.forEach(function (r, n) { r.classList.toggle('is-active', n === cur); r.setAttribute('aria-selected', String(n === cur)); });
+    if (rows[cur]) { find.setAttribute('aria-activedescendant', rows[cur].id); rows[cur].scrollIntoView({ block: 'nearest' }); } else find.removeAttribute('aria-activedescendant');
+  }
+  function paint() {
+    shown = rank(find.value, gather()); list.textContent = '';
+    shown.forEach(function (x, i) {
+      var r = h('button', 'byog-os-search-row'), t = h('span', 'byog-os-search-row-text'); r.type = 'button'; r.tabIndex = -1; r.id = 'byog-os-palette-' + i; r.setAttribute('role', 'option'); r.setAttribute('data-command', x.id);
+      t.appendChild(h('span', 'byog-os-search-row-title', x.title)); t.appendChild(h('span', 'byog-os-search-row-sub', x.group)); r.appendChild(t);
+      if (x.chord) r.appendChild(h('kbd', 'byog-os-palette-keys', x.chord));
+      r.addEventListener('pointermove', function () { if (cur !== i) select(i); }); r.addEventListener('click', function () { choose(i); }); list.appendChild(r);
+    });
+    if (!shown.length) list.appendChild(h('p', 'byog-os-search-empty', 'No command fits \u201c' + find.value.trim() + '\u201d.'));
+    foot.textContent = shown.length + (shown.length === 1 ? ' command' : ' commands'); select(0);
+  }
+  function choose(i) {
+    var x = shown[i]; if (!x) return;
+    close(); if (x.run() === false) OS.notify.push({ appId: 'terminal', title: 'That didn\u2019t work', body: x.title });
+  }
+  function make() {
+    back = h('div', 'byog-os-search-backdrop byog-os-palette'); back.hidden = true;
+    var box = h('div', 'byog-os-search-modal'), top = h('div', 'byog-os-search-top'), x = h('button', 'byog-os-search-close', 'Close'); x.type = 'button';
+    box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Command palette');
+    find = h('input', 'byog-os-search-input'); find.id = 'byog-os-palette-find'; find.type = 'text'; find.placeholder = 'Type a command'; find.autocomplete = 'off'; find.spellcheck = false;
+    find.setAttribute('role', 'combobox'); find.setAttribute('aria-expanded', 'true'); find.setAttribute('aria-controls', 'byog-os-palette-list'); find.setAttribute('aria-label', 'Type a command'); find.setAttribute('autocapitalize', 'off');
+    list = h('div', 'byog-os-search-list'); list.id = 'byog-os-palette-list'; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', 'Commands'); foot = h('div', 'byog-os-search-meta'); foot.setAttribute('role', 'status');
+    top.appendChild(find); top.appendChild(x); box.appendChild(top); box.appendChild(list); box.appendChild(foot); back.appendChild(box); document.body.appendChild(back);
+    x.addEventListener('click', close); find.addEventListener('input', paint);
+    back.addEventListener('pointerdown', function (e) { if (e.target === back) close(); });
+    box.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') close(); else if (e.key === 'ArrowDown') select(cur + 1); else if (e.key === 'ArrowUp') select(cur - 1);
+      else if (e.key === 'Enter' && e.target === find && !e.isComposing) choose(cur); else if (e.key === 'Tab') (document.activeElement === find ? x : find).focus(); else return;
+      e.preventDefault(); e.stopPropagation();
+    });
+  }
+  function open(text) {
+    if (!back) make();
+    if (OS.search && OS.search.isOpen()) OS.search.close();
+    if (!isOpen()) { before = document.activeElement; ctx = OS.keys.context(); }
+    back.hidden = false; find.value = text || ''; paint(); find.focus({ preventScroll: true });
+  }
+  function close() { if (!isOpen()) return; back.hidden = true; if (before && before.isConnected && before.focus) before.focus({ preventScroll: true }); before = null; }
+  OS.palette = Object.freeze({ open: open, close: close, isOpen: isOpen, rank: rank });
+  OS.keys.registerCommand({ id: 'os.commandPalette', title: 'Open the command palette', category: 'Navigation', defaultChord: 'Ctrl+Shift+P', scope: 'global', allowInInput: true, run: function () { if (isOpen()) close(); else open(); } });
 })();
 
 </script>
