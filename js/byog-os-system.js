@@ -17,7 +17,7 @@
   var OS = window.BYOG_OS_KERNEL = window.BYOG_OS_KERNEL || {};
   if (OS.time || !OS.prefs) return;
   var P = OS.prefs;
-  OS.version = Object.freeze({ os: '2.9', build: 'v22' }); // 2.<milestone>
+  OS.version = Object.freeze({ os: '2.9', build: 'v23' }); // 2.<milestone>
   function goodLocale(v) { try { return v === '' || Intl.getCanonicalLocales(v).length === 1; } catch (e) { return false; } }
   function goodZone(v) { try { return v === '' || !!new Intl.DateTimeFormat('en', { timeZone: v }); } catch (e) { return false; } }
 

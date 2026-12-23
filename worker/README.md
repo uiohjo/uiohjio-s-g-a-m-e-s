@@ -22,6 +22,13 @@ All paths also work with an `/api` prefix (for a `sueur.info/api/*` route).
 | POST | /logout | {} | 200, session deleted server-side, cookie cleared |
 | GET | /me | - | 200 {user} or {user: null} |
 | GET | /health | - | 200 {ok: true} |
+| GET | /sessions | - | 200 {sessions: [{id, name, createdAt, lastSeen, current}]} |
+| POST | /sessions/revoke | {id} | 200; ends one other session of this user |
+| GET | /recovery | - | 200 {total, left, createdAt} |
+| POST | /recovery/create | {password} | 200 {codes}: 10 one-time codes, shown once; cancels the old set |
+| POST | /recover | {username, code, newPassword} | 200 {user} + cookie; 401 wrong or used; 429 too many tries |
+
+`src/index.js` starts with the full list. `/me` also gives `features`, so the site knows what this server offers.
 
 ## Security choices
 - Passwords: PBKDF2-SHA256, 100,000 iterations (the most Workers allows), 16-byte random salt per user. Only `pbkdf2-sha256$iter$salt$hash` is stored.
@@ -31,9 +38,21 @@ All paths also work with an `/api` prefix (for a `sueur.info/api/*` route).
 - CORS/CSRF: only origins in ALLOWED_ORIGINS get credentialed CORS. Every POST must carry an allowed Origin and a JSON content type, otherwise 403/415. Sandboxed games send `Origin: null`, so they cannot sign in, sign out, or read /me.
 - Abuse limits: 5 failed sign-ins per username per 15 min, 30 failed sign-ins per IP per 15 min (429 + Retry-After), 10 new accounts per IP per hour. Unknown usernames still run a hash so timing does not reveal which names exist. For more protection, add a Cloudflare WAF rate-limiting rule or Turnstile later.
 
+- Signed-in devices: only the browser and system name and the time of last use (written at most once an hour). No IP address, version or location.
+- Recovery codes: 80 random bits each, stored as SHA-256. Using one is a single conditional update, so it works once. It sets a new password and ends every session. Tries are limited per network, not per username, so nobody can keep a person out.
+
+## Updating the live server
+Needs the owner's OK each time. Signed-in devices and recovery codes went live this way on 2026-12-23.
+1. Download the live Worker's code and keep it. Compare it with the last released `src/index.js`; if they differ, stop and find out why.
+2. Run any new `schema-*.sql` on the live D1 database first. They only add tables.
+3. Replace the Worker's code only (`PUT /accounts/{id}/workers/scripts/byog-accounts/content`). Keep its live variables and bindings; do not deploy `wrangler.toml` from here, which is incomplete.
+4. Check `/health`, `/me` (its `features`) and that the settings are the same. For some seconds the earlier code can still answer. Then release the site.
+To undo: put the saved code back. Added tables can stay; an earlier Worker ignores them.
+
 ## Run locally (Node 22.5+, no npm install)
 ```
 node worker/dev/test.mjs                      # API tests
+node worker/dev/test-devices-recovery.mjs     # signed-in devices and recovery codes
 node worker/dev/local-server.mjs 8787         # API on http://localhost:8787 (data in worker/dev/local.sqlite)
 python3 -m http.server 8080                   # site on http://localhost:8080 (from the repo root)
 ```

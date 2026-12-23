@@ -10,6 +10,12 @@
  *   POST /change-password {currentPassword, newPassword} -> 200 {ok}  (keeps this session, ends the user's other sessions)
  *   POST /delete-account  {password}    -> 200 {ok}    (deletes the user and all their sessions, clears cookie)
  *   POST /logout-all                    -> 200 {ok}    (ends every session for the user, including this one, clears cookie)
+ *   GET  /sessions                      -> 200 {sessions:[{id, name, createdAt, lastSeen, current}]}
+ *   POST /sessions/revoke {id}          -> 200 {ok}    (ends one other session of this user)
+ *   GET  /recovery                      -> 200 {total, left, createdAt}
+ *   POST /recovery/create {password}    -> 200 {codes:[...]} (10 one-time codes, shown once; cancels the old set)
+ *   POST /recover {username, code, newPassword} -> 200 {user} + session cookie (uses the code up, ends every other session)
+ *     These need the tables in schema-devices-recovery.sql. GET /me lists what is available in "features".
  *   GET  /saves                         -> 200 {saves:[{hash, rev, updatedAt, size}]}
  *   POST /saves/get    {hash}           -> 200 {save:{hash, entries, rev, updatedAt} | null}
  *   POST /saves/put    {hash, entries, baseRev, name?} -> 200 {save} | 409 {conflict:true, save} when baseRev is stale
@@ -41,6 +47,10 @@ const MAX_FAILS_PER_USER = 5;      // per window
 const MAX_FAILS_PER_IP = 30;       // per window
 const SIGNUP_WINDOW = 60 * 60;
 const MAX_SIGNUPS_PER_IP = 10;     // per window
+
+const RECOVERY_CODES = 10;
+const MAX_RECOVER_PER_IP = 20;     // per LOGIN_WINDOW; a code has 80 random bits, so this is only against noise
+const SEEN_EVERY = 3600;           // a device's "last used" is written at most this often (seconds)
 
 const enc = new TextEncoder();
 const now = () => Math.floor(Date.now() / 1000);
@@ -169,12 +179,44 @@ async function record(env, key) {
   await env.DB.prepare('INSERT INTO auth_attempts (key, at) VALUES (?, ?)').bind(key, now()).run();
 }
 
+// The devices and recovery tables came later. Without them everything else keeps working as before.
+const readyDbs = new WeakSet();
+async function hasDevices(env) {
+  if (readyDbs.has(env.DB)) return true;
+  try {
+    await env.DB.prepare('SELECT 1 FROM session_devices LIMIT 1').first();
+    await env.DB.prepare('SELECT 1 FROM recovery_codes LIMIT 1').first();
+  } catch (e) { return false; }
+  readyDbs.add(env.DB);
+  return true;
+}
+// "Safari on iPhone". Only the kind of browser and system: no version, address or location.
+export function deviceName(ua) {
+  ua = String(ua || '');
+  const first = (list) => { for (const [re, name] of list) if (re.test(ua)) return name; return ''; };
+  const browser = first([[/EdgA?\/|EdgiOS\//, 'Edge'], [/OPR\/|OPiOS\//, 'Opera'], [/SamsungBrowser\//, 'Samsung Internet'], [/Firefox\/|FxiOS\//, 'Firefox'], [/Chrome\/|CriOS\/|Chromium\//, 'Chrome'], [/Version\/.*Safari\//, 'Safari']]);
+  const system = first([[/iPhone/, 'iPhone'], [/iPad/, 'iPad'], [/Android/, 'Android'], [/CrOS/, 'Chromebook'], [/Windows/, 'Windows'], [/Macintosh|Mac OS X/, 'Mac'], [/Linux/, 'Linux']]);
+  if (browser && system) return browser + ' on ' + system;
+  return browser || system || 'Unknown device';
+}
+async function seen(request, env, sid) {
+  try {
+    await env.DB.prepare('INSERT INTO session_devices (session_id, name, last_seen) VALUES (?, ?, ?) ON CONFLICT(session_id) DO UPDATE SET name = excluded.name, last_seen = excluded.last_seen')
+      .bind(sid, deviceName(request.headers.get('User-Agent')), now()).run();
+  } catch (e) {} // never a reason to refuse a request
+}
+
 async function startSession(request, env, user, status) {
+  // This browser's own previous session: its token is replaced below, so nobody could use or end it any more.
+  const old = readToken(request);
+  if (old) await env.DB.prepare('DELETE FROM sessions WHERE id = ?').bind(await sha256Hex(old)).run();
   const token = b64url(crypto.getRandomValues(new Uint8Array(32)));
   const t = now();
   const maxAge = sessionDays(env) * 86400;
+  const sid = await sha256Hex(token);
   await env.DB.prepare('INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)')
-    .bind(await sha256Hex(token), user.id, t, t + maxAge).run();
+    .bind(sid, user.id, t, t + maxAge).run();
+  if (await hasDevices(env)) await seen(request, env, sid);
   // createdAt (unix seconds) lets the site show the account creation date right after sign-in.
   const body = { user: { username: user.username, createdAt: Number(user.created_at) || undefined } };
   if (body.user.createdAt === undefined) delete body.user.createdAt;
@@ -187,14 +229,17 @@ async function currentSession(request, env) {
   const token = readToken(request);
   if (!token) return null;
   const id = await sha256Hex(token);
+  const devices = await hasDevices(env);
   const row = await env.DB.prepare(
-    'SELECT s.id AS sid, s.expires_at AS exp, u.id AS uid, u.username AS username, u.created_at AS created FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.id = ?'
+    'SELECT s.id AS sid, s.expires_at AS exp, u.id AS uid, u.username AS username, u.created_at AS created' + (devices ? ', d.last_seen AS seen' : '') +
+    ' FROM sessions s JOIN users u ON u.id = s.user_id' + (devices ? ' LEFT JOIN session_devices d ON d.session_id = s.id' : '') + ' WHERE s.id = ?'
   ).bind(id).first();
   if (!row) return null;
   if (Number(row.exp) <= now()) {
     await env.DB.prepare('DELETE FROM sessions WHERE id = ?').bind(id).run();
     return null;
   }
+  if (devices && !(Number(row.seen) > now() - SEEN_EVERY)) await seen(request, env, id);
   return row;
 }
 
@@ -333,6 +378,7 @@ async function deleteAccount(request, env) {
   await env.DB.prepare('DELETE FROM shelf_games WHERE user_id = ?').bind(s.uid).run();
   // Desktop sync rows; tolerate the table not existing yet if this Worker runs before its migration.
   try { await env.DB.prepare('DELETE FROM desktop_items WHERE user_id = ?').bind(s.uid).run(); } catch (e) {}
+  try { await env.DB.prepare('DELETE FROM recovery_codes WHERE user_id = ?').bind(s.uid).run(); } catch (e) {}
   // Large desktop files and shortcut games kept in R2 (binding DESKTOP_FILES).
   if (env.DESKTOP_FILES) { try { await deskR2DeletePrefix(env, s.uid); } catch (e) {} }
   await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(s.uid).run();
@@ -353,9 +399,114 @@ async function logout(request, env) {
 }
 
 async function me(request, env) {
+  const features = await hasDevices(env) ? ['devices', 'recovery'] : [];
   const s = await currentSession(request, env);
-  if (!s) return json(request, env, 200, { user: null });
-  return json(request, env, 200, { user: { username: s.username, createdAt: Number(s.created) } });
+  if (!s) return json(request, env, 200, { user: null, features });
+  return json(request, env, 200, { user: { username: s.username, createdAt: Number(s.created) }, features });
+}
+
+// ---------- Signed-in devices ----------
+const PUBLIC_ID = 24; // characters of the session row's id that name a device. The id is a hash of the token, so it opens nothing.
+const notReady = (request, env) => json(request, env, 404, { error: 'Not found.' });
+
+async function listSessions(request, env) {
+  if (!await hasDevices(env)) return notReady(request, env);
+  const s = await currentSession(request, env);
+  if (!s) return notSignedIn(request, env);
+  const rows = await env.DB.prepare(
+    'SELECT s.id AS id, s.created_at AS created, d.name AS name, d.last_seen AS seen FROM sessions s LEFT JOIN session_devices d ON d.session_id = s.id ' +
+    'WHERE s.user_id = ? AND s.expires_at > ? ORDER BY s.id = ? DESC, COALESCE(d.last_seen, s.created_at) DESC LIMIT 100'
+  ).bind(s.uid, now(), s.sid).all();
+  return json(request, env, 200, { sessions: (rows.results || []).map((r) => ({
+    id: r.id.slice(0, PUBLIC_ID), name: r.name || 'Unknown device', createdAt: Number(r.created), lastSeen: r.seen ? Number(r.seen) : null, current: r.id === s.sid,
+  })) });
+}
+
+async function revokeSession(request, env) {
+  const s = await currentSession(request, env);
+  if (!s) return notSignedIn(request, env);
+  const body = await readJsonObject(request);
+  const id = body && typeof body.id === 'string' ? body.id : '';
+  if (!/^[0-9a-f]{24}$/.test(id)) return json(request, env, 400, { error: 'Unknown device.' });
+  if (s.sid.startsWith(id)) return json(request, env, 400, { error: 'That is this device. Use Sign out.' });
+  // Only this user's sessions. One that is already gone counts as done.
+  await env.DB.prepare('DELETE FROM sessions WHERE user_id = ? AND substr(id, 1, 24) = ?').bind(s.uid, id).run();
+  return json(request, env, 200, { ok: true });
+}
+
+// ---------- Recovery codes ----------
+const CODE_LETTERS = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'; // 32 of them; no I, L, O or U, which are easy to misread
+function newCode() {
+  const c = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => CODE_LETTERS[b & 31]).join('');
+  return c.match(/.{4}/g).join('-');
+}
+export function cleanCode(v) { // as typed: any case, spaces or dashes, and look-alikes
+  const c = String(v || '').slice(0, 100).toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+  return /^[0-9A-HJKMNP-TV-Z]{16}$/.test(c) ? c : '';
+}
+
+async function recoveryState(request, env) {
+  if (!await hasDevices(env)) return notReady(request, env);
+  const s = await currentSession(request, env);
+  if (!s) return notSignedIn(request, env);
+  const r = await env.DB.prepare('SELECT COUNT(*) AS total, COALESCE(SUM(CASE WHEN used_at IS NULL THEN 1 ELSE 0 END), 0) AS unused, MAX(created_at) AS created FROM recovery_codes WHERE user_id = ?').bind(s.uid).first();
+  return json(request, env, 200, { total: Number(r.total), left: Number(r.unused), createdAt: r.created ? Number(r.created) : null });
+}
+
+async function createRecovery(request, env) {
+  if (!await hasDevices(env)) return notReady(request, env);
+  const s = await currentSession(request, env);
+  if (!s) return notSignedIn(request, env);
+  const body = await readJsonObject(request);
+  if (!body) return json(request, env, 400, { error: 'Send JSON with password.' });
+  const ip = clientIp(request);
+  const lower = String(s.username).toLowerCase();
+  if (await pwLimitReached(env, lower, ip)) return pwLocked(request, env);
+  const v = await checkCurrentPassword(env, s, body.password);
+  if (!v.ok) {
+    await recordPwFailure(env, lower, ip);
+    return json(request, env, 401, { error: 'Password is wrong.' });
+  }
+  const codes = Array.from({ length: RECOVERY_CODES }, newCode);
+  const hashes = await Promise.all(codes.map((c) => sha256Hex(cleanCode(c))));
+  const t = now();
+  // All or nothing, so there is never a mix of an old and a new set.
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM recovery_codes WHERE user_id = ?').bind(s.uid),
+    ...hashes.map((h) => env.DB.prepare('INSERT INTO recovery_codes (user_id, code_hash, created_at) VALUES (?, ?, ?)').bind(s.uid, h, t)),
+  ]);
+  return json(request, env, 200, { codes });
+}
+
+async function recover(request, env) {
+  if (!await hasDevices(env)) return notReady(request, env);
+  const body = await readJsonObject(request);
+  if (!body) return json(request, env, 400, { error: 'Send JSON with username, code and newPassword.' });
+  const ip = clientIp(request);
+  // Not limited by username: the codes cannot be guessed, and otherwise anyone could keep a person out.
+  if (await countSince(env, 'recover-ip:' + ip, now() - LOGIN_WINDOW) >= MAX_RECOVER_PER_IP) {
+    return json(request, env, 429, { error: 'Too many tries. Wait 15 minutes and try again.' }, { 'Retry-After': String(LOGIN_WINDOW) });
+  }
+  const next = typeof body.newPassword === 'string' ? body.newPassword : '';
+  if (next.length < MIN_PW || next.length > MAX_PW) return json(request, env, 400, { error: 'Passwords need at least 8 characters.' });
+  const lower = typeof body.username === 'string' ? body.username.trim().toLowerCase().slice(0, 100) : '';
+  const codeHash = await sha256Hex(cleanCode(body.code));
+  const hash = await hashPassword(next); // before the lookup, so every answer takes as long
+  const user = await env.DB.prepare(
+    'SELECT u.id, u.username, u.created_at FROM users u JOIN recovery_codes r ON r.user_id = u.id WHERE u.username_lower = ? AND r.code_hash = ? AND r.used_at IS NULL'
+  ).bind(lower, codeHash).first();
+  // Used up in one step: two tries at the same moment cannot both get in.
+  const took = user && await env.DB.prepare('UPDATE recovery_codes SET used_at = ? WHERE user_id = ? AND code_hash = ? AND used_at IS NULL').bind(now(), user.id, codeHash).run();
+  if (!took || Number(took.meta.changes) < 1) {
+    await record(env, 'recover-ip:' + ip);
+    return json(request, env, 401, { error: 'That username and code don\u2019t match, or the code was used before.' });
+  }
+  await env.DB.batch([
+    env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(hash, user.id),
+    env.DB.prepare('DELETE FROM sessions WHERE user_id = ?').bind(user.id),
+    env.DB.prepare('DELETE FROM auth_attempts WHERE key = ?').bind('login-user:' + lower),
+  ]);
+  return startSession(request, env, user, 200);
 }
 
 
@@ -652,6 +803,8 @@ export default {
     try {
       if (method === 'GET' && path === '/health') return json(request, env, 200, { ok: true });
       if (method === 'GET' && path === '/me') return await me(request, env);
+      if (method === 'GET' && path === '/sessions') return await listSessions(request, env);
+      if (method === 'GET' && path === '/recovery') return await recoveryState(request, env);
       if (method === 'GET' && path === '/saves') return await listSaves(request, env);
       if (method === 'GET' && path === '/shelf') return await listShelf(request, env);
       if (method === 'GET' && path === '/desktop') return await listDesktop(request, env);
@@ -668,6 +821,9 @@ export default {
         if (path === '/change-password') return await changePassword(request, env);
         if (path === '/delete-account') return await deleteAccount(request, env);
         if (path === '/logout-all') return await logoutAll(request, env);
+        if (path === '/sessions/revoke') return await revokeSession(request, env);
+        if (path === '/recovery/create') return await createRecovery(request, env);
+        if (path === '/recover') return await recover(request, env);
         if (path === '/saves/get') return await getSave(request, env);
         if (path === '/saves/put') return await putSave(request, env);
         if (path === '/shelf/get') return await getShelfGame(request, env);

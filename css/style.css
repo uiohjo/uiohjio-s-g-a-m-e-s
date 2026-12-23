@@ -3387,4 +3387,13 @@ html.byog-light .byog-account-warning { color: #8f1c31; }
 .byog-shelf { margin-top: 6px; flex-wrap: wrap; }
 .byog-shelf-note { flex-basis: 100%; margin: 0; font-size: .74rem; color: rgba(235,237,245,.6); }
 html.byog-light .byog-shelf-note { color: #565b70; }
+.byog-account-sub { flex-basis: 100%; }
+.byog-safe, .byog-safe-form { display: grid; gap: 8px; justify-items: start; max-width: 460px; }
+.byog-safe-list { list-style: none; margin: 0; padding: 0; width: 100%; }
+.byog-safe-device { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid rgba(128,128,128,.3); }
+.byog-safe-device p { margin: 2px 0 0; }
+.byog-safe-device button { flex: none; }
+.byog-safe-codes { display: grid; grid-template-columns: repeat(auto-fit, minmax(12.5em, 1fr)); gap: 4px 28px; width: 100%; box-sizing: border-box; margin: 0; padding: 0 0 0 2em; font: 600 .95rem/1.6 ui-monospace, Consolas, Menlo, monospace; -webkit-user-select: text; user-select: text; }
+.byog-safe-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.byog-safe p:empty { display: none; }
 body.byog-theater #byog-account-shelf { display: none; }

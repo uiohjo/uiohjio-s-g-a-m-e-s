@@ -26,10 +26,11 @@
   var API = String(ACCOUNTS_API || '').replace(/\/+$/, '');
   if (!API || typeof fetch !== 'function') return;
 
-  var user = null;
+  var user = null, features = []; // features: what this account server offers beyond the basics
   var btn, panel, form, nameIn, passIn, errEl, submitBtn, modeBtn, signedInBox, whoEl, createdEl, statusEl;
   var changeForm, curIn, newIn, changeErr, changeBtn, deleteForm, delIn, delErr, delBtn, delLabel;
   var changeToggle, allOut, deleteToggle, changeCancel, deleteCancel, acctErr, mainActions;
+  var recoverForm, recName, recCode, recNew, recErr, recBtn, forgotBtn, devicesBox, codesBox, devicesToggle, codesToggle, subBack;
   var mode = 'signin'; // or 'signup'
   // sueur.info and its subdomains can use the HttpOnly cookie. GitHub Pages cannot,
   // because it is a different site, so that copy keeps the session token itself.
@@ -60,9 +61,12 @@
     var stored = readStoredToken();
     if (stored) headers.Authorization = 'Bearer ' + stored;
     if (headers['Content-Type'] || headers.Authorization) opts.headers = headers;
+    var asked = user;
     return fetch(API + path, opts).then(function (res) {
       clearTimeout(timer);
       return res.json().catch(function () { return {}; }).then(function (data) {
+        // Signed out from another device, or expired: every part of the page has to know.
+        if (res.status === 401 && data && data.error === 'You are not signed in.' && asked && asked === user) ended();
         return { ok: res.ok, status: res.status, data: data || {} };
       });
     }, function (e) { clearTimeout(timer); throw e; });
@@ -75,8 +79,15 @@
     return e;
   }
 
-  function announce() {
-    try { window.dispatchEvent(new CustomEvent('byog:account', { detail: { user: user } })); } catch (e) {}
+  function announce(byServer) {
+    try { window.dispatchEvent(new CustomEvent('byog:account', { detail: { user: user, ended: !!byServer } })); } catch (e) {}
+  }
+  function ended() {
+    storeToken('');
+    user = null;
+    mode = 'signin';
+    if (panel) { resetSubForms(); render(); setError('You were signed out. Sign in again.'); }
+    announce(true);
   }
 
   function render() {
@@ -88,7 +99,11 @@
       btn.textContent = 'Sign in';
       btn.title = 'Sign in or create an account';
     }
-    form.hidden = !!user;
+    form.hidden = !!user || !recoverForm.hidden;
+    if (user) recoverForm.hidden = true;
+    forgotBtn.hidden = features.indexOf('recovery') === -1 || mode === 'signup';
+    devicesToggle.hidden = features.indexOf('devices') === -1;
+    codesToggle.hidden = features.indexOf('recovery') === -1;
     signedInBox.hidden = !user;
     if (createdEl) {
       var created = user && typeof user.createdAt === 'number' ? new Date(user.createdAt * 1000) : null;
@@ -133,6 +148,12 @@
     if (!changeForm) return;
     changeForm.hidden = true;
     deleteForm.hidden = true;
+    recoverForm.hidden = true;
+    form.hidden = !!user;
+    recCode.value = ''; recNew.value = '';
+    setText(recErr, '');
+    devicesBox.hidden = codesBox.hidden = subBack.hidden = true;
+    devicesBox.replaceChildren(); codesBox.replaceChildren();
     mainActions.hidden = false;
     curIn.value = ''; newIn.value = ''; delIn.value = '';
     var box = deleteForm.querySelector('input[type=checkbox]');
@@ -184,6 +205,9 @@
     modeBtn.type = 'button';
     actions.appendChild(submitBtn);
     actions.appendChild(modeBtn);
+    forgotBtn = el('button', 'byog-account-link byog-account-forgot', 'Forgot your password?');
+    forgotBtn.type = 'button';
+    actions.appendChild(forgotBtn);
     var note = el('p', 'byog-account-note', 'No email needed. Usernames are 3\u201320 letters, numbers, _ or -. Passwords need 8+ characters.');
     form.appendChild(nameLabel);
     form.appendChild(passLabel);
@@ -217,7 +241,13 @@
     allOut.title = 'Sign out on every device and browser where this account is signed in';
     deleteToggle = el('button', 'byog-account-link byog-account-delete', 'Delete account');
     deleteToggle.type = 'button';
+    devicesToggle = el('button', 'byog-account-link byog-account-devices', 'Signed-in devices');
+    devicesToggle.type = 'button';
+    codesToggle = el('button', 'byog-account-link byog-account-codes', 'Recovery codes');
+    codesToggle.type = 'button';
     mainActions.appendChild(changeToggle);
+    mainActions.appendChild(codesToggle);
+    mainActions.appendChild(devicesToggle);
     mainActions.appendChild(allOut);
     mainActions.appendChild(deleteToggle);
 
@@ -283,14 +313,50 @@
     deleteForm.appendChild(delErr);
     deleteForm.appendChild(delActions);
 
+    recoverForm = el('form', 'byog-account-form byog-account-recoverform');
+    recoverForm.noValidate = true;
+    recoverForm.hidden = true;
+    recoverForm.appendChild(el('p', 'byog-account-note', 'Use one of the recovery codes you saved. Each works once. Your other devices will be signed out.'));
+    function textField(labelText, name) {
+      var f = pwField(labelText, name);
+      f.input.type = 'text'; f.input.setAttribute('autocapitalize', 'off'); f.input.setAttribute('spellcheck', 'false');
+      recoverForm.appendChild(f.label);
+      return f.input;
+    }
+    recName = textField('Username', 'username');
+    recCode = textField('Recovery code', 'off');
+    var rn = pwField('New password', 'new-password');
+    recNew = rn.input;
+    recoverForm.appendChild(rn.label);
+    recErr = alertEl();
+    recoverForm.appendChild(recErr);
+    var recActions = el('div', 'byog-account-actions');
+    recBtn = el('button', 'load-game-btn load-game-btn--compact byog-account-recoversubmit', 'Set password and sign in');
+    recBtn.type = 'submit';
+    var recCancel = el('button', 'byog-account-link', 'Back to sign in');
+    recCancel.type = 'button';
+    recActions.appendChild(recBtn);
+    recActions.appendChild(recCancel);
+    recoverForm.appendChild(recActions);
+    recoverForm.appendChild(el('p', 'byog-account-note', 'No password and no code? Then the account can\u2019t be opened again. Files kept in a browser stay there.'));
+
+    devicesBox = el('div', 'byog-account-sub');
+    codesBox = el('div', 'byog-account-sub');
+    subBack = el('button', 'byog-account-link byog-account-subback', 'Back');
+    subBack.type = 'button';
+
     signedInBox.appendChild(createdEl);
     signedInBox.appendChild(statusEl);
     signedInBox.appendChild(acctErr);
     signedInBox.appendChild(mainActions);
     signedInBox.appendChild(changeForm);
     signedInBox.appendChild(deleteForm);
+    signedInBox.appendChild(devicesBox);
+    signedInBox.appendChild(codesBox);
+    signedInBox.appendChild(subBack);
 
     panel.appendChild(form);
+    panel.appendChild(recoverForm);
     panel.appendChild(signedInBox);
     header.parentNode.insertBefore(panel, header.nextSibling);
 
@@ -317,8 +383,11 @@
             user = r.data.user;
             if (r.data.token) storeToken(r.data.token);
             passIn.value = '';
+            // A new account on the page itself goes on to its recovery codes. The desktop reminds instead.
+            var offer = mode === 'signup' && features.indexOf('recovery') !== -1 && !panel.classList.contains('byog-os-embedded');
             render();
             announce();
+            if (offer) { showSub('codes'); return; }
             open(false);
             btn.focus();
           } else {
@@ -326,6 +395,35 @@
           }
         }, function () { setError('Could not reach the account server. Try again later.'); })
         .then(function () { busy(false); });
+    });
+    forgotBtn.addEventListener('click', function () {
+      form.hidden = true;
+      recoverForm.hidden = false;
+      recName.value = nameIn.value;
+      setText(recErr, '');
+      (recName.value ? recCode : recName).focus();
+    });
+    recCancel.addEventListener('click', function () { resetSubForms(); setError(''); nameIn.focus(); });
+    recoverForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      setText(recErr, '');
+      if (!recName.value.trim() || !recCode.value.trim() || !recNew.value) { setText(recErr, 'Enter your username, a recovery code and a new password.'); return; }
+      if (recNew.value.length < 8) { setText(recErr, 'New passwords need at least 8 characters.'); return; }
+      recBtn.disabled = recCancel.disabled = true;
+      request('/recover', 'POST', { username: recName.value.trim(), code: recCode.value, newPassword: recNew.value })
+        .then(function (r) {
+          if (r.ok && r.data.user) {
+            user = r.data.user;
+            if (r.data.token) storeToken(r.data.token);
+            nameIn.value = passIn.value = '';
+            resetSubForms();
+            render();
+            announce();
+            open(false);
+            btn.focus();
+          } else setText(recErr, r.data.error || 'That did not work. Try again.');
+        }, function () { setText(recErr, 'Could not reach the account server. If signing in with the new password works, the code was used.'); })
+        .then(function () { recBtn.disabled = recCancel.disabled = false; });
     });
     // On the desktop: ask what happens to the files here. Gives false when it is cancelled or done there.
     function leaving(everywhere) {
@@ -354,13 +452,23 @@
       setAcctError('');
       changeForm.hidden = which !== 'change';
       deleteForm.hidden = which !== 'delete';
+      var kit = { note: 'byog-account-note', button: 'byog-account-link', main: 'load-game-btn load-game-btn--compact', input: 'byog-account-input' }, S = window.BYOGAccountSafety;
+      devicesBox.hidden = which !== 'devices';
+      codesBox.hidden = which !== 'codes';
+      subBack.hidden = which !== 'devices' && which !== 'codes';
+      if (which === 'devices') S.devices(devicesBox, kit);
+      if (which === 'codes') S.codes(codesBox, kit);
       mainActions.hidden = !!which;
       setTimeout(function () {
         if (which === 'change') curIn.focus();
         else if (which === 'delete') delIn.focus();
+        else if (which) subBack.focus();
         else changeToggle.focus();
       }, 0);
     }
+    devicesToggle.addEventListener('click', function () { showSub('devices'); });
+    codesToggle.addEventListener('click', function () { showSub('codes'); });
+    subBack.addEventListener('click', function () { showSub(null); });
     changeToggle.addEventListener('click', function () { showSub('change'); });
     deleteToggle.addEventListener('click', function () { showSub('delete'); });
     changeCancel.addEventListener('click', function () { showSub(null); });
@@ -370,13 +478,7 @@
     // If the session ended on the server (expired, signed out elsewhere, deleted), go back to the signed-out view.
     function sessionGone(r) {
       if (r.status !== 401 || r.data.error !== 'You are not signed in.') return false;
-      storeToken('');
-      user = null;
-      mode = 'signin';
-      resetSubForms();
-      render();
-      announce();
-      setError('You were signed out. Sign in again.');
+      if (user) ended(); // usually done by request() already
       return true;
     }
 
@@ -459,7 +561,8 @@
   // It sends the same session as this script: the cookie on sueur.info, the bearer token on GitHub Pages.
   window.BYOGAccounts = Object.freeze({
     request: function (path, method, body, timeoutMs) { return request(path, method, body, timeoutMs); },
-    user: function () { return user; }
+    user: function () { return user; },
+    features: function () { return features.slice(); }
   });
 
   function init() {
@@ -469,6 +572,7 @@
     request('/me').then(function (r) {
       if (!r.ok || !('user' in r.data)) return;
       user = r.data.user || null;
+      features = Array.isArray(r.data.features) ? r.data.features : [];
       build(header);
       announce();
     }, function () {});

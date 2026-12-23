@@ -139,6 +139,8 @@
         { note: 'Sign in, sign out or manage your Uiohjo\u2019s Games account. Signed-in accounts keep desktop settings and files in sync across devices.' },
         { button: 'Open account', run: function () { var c = document.getElementById('byog-os-account-chip'); if (c) c.click(); } }
       ] },
+      { t: 'Signed-in devices', keywords: 'sessions sign out remote phone computer security', items: [{ build: function (box, ctx) { safetyPart('devices', box, ctx); } }] },
+      { t: 'Recovery codes', keywords: 'forgot password account recovery backup codes reset lost', items: [{ build: function (box, ctx) { safetyPart('codes', box, ctx); } }] },
       { t: 'Sync', keywords: 'cloud devices', items: [{ note: syncText, live: true, id: 'sync' }] },
       { t: 'Back up desktop settings', items: [{ build: backupPart, finds: [['Export settings', '#byog-os-set-export', 'backup save'], ['Import settings', '#byog-os-set-import', 'restore load']] }] }
     ] },
@@ -297,6 +299,15 @@
   }
   var TEXT_KEYS = ['theme.accent', 'theme.window', 'icons.pack', 'pointer.pack', 'font.family', 'lock.wallpaper', 'boot.style', 'sound.pack', 'region.format', 'region.weekStart', 'clock.second', 'calendar.remind'];
   var FLAG_KEYS = ['clock24', 'widget', 'dnd', 'theme.auto', 'editor.wrap', 'editor.spellcheck'];
+  function safetyPart(which, box, ctx) { // K5, K13: js/byog-account-safety.js draws them; read again when the page opens or the account changes
+    var S = window.BYOGAccountSafety, read;
+    if (!S) { box.appendChild(h('p', 'byog-os-set-note', 'Accounts aren\u2019t available right now.')); return; }
+    function changed() { if (!box.isConnected) { window.removeEventListener('byog:account', changed); return; } if (read) read(true); }
+    window.addEventListener('byog:account', changed);
+    ctx.enter['accounts ' + which] = function () {
+      if (read) read(); else read = S[which](box, { note: 'byog-os-set-note', button: 'byog-os-btn byog-os-btn--ghost', main: 'byog-os-btn', input: 'byog-os-input' });
+    };
+  }
   function backupPart(box, ctx) {
     box.appendChild(h('p', 'byog-os-set-note', 'Save your desktop look and preferences to a file, or load them on another browser. Files and game saves are not included; Storage has a full backup.'));
     var ex = btn('Export settings', null, function () {
