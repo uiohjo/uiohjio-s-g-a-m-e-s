@@ -5,7 +5,7 @@ Bring-your-own-game site plus a browser desktop. Static HTML/CSS/JS, no framewor
 - Primary branch: `BYOG`. GitHub Pages serves the live site (https://sueur.info/) from it, so **a push to BYOG is a production release**. Work on a feature branch; merge only with the owner's OK.
 - Approved scope: https://uiohjo-os-master-roadmap-and-ntei.pages.grok.bot/ (123 features, M3-M11). Expand a milestone's section to see its spec. It loads its content in an iframe, so use a real browser, not curl.
 - Order of authority: roadmap for future features, source code for what exists, README/DESIGN for intent (both predate M2-M6).
-- Status: M1-M6 shipped (`a8f5b22`). On the feature branch: M7 step 0 (tests, fixes), step 1 (F1-F3 notifications), step 2 (G1, G2, G5 theme engine), step 3 (F4-F7 quick settings), step 4 (G3, G4, G6-G8 icons, lock screen, startup, sounds, Dock) step 5 (F8-F9 capture, calendar) and step 6 (G9-G10 theme packs, per-app look, profiles). M7 is complete on the branch. Next: M8, after the owner's OK.
+- Status: M1-M7 shipped. Next: M8, after the owner's OK.
 
 ## Never break
 
