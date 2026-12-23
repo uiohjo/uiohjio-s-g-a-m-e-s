@@ -302,7 +302,10 @@
     t._drop = function () { clearTimeout(timer); t.remove(); };
     function wait() {
       clearTimeout(timer);
-      timer = setTimeout(function () { t.classList.add('is-out'); timer = setTimeout(t._drop, host.calm() ? 0 : 300); }, high ? HIGH_TOAST_MS : TOAST_MS);
+      timer = setTimeout(function () {
+        if (t.matches(':hover')) { wait(); return; } // it can slide in under the pointer without a pointerenter
+        t.classList.add('is-out'); timer = setTimeout(t._drop, host.calm() ? 0 : 300);
+      }, high ? HIGH_TOAST_MS : TOAST_MS);
     }
     function hold() { clearTimeout(timer); t.classList.remove('is-out'); }
     // Reading or using a pop-up must not make it vanish.

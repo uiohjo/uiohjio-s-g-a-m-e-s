@@ -539,6 +539,166 @@ const tests = {
     ok((await look()).dur < 0.001, 'animations are still on');
     await ctx.close();
   },
+  async 'quick: volume, mute, brightness and night light work and stay on this device'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    await page.click('#byog-os-quick-btn');
+    ok(await page.isVisible('#byog-os-quick'), 'panel did not open');
+    await page.fill('#byog-os-quick-volume', '40');
+    ok(await page.evaluate(() => window.BYOG_OS_KERNEL.quick.gain()) === 0.4, 'volume was not applied');
+    ok(/volume 40%/.test(await page.getAttribute('#byog-os-quick-btn', 'aria-label')), 'tray does not show the volume');
+    await page.click('#byog-os-quick [aria-label="Mute"]');
+    ok(await page.evaluate(() => window.BYOG_OS_KERNEL.quick.gain()) === 0, 'mute did not silence');
+    await page.fill('#byog-os-quick-volume', '50');
+    ok(await page.evaluate(() => window.BYOG_OS_KERNEL.quick.gain()) === 0.5, 'moving the slider did not unmute');
+    await page.fill('#byog-os-quick-brightness', '60');
+    const dim = () => page.evaluate(() => { const s = getComputedStyle(document.body, '::before'); return s.content === '""' && s.pointerEvents === 'none' ? +s.opacity : 0; });
+    ok(Math.abs(await dim() - 0.4) < 0.01, 'screen is not dimmed: ' + await dim());
+    await page.click('#byog-os-quick [data-qa="night"]');
+    ok(await page.getAttribute('#byog-os-quick [data-qa="night"]', 'aria-pressed') === 'true', 'night light tile is off');
+    ok(!/sound\.|display\./.test(await page.evaluate(() => JSON.stringify(window.BYOG_OS_KERNEL.prefs.exportSynced()))), 'device settings would sync');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await ready(page);
+    ok(await page.evaluate(() => window.BYOG_OS_KERNEL.quick.gain() === 0.5 && window.BYOG_OS_KERNEL.quick.night()) && Math.abs(await dim() - 0.4) < 0.01, 'settings were lost on reload');
+    await page.evaluate(() => sessionStorage.setItem('byog-os-classic', '1'));
+    await page.goto(SITE + '/?classic', { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(500);
+    ok(await dim() === 0, 'classic site is dimmed');
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
+  async 'quick: tiles, connection, keyboard and focus'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    await page.keyboard.press('Alt+Shift+A');
+    ok(await page.evaluate(() => document.getElementById('byog-os-quick').contains(document.activeElement)), 'shortcut did not open and focus the panel');
+    const on = (id) => page.getAttribute(`#byog-os-quick [data-qa="${id}"]`, 'aria-pressed');
+    for (const id of ['dark', 'dnd', 'sound']) {
+      const was = await on(id);
+      await page.click(`#byog-os-quick [data-qa="${id}"]`);
+      ok(await on(id) !== was, id + ' tile did not change');
+    }
+    ok(await page.evaluate(() => window.BYOG_THEME.isLight() && window.BYOG_OS_KERNEL.prefs.get('dnd') && localStorage.getItem('byog-os-sfx') === 'off'), 'tiles did not change the real settings');
+    await ctx.setOffline(true);
+    await page.waitForFunction(() => /^Offline/.test(document.querySelector('#byog-os-quick .is-net').textContent));
+    await ctx.setOffline(false);
+    await page.waitForFunction(() => /^Connected/.test(document.querySelector('#byog-os-quick .is-net').textContent));
+    await page.keyboard.press('Escape');
+    ok(await page.isHidden('#byog-os-quick') && await page.evaluate(() => document.activeElement.id === 'byog-os-quick-btn'), 'Escape did not close and return focus');
+    await page.click('#byog-os-quick-btn');
+    await page.click('#byog-os-bell');
+    ok(await page.isHidden('#byog-os-quick'), 'two panels are open');
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
+  async 'quick: battery and Bluetooth show only where the browser has them'() {
+    for (const has of [true, false]) {
+      const { ctx, page, errors } = await device();
+      await ctx.addInitScript((has) => {
+        const b = Object.assign(new EventTarget(), { level: 0.42, charging: false, chargingTime: Infinity, dischargingTime: 9000 });
+        window.testBattery = b;
+        Object.defineProperty(navigator, 'getBattery', { value: has ? () => Promise.resolve(b) : undefined, configurable: true });
+        const dev = Object.assign(new EventTarget(), { name: 'Test headphones' });
+        dev.gatt = { connect: () => Promise.resolve({}), disconnect() { dev.dispatchEvent(new Event('gattserverdisconnected')); } };
+        Object.defineProperty(navigator, 'bluetooth', { value: has ? { requestDevice: () => Promise.resolve(dev) } : undefined, configurable: true });
+      }, has);
+      await desktop(page);
+      await page.click('#byog-os-quick-btn');
+      const tile = '#byog-os-quick [data-qa="bluetooth"]';
+      if (has) {
+        ok(/42%, about 2 h 30 min left/.test(await page.textContent('#byog-os-quick .is-battery')), 'battery text: ' + await page.textContent('#byog-os-quick .is-battery'));
+        await page.evaluate(() => { testBattery.level = 0.5; testBattery.charging = true; testBattery.dispatchEvent(new Event('chargingchange')); });
+        ok(/50%, charging/.test(await page.textContent('#byog-os-quick .is-battery')), 'battery did not update');
+        await page.click(tile);
+        await page.waitForFunction((t) => /Test headphones/.test(document.querySelector(t).textContent) && document.querySelector(t).getAttribute('aria-pressed') === 'true', tile);
+        await page.click(tile);
+        ok(await page.getAttribute(tile, 'aria-pressed') === 'false', 'did not disconnect');
+      } else ok(await page.isHidden('#byog-os-quick .is-battery') && !await page.$(tile), 'unsupported controls are shown');
+      ok(!errors.length, errors.join('; '));
+      await ctx.close();
+    }
+  },
+  async 'quick: media controls follow an audio file played in Files'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    await page.evaluate(async () => {
+      const n = 8000 * 30, b = new Uint8Array(44 + n).fill(128), v = new DataView(b.buffer), t = (o, x) => [...x].forEach((c, i) => { b[o + i] = c.charCodeAt(0); });
+      t(0, 'RIFF'); v.setUint32(4, 36 + n, true); t(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+      v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); t(36, 'data'); v.setUint32(40, n, true);
+      const url = await new Promise((r) => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(new Blob([b], { type: 'audio/wav' })); });
+      const FS = window.__byogOSFS;
+      await new Promise((r) => FS.ready(r));
+      await FS.write('/Documents/tune.wav', url, 'audio/wav');
+      window.BYOG_OS_KERNEL.prefs.set('sound.volume', 30);
+      window.BYOG_OS_KERNEL.registry.open('files');
+    });
+    await page.click('.byog-os-fitem:has-text("tune.wav")');
+    if (!await page.$('audio.byog-os-preview-audio')) await page.keyboard.press('Space');
+    await page.waitForSelector('audio.byog-os-preview-audio', { state: 'attached' });
+    await page.evaluate(() => document.querySelector('audio.byog-os-preview-audio').play());
+    await page.evaluate(() => window.BYOG_OS_KERNEL.quick.show());
+    const st = () => page.evaluate(() => { const a = document.querySelector('audio.byog-os-preview-audio'); return { paused: a.paused, vol: a.volume, muted: a.muted, at: a.currentTime, title: document.querySelector('.byog-os-quick-mtext strong').textContent, ms: navigator.mediaSession.metadata && navigator.mediaSession.metadata.title, state: navigator.mediaSession.playbackState }; });
+    let s = await st();
+    ok(!s.paused && Math.abs(s.vol - 0.3) < 0.01 && s.title === 'tune.wav' && s.ms === 'tune.wav' && s.state === 'playing', 'wrong state: ' + JSON.stringify(s));
+    await page.click('#byog-os-quick [aria-label="Forward 10 seconds"]');
+    s = await st(); ok(s.at >= 10, 'did not skip forward');
+    await page.click('#byog-os-quick [aria-label="Mute"]');
+    s = await st(); ok(s.muted, 'mute did not reach the audio');
+    await page.click('#byog-os-quick-play');
+    await page.waitForFunction(() => navigator.mediaSession.playbackState === 'paused' && document.getElementById('byog-os-quick-play').getAttribute('aria-label') === 'Play');
+    await page.evaluate(() => { document.querySelector('audio.byog-os-preview-audio').remove(); const Q = window.BYOG_OS_KERNEL.quick; Q.hide(); Q.show(); });
+    ok(await page.isHidden('.byog-os-quick-media') && await page.evaluate(() => navigator.mediaSession.metadata === null), 'controls stayed after the audio was closed');
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
+  async 'quick: media controls drive Spotify'() {
+    const { ctx, page, errors } = await device();
+    const calls = []; let playing = true, works = true;
+    await ctx.route('https://api.spotify.com/**', (r) => {
+      const u = new URL(r.request().url()).pathname.replace('/v1/me/player', ''), headers = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*', 'Access-Control-Allow-Methods': '*' };
+      const m = r.request().method();
+      if (m === 'OPTIONS') return r.fulfill({ status: 204, headers });
+      if (m === 'GET') return r.fulfill({ status: 200, headers, json: { is_playing: playing, item: { id: 'x', name: 'Song', artists: [{ name: 'Band' }], album: { images: [] }, duration_ms: 1000 } } });
+      calls.push(m + ' ' + u);
+      if (!works) return r.fulfill({ status: 404, headers });
+      if (u === '/pause') playing = false;
+      if (u === '/play') playing = true;
+      return r.fulfill({ status: 204, headers });
+    });
+    await desktop(page, SITE + '/', { sp_access_token: 't', sp_expires_at: String(Date.now() + 36e5) });
+    await page.click('#byog-os-quick-btn');
+    await page.waitForFunction(() => document.querySelector('.byog-os-quick-mtext').textContent === 'SongBand');
+    await page.click('#byog-os-quick-play');
+    await page.waitForFunction(() => document.getElementById('byog-os-quick-play').getAttribute('aria-label') === 'Play');
+    await page.click('#byog-os-quick [aria-label="Next track"]');
+    await page.click('#byog-os-quick [aria-label="Previous track"]');
+    for (let i = 0; i < 50 && calls.length < 3; i++) await page.waitForTimeout(50);
+    works = false;
+    await page.click('#byog-os-quick-play');
+    await page.waitForFunction(() => /respond/.test(document.querySelector('.byog-os-quick-note').textContent));
+    ok(calls.join() === 'PUT /pause,POST /next,POST /previous,PUT /play', 'wrong calls: ' + calls);
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
+  async 'phone: quick settings fit on the screen'() {
+    const { ctx, page } = await device(devices['Pixel 7']);
+    await desktop(page);
+    await page.evaluate(() => Promise.all(document.getElementById('byog-os-dock').getAnimations().map((a) => a.finished))); // the dock slides in at startup
+    await page.tap('#byog-os-quick-btn');
+    await page.evaluate(() => Promise.all(document.getElementById('byog-os-quick').getAnimations().map((a) => a.finished)));
+    const r = await page.evaluate(() => { const b = document.getElementById('byog-os-quick').getBoundingClientRect(), d = document.getElementById('byog-os-dock'); return { l: b.left, r: b.right, t: b.top, b: b.bottom, dock: d.getBoundingClientRect().top, over: d.scrollWidth - d.clientWidth, vw: innerWidth }; });
+    ok(r.l >= 0 && r.r <= r.vw && r.t >= 0 && r.b <= r.dock + 1 && r.over <= 0, 'does not fit: ' + JSON.stringify(r));
+    await ctx.close();
+  },
+  async 'offline: quick settings work from a file'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page, OFFLINE);
+    await page.click('#byog-os-quick-btn');
+    await page.fill('#byog-os-quick-volume', '20');
+    ok(await page.evaluate(() => window.BYOG_OS_KERNEL.quick.gain()) === 0.2, 'volume does nothing');
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
   async 'theme: every window and panel is readable in every theme'() {
     const { ctx, page } = await device();
     await desktop(page);
@@ -582,6 +742,7 @@ const tests = {
         set.classList.remove('is-home'); set.querySelectorAll('.byog-os-set-sec').forEach((s) => s.classList.add('is-cat'));
         audit(set, tag);
         OS.notify.show(); audit(document.getElementById('byog-os-notes'), tag); OS.notify.hide();
+        OS.quick.show(); await wait(30); audit(document.getElementById('byog-os-quick'), tag); OS.quick.hide();
         document.getElementById('byog-os-clock-btn').click(); document.querySelectorAll('.byog-os-flyout:not([hidden])').forEach((f) => audit(f, tag)); document.getElementById('byog-os-clock-btn').click();
         document.getElementById('byog-os-start-btn').click(); await wait(60); audit(document.getElementById('byog-os-start'), tag); document.getElementById('byog-os-start-btn').click();
         OS.search.open(); await wait(60);

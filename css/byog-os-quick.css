@@ -1,0 +1,34 @@
+/* Uiohjo OS — Quick settings panel and tray button (Milestone 7, js/byog-os-quick.js) */
+body.byog-os .byog-os-dock-quick { order: 11; width: auto; padding: 0 6px; display: flex; align-items: center; gap: 6px; color: var(--w10-text); }
+body.byog-os .byog-os-dock-quick > span { display: grid; }
+body.byog-os .byog-os-dock-quick > [hidden] { display: none; }
+body.byog-os .byog-os-dock-quick .byog-os-svg svg { width: 18px; height: 18px; display: block; }
+body.byog-os .byog-os-quick { width: min(340px, calc(100vw - 16px)); font-size: var(--os-font-size-base); animation: byogOsQuick calc(.18s * var(--os-motion-scale, 1)) ease-out both; }
+@keyframes byogOsQuick { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+body.byog-os .byog-os-quick [hidden] { display: none; }
+body.byog-os .byog-os-quick-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; max-width: 420px; }
+body.byog-os .byog-os-quick-row input { flex: 1 1 auto; min-width: 0; height: 32px; margin: 0; accent-color: var(--os-accent); cursor: pointer; }
+body.byog-os .byog-os-quick-val { flex: 0 0 48px; text-align: right; font-size: .82rem; font-variant-numeric: tabular-nums; }
+body.byog-os .byog-os-quick-ic { flex: 0 0 36px; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+body.byog-os .byog-os-quick-ic:hover { background: rgba(var(--os-ink), .1); }
+body.byog-os :is(.byog-os-quick-ic, .byog-os-quick-lineic, .byog-os-quick-art) svg { width: 20px; height: 20px; display: block; }
+body.byog-os .byog-os-quick-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 10px 0; }
+body.byog-os .byog-os-quick-tiles .byog-w10-qa-tile { height: auto; min-height: 72px; min-width: 0; }
+body.byog-os .byog-os-quick-tiles .byog-w10-qa-tx { max-width: 100%; }
+body.byog-os .byog-os-quick-tiles small { display: block; margin-top: 2px; font-size: .92em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.byog-os .byog-w10-qa-tile[data-qa="bluetooth"] .byog-w10-qa-ic { background-image: url(../img/icons/headphone.svg); }
+body.byog-os .byog-os-quick-line { display: flex; align-items: center; gap: 10px; padding: 5px 8px; font-size: .84rem; }
+body.byog-os .byog-os-quick-media { display: flex; align-items: center; gap: 10px; padding: 8px; background: rgba(var(--os-ink), .07); }
+body.byog-os .byog-os-quick-art { flex: 0 0 44px; height: 44px; display: grid; place-items: center; background: rgba(var(--os-ink), .1); overflow: hidden; }
+body.byog-os .byog-os-quick-art img { width: 44px; height: 44px; object-fit: cover; }
+body.byog-os .byog-os-quick-mtext { flex: 1 1 auto; min-width: 0; }
+body.byog-os .byog-os-quick-mtext > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .86rem; }
+body.byog-os .byog-os-quick-mtext > span { font-size: .78rem; color: var(--os-muted); }
+body.byog-os .byog-os-quick-mbtns { display: flex; }
+body.byog-os .byog-os-quick-note { margin: 6px 8px 0; font-size: .76rem; color: var(--os-muted); }
+body.byog-os.byog-a11y-hc .byog-os-quick { background: #000 !important; color: #fff !important; border: 2px solid #fff !important; }
+@media (max-width: 1100px) { body.byog-os .byog-os-dock-quick > .byog-os-quick-net:not(.is-off) { display: none; } }
+@media (max-width: 760px) { body.byog-os .byog-os-dock-quick { width: auto; padding: 0 8px; } }
+
+/* Brightness: a dimming layer over the desktop. It never takes clicks. */
+html.byog-os-dim body.byog-os.byog-os-desk::before { content: ""; position: fixed; inset: 0; z-index: 2147482999; pointer-events: none; background: #000; opacity: var(--os-dim, 0); }

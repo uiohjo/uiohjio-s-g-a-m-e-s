@@ -421,12 +421,11 @@
     if (el.getAttribute('data-w10')) return;
     el.setAttribute('data-w10', '1');
     var qa = mk('div', 'byog-w10-qa'); qa.setAttribute('role', 'group'); qa.setAttribute('aria-label', 'Quick actions');
-    function nightOn() { return document.documentElement.classList.contains('byog-w10-night'); }
     var acts = [
       { id: 'dnd', t: 'Focus assist', on: function () { var c = document.getElementById('byog-os-dnd'); return !!(c && c.checked); }, fn: function () { var c = document.getElementById('byog-os-dnd'); if (c) c.click(); } },
       { id: 'sound', t: 'Sound effects', on: function () { var a = A(); return !!(a && a.sfxOn()); }, fn: function () { var a = A(); if (a) a.setSfx(!a.sfxOn()); } },
       { id: 'dark', t: 'Dark mode', on: function () { return !document.documentElement.classList.contains('byog-light'); }, fn: function () { var a = A(); if (a && a.setSiteLight) a.setSiteLight(!a.siteLight()); } },
-      { id: 'night', t: 'Night light', on: nightOn, fn: function () { var v = !nightOn(); document.documentElement.classList.toggle('byog-w10-night', v); lsSet('byog-w10-night', v ? '1' : null); } },
+      { id: 'night', t: 'Night light', on: function () { return window.BYOG_OS_KERNEL.quick.night(); }, fn: function () { var Q = window.BYOG_OS_KERNEL.quick; Q.setNight(!Q.night()); } },
       { id: 'settings', t: 'All settings', fn: function () { var a = A(); if (a) a.open('settings'); } }
     ];
     var btns = acts.map(function (q) {

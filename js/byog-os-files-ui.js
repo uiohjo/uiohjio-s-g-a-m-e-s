@@ -95,6 +95,7 @@
     } else if (isAudioNode(node, H.ext) && node.data) {
       var aud = H.el('audio', 'byog-os-preview-audio');
       aud.controls = true;
+      aud.setAttribute('data-title', H.base(node.path));
       aud.src = node.data;
       stage.appendChild(aud);
     } else if (k === 'game' && node.data) {
@@ -2540,6 +2541,7 @@
       Ops.history.watch(function () { if (app.open) syncActionButtons(); });
     }
     FS.watch(function () { if (app.open) render(); });
+    app.onOpen = function () { FS.ready(render); }; // files may have changed while the window was closed
     FS.ready(render);
     return root;
   }

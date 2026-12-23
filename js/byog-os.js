@@ -126,6 +126,7 @@
   }
   function playBuf(b) {
     var src = actx.createBufferSource();
+    sfxBus.gain.value = 0.3 * (OS && OS.quick ? OS.quick.gain() : 1);
     src.buffer = b; src.connect(sfxBus); src.start();
   }
   function sfx(name) {
@@ -155,6 +156,7 @@
     sfxOn = on;
     try { if (on) localStorage.removeItem(SFX_KEY); else localStorage.setItem(SFX_KEY, 'off'); } catch (e) {}
     sfxButtons.forEach(function (f) { f(); });
+    if (OS && OS.events) OS.events.emit('sound:effects', on);
     if (on) sfx('select');
   }
 
@@ -1168,18 +1170,9 @@
     chipEl = btn('byog-os-dock-chip');
     chipEl.id = 'byog-os-account-chip';
     chipEl.addEventListener('click', openAccount);
-    var snd = btn('byog-os-dock-btn byog-os-dock-sound');
-    snd.id = 'byog-os-sound-btn';
-    function paintSnd() {
-      snd.textContent = '';
-      snd.appendChild(svg(sfxOn ? ICON.sound : ICON.mute));
-      snd.setAttribute('aria-pressed', String(sfxOn));
-      snd.setAttribute('aria-label', 'Sound effects');
-      snd.setAttribute('data-tip', sfxOn ? 'Sound effects on' : 'Sound effects off');
-    }
-    sfxButtons.push(paintSnd);
-    paintSnd();
-    snd.addEventListener('click', function () { setSfx(!sfxOn); });
+    var quickBtn = btn('byog-os-dock-btn byog-os-dock-quick', null, 'Quick settings');
+    quickBtn.id = 'byog-os-quick-btn';
+    quickBtn.setAttribute('data-tip', 'Quick settings');
     bellBtn = btn('byog-os-dock-btn byog-os-dock-bell', null, 'Notifications');
     bellBtn.id = 'byog-os-bell';
     bellBtn.setAttribute('data-tip', 'Notifications');
@@ -1187,7 +1180,7 @@
     var badge = h('span', 'byog-os-badge'); badge.hidden = true;
     bellBtn.appendChild(badge);
     dockEl.appendChild(bellBtn);
-    dockEl.appendChild(snd);
+    dockEl.appendChild(quickBtn);
     dockEl.appendChild(chipEl);
     clockEl = h('time', 'byog-os-clock');
     var clockBtn = btn('byog-os-clock-btn', null, 'Calendar');
@@ -1197,6 +1190,10 @@
     if (OS && OS.notify) OS.notify.mount({
       add: add, bell: bellBtn, flyouts: flyouts, hideFlyouts: hideFlyouts, placeFlyout: placeFlyout,
       sfx: sfx, calm: calm, timeText: timeText, active: function () { return phase === 'desktop'; }
+    });
+    if (OS && OS.quick) OS.quick.mount({
+      add: add, button: quickBtn, flyouts: flyouts, hideFlyouts: hideFlyouts, placeFlyout: placeFlyout,
+      sfx: sfx, sfxOn: function () { return sfxOn; }, setSfx: setSfx
     });
     buildCalendar(clockBtn);
     clockBtn.addEventListener('click', function () {

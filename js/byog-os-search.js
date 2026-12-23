@@ -1029,7 +1029,7 @@
       { id: 'desktop', title: 'Desktop Icons, Widgets & Layouts', section: 'Desktop', keywords: 'icons size hide show auto-arrange widgets sticky notes layouts profiles' },
       { id: 'dock', title: 'Taskbar, Dock & Launcher', section: 'Dock & Launcher', keywords: 'dock position bottom left right top size auto-hide magnify pin launcher grid' },
       { id: 'search', title: 'Global Search & History', section: 'Search', keywords: 'search engine history clear duckduckgo google bing' },
-      { id: 'sound', title: 'Sound Effects', section: 'Sound', keywords: 'audio sfx mute volume' },
+      { id: 'sound', title: 'Volume & Sound Effects', section: 'Sound', keywords: 'audio sfx mute volume' },
       { id: 'clock', title: 'Clock Format', section: 'Clock', keywords: '24-hour time date' },
       { id: 'notifications', title: 'Notifications & Do Not Disturb', section: 'Notifications', keywords: 'alerts dnd silent quiet block priority apps' },
       { id: 'focus', title: 'Focus Modes & Quiet Hours', section: 'Focus modes', keywords: 'dnd do not disturb schedule gaming allow' },

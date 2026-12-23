@@ -290,18 +290,39 @@ function updateBackground(artUrl) {
 /* -------------------------------
    Spotify polling + toast
 -------------------------------- */
+// The desktop's quick settings read and control what Spotify is playing through this object (js/byog-os-quick.js).
+window.BYOG_SPOTIFY = {
+  now: null, // { title, artists, art, playing }
+  toggle: () => togglePlayPause(),
+  next: () => nextTrack(),
+  previous: () => spotifyControl("previous", "POST")
+};
+function reportNowPlaying(data) {
+  const item = data?.item;
+  const now = item ? {
+    title: item.name || "",
+    artists: (item.artists || []).map(a => a.name).join(", "),
+    art: item.album?.images?.[0]?.url || "",
+    playing: !!data.is_playing
+  } : null;
+  if (JSON.stringify(now) === JSON.stringify(window.BYOG_SPOTIFY.now)) return;
+  window.BYOG_SPOTIFY.now = now;
+  window.dispatchEvent(new Event("byog:spotify"));
+}
+
 async function poll() {
   const token = await getAccessToken();
-  if (!token) return;
+  if (!token) { reportNowPlaying(null); return; }
 
   const r = await fetch("https://api.spotify.com/v1/me/player/currently-playing", {
     headers: { Authorization: `Bearer ${token}` }
   });
 
-  if (r.status === 204) { setPlayHeading(false); return; }
+  if (r.status === 204) { reportNowPlaying(null); setPlayHeading(false); return; }
   if (!r.ok) return;
 
   const data = await r.json();
+  reportNowPlaying(data);
   if (!data?.item || !data.is_playing) { setPlayHeading(false); return; }
 
   applyMotifFromNowPlayingItem(data.item);

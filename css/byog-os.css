@@ -352,9 +352,6 @@ body.byog-os-desk .byog-os-desktop { animation: byogOsFade calc(.45s * var(--os-
 .byog-os-dock-btn:active { transform: translateY(0) scale(.94); }
 .byog-os-dock-btn:focus-visible { outline: 2px solid var(--os-accent); outline-offset: 1px; }
 .byog-os-dock-start.is-active { background: rgba(255,143,184,.18); }
-.byog-os-dock-sound { color: var(--os-muted); }
-.byog-os-dock-sound[aria-pressed="true"] { color: var(--os-accent-ink); }
-.byog-os-dock-sound .byog-os-svg svg { width: 20px; height: 20px; }
 .byog-os-dock-dot { transition: opacity calc(.2s * var(--os-motion-scale, 1)) ease, width calc(.2s * var(--os-motion-scale, 1)) ease, margin calc(.2s * var(--os-motion-scale, 1)) ease; }
 .byog-os-dock-btn[data-tip]::after {
   content: attr(data-tip); position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translate(-50%, 4px);
@@ -647,7 +644,7 @@ body.byog-os-wall-photo .byog-os-desktop { background-color: #0b0d15 !important;
 
 /* Phones */
 @media (max-width: 760px) {
-  .byog-os-dock-tasks, .byog-os-dock-sound { display: none; }
+  .byog-os-dock-tasks { display: none; }
   .byog-os-dock-apps { overflow-x: auto; scrollbar-width: none; flex: 0 1 auto; }
   .byog-os-dock-apps::-webkit-scrollbar { display: none; }
   .byog-os-dock-app { flex: 0 0 auto; }

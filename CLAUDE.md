@@ -5,7 +5,7 @@ Bring-your-own-game site plus a browser desktop. Static HTML/CSS/JS, no framewor
 - Primary branch: `BYOG`. GitHub Pages serves the live site (https://sueur.info/) from it, so **a push to BYOG is a production release**. Work on a feature branch; merge only with the owner's OK.
 - Approved scope: https://uiohjo-os-master-roadmap-and-ntei.pages.grok.bot/ (123 features, M3-M11). Expand a milestone's section to see its spec. It loads its content in an iframe, so use a real browser, not curl.
 - Order of authority: roadmap for future features, source code for what exists, README/DESIGN for intent (both predate M2-M6).
-- Status: M1-M6 shipped (`a8f5b22`). On the feature branch: M7 step 0 (tests, fixes), step 1 (F1-F3 notifications) and step 2 (G1, G2, G5 theme engine). Next: F4-F7 quick settings, then G3, G4, G6-G8, then F8-F9, and G9-G10 last.
+- Status: M1-M6 shipped (`a8f5b22`). On the feature branch: M7 step 0 (tests, fixes), step 1 (F1-F3 notifications), step 2 (G1, G2, G5 theme engine) and step 3 (F4-F7 quick settings). Next: G3, G4, G6-G8, then F8-F9, and G9-G10 last.
 
 ## Never break
 
@@ -32,6 +32,7 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 | `OS.search` | `js/byog-os-search.js` |
 | `OS.themes` (accent, title bar, transparency, light surfaces) | `js/byog-os-themes.js`, `css/byog-os-themes.css` |
 | `OS.notify` (history, app rules, focus modes) | `js/byog-os-notify.js`, `css/byog-os-notify.css` |
+| `OS.quick` (volume, brightness, battery, media, tray panel) | `js/byog-os-quick.js`, `css/byog-os-quick.css` |
 | `OS.history`, file operations | `js/byog-os-files-ops.js` |
 
 - `js/byog-os.js`: boot, sign-in, shell, `notify()`, flyouts, theme application. `js/byog-os-apps.js`: VFS and built-in apps, including Settings. `js/byog-os-win10.js`: observer-driven overlay (Settings categories, quick actions, lock screen, color icons).
@@ -46,6 +47,8 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 - Wallpaper: `desktop.wallpaperMode` draws a layer over the picture. Anything that sets a picture must also set the mode to `preset`.
 - New app icons need a `[data-w10i="<app id>"]` rule in `css/byog-os-win10.css`, or they render blank.
 - Send notifications with `OS.notify.push({ appId, title, body, priority, actions })`. History is device-only on purpose; rules and focus modes sync.
+- Sound: play it at `OS.quick.gain()`, or use an `<audio>`/`<video>` in the page with a `data-title`; quick settings then controls it. Spotify state comes from `window.BYOG_SPOTIFY` (`js/script.js`).
+- Site Music (`ambient` in `js/script.js`, `audio/`) is retired but not removed yet. Build nothing on it.
 - Colors: tint with `rgba(var(--os-ink), x)`, never white; accent as text is `--os-accent-ink`, text on accent is `--os-on-accent`. A new window-like surface must join the light list in `css/byog-os-themes.css`. Durations are multiplied by `--os-motion-scale`.
 - CSS `display` rules can override `[hidden]`. Check on screen, especially on phones.
 

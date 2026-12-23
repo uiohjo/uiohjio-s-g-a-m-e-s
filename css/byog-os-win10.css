@@ -113,7 +113,6 @@ body.byog-os .byog-os-dock-btn[data-tip]::after { border-radius: 0; background: 
 /* tray */
 body.byog-os .byog-os-dock-bell { order: 20; width: 44px; color: var(--w10-text); margin-left: 0; }
 body.byog-os #byog-os-account-chip { order: 10; margin-left: auto; }
-body.byog-os .byog-os-dock-sound { order: 11; color: var(--w10-text); width: 36px; }
 body.byog-os #byog-os-clock-btn { order: 12; }
 body.byog-os .byog-os-dock-chip {
   height: 40px; border-radius: 0; background: transparent; color: var(--w10-text); padding: 0 8px;

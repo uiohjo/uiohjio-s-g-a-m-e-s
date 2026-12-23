@@ -1805,6 +1805,8 @@
       });
       s1.appendChild(up); s1.appendChild(upIn);
       var s2 = section('Sound');
+      s2.appendChild(el('p', 'byog-os-set-note', 'Volume of desktop sounds and audio files on this device. Games and Spotify have their own.'));
+      s2.appendChild(window.BYOG_OS_KERNEL.quick.volumeRow('byog-os-set-volume'));
       check(s2, 'byog-os-set-sfx', 'Sound effects for windows and menus', api.sfxOn, function (v) { api.setSfx(v); });
       var s3 = section('Clock');
       check(s3, 'byog-os-set-clock24', 'Use 24-hour time', function () { return api.get('clock24', false); }, function (v) { api.set('clock24', v); });
@@ -2086,8 +2088,7 @@
       }
       api.watch(sync); FS.watch(sync); window.addEventListener('byog:theme', sync);
       new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-      var sfxBtn = document.getElementById('byog-os-sound-btn');
-      if (sfxBtn) new MutationObserver(sync).observe(sfxBtn, { attributes: true, attributeFilter: ['aria-pressed'] });
+      window.BYOG_OS_KERNEL.events.on('sound:effects', sync);
       app.onOpen = sync;
       // Search results open Settings at one section: OS.registry.open('settings', 'Notifications').
       app.onArg = function (name) { if (window.__byogW10 && window.__byogW10.settingsSection) window.__byogW10.settingsSection(String(name)); };

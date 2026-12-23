@@ -3789,9 +3789,6 @@ body.byog-os-desk .byog-os-desktop { animation: byogOsFade calc(.45s * var(--os-
 .byog-os-dock-btn:active { transform: translateY(0) scale(.94); }
 .byog-os-dock-btn:focus-visible { outline: 2px solid var(--os-accent); outline-offset: 1px; }
 .byog-os-dock-start.is-active { background: rgba(255,143,184,.18); }
-.byog-os-dock-sound { color: var(--os-muted); }
-.byog-os-dock-sound[aria-pressed="true"] { color: var(--os-accent-ink); }
-.byog-os-dock-sound .byog-os-svg svg { width: 20px; height: 20px; }
 .byog-os-dock-dot { transition: opacity calc(.2s * var(--os-motion-scale, 1)) ease, width calc(.2s * var(--os-motion-scale, 1)) ease, margin calc(.2s * var(--os-motion-scale, 1)) ease; }
 .byog-os-dock-btn[data-tip]::after {
   content: attr(data-tip); position: absolute; bottom: calc(100% + 10px); left: 50%; transform: translate(-50%, 4px);
@@ -4084,7 +4081,7 @@ body.byog-os-wall-photo .byog-os-desktop { background-color: #0b0d15 !important;
 
 /* Phones */
 @media (max-width: 760px) {
-  .byog-os-dock-tasks, .byog-os-dock-sound { display: none; }
+  .byog-os-dock-tasks { display: none; }
   .byog-os-dock-apps { overflow-x: auto; scrollbar-width: none; flex: 0 1 auto; }
   .byog-os-dock-apps::-webkit-scrollbar { display: none; }
   .byog-os-dock-app { flex: 0 0 auto; }
@@ -4238,7 +4235,6 @@ body.byog-os .byog-os-dock-btn[data-tip]::after { border-radius: 0; background: 
 /* tray */
 body.byog-os .byog-os-dock-bell { order: 20; width: 44px; color: var(--w10-text); margin-left: 0; }
 body.byog-os #byog-os-account-chip { order: 10; margin-left: auto; }
-body.byog-os .byog-os-dock-sound { order: 11; color: var(--w10-text); width: 36px; }
 body.byog-os #byog-os-clock-btn { order: 12; }
 body.byog-os .byog-os-dock-chip {
   height: 40px; border-radius: 0; background: transparent; color: var(--w10-text); padding: 0 8px;
@@ -7387,6 +7383,43 @@ body.byog-os.byog-a11y-hc .byog-os-ntoast { background: #000; color: #fff; borde
 body.byog-os .byog-os-nfield input { color-scheme: var(--os-scheme); } /* keeps the time picker's icon visible */
 
 </style>
+  <style data-src="css/byog-os-quick.css">
+/* Uiohjo OS — Quick settings panel and tray button (Milestone 7, js/byog-os-quick.js) */
+body.byog-os .byog-os-dock-quick { order: 11; width: auto; padding: 0 6px; display: flex; align-items: center; gap: 6px; color: var(--w10-text); }
+body.byog-os .byog-os-dock-quick > span { display: grid; }
+body.byog-os .byog-os-dock-quick > [hidden] { display: none; }
+body.byog-os .byog-os-dock-quick .byog-os-svg svg { width: 18px; height: 18px; display: block; }
+body.byog-os .byog-os-quick { width: min(340px, calc(100vw - 16px)); font-size: var(--os-font-size-base); animation: byogOsQuick calc(.18s * var(--os-motion-scale, 1)) ease-out both; }
+@keyframes byogOsQuick { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+body.byog-os .byog-os-quick [hidden] { display: none; }
+body.byog-os .byog-os-quick-row { display: flex; align-items: center; gap: 10px; margin: 6px 0; max-width: 420px; }
+body.byog-os .byog-os-quick-row input { flex: 1 1 auto; min-width: 0; height: 32px; margin: 0; accent-color: var(--os-accent); cursor: pointer; }
+body.byog-os .byog-os-quick-val { flex: 0 0 48px; text-align: right; font-size: .82rem; font-variant-numeric: tabular-nums; }
+body.byog-os .byog-os-quick-ic { flex: 0 0 36px; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; background: transparent; color: inherit; cursor: pointer; }
+body.byog-os .byog-os-quick-ic:hover { background: rgba(var(--os-ink), .1); }
+body.byog-os :is(.byog-os-quick-ic, .byog-os-quick-lineic, .byog-os-quick-art) svg { width: 20px; height: 20px; display: block; }
+body.byog-os .byog-os-quick-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 10px 0; }
+body.byog-os .byog-os-quick-tiles .byog-w10-qa-tile { height: auto; min-height: 72px; min-width: 0; }
+body.byog-os .byog-os-quick-tiles .byog-w10-qa-tx { max-width: 100%; }
+body.byog-os .byog-os-quick-tiles small { display: block; margin-top: 2px; font-size: .92em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.byog-os .byog-w10-qa-tile[data-qa="bluetooth"] .byog-w10-qa-ic { background-image: url("data:image/svg+xml,%3Csvg width=%2232%22 height=%2232%22 viewBox=%220 0 32 32%22 fill=%22none%22 xmlns=%22http://www.w3.org/2000/svg%22%3E%0A%3Cpath d=%22M5.99032 29.1445L4.05032 22.9645C3.89032 22.4345 4.12031 21.8545 4.62031 21.5745L7.14032 20.2045L10.0903 29.6345L7.24032 29.9545C6.68032 30.0245 6.16032 29.6845 5.99032 29.1445Z%22 fill=%22%23998EA4%22/%3E%0A%3Cpath d=%22M26.5702 29.1445L28.5102 22.9645C28.6802 22.4345 28.4502 21.8545 27.9402 21.5745L25.4202 20.2045L22.4702 29.6345L25.3202 29.9545C25.8802 30.0245 26.4002 29.6845 26.5702 29.1445Z%22 fill=%22%23998EA4%22/%3E%0A%3Cpath d=%22M26.7201 16.1106C26.6201 16.4106 26.7501 16.7406 27.0201 16.8906C28.0601 17.4406 28.4601 18.7106 27.9401 19.7806L27.3801 20.9106C27.2501 21.1806 26.9801 21.3306 26.7001 21.3306C26.5601 21.3306 26.4101 21.2806 26.2701 21.1906C25.9501 20.9806 25.8601 20.5406 26.0301 20.2006L26.5801 19.1006C26.7401 18.7806 26.6001 18.4106 26.2901 18.2406C25.3801 17.7406 24.9501 16.6506 25.2701 15.6506C25.5601 14.7406 25.7101 13.7806 25.7101 12.8106V12.7906C25.7101 11.6806 25.4101 10.5906 24.8501 9.64058C23.1301 6.71058 19.9401 4.7506 16.3001 4.7506C12.6501 4.7506 9.47007 6.71058 7.74007 9.64058C7.18007 10.5906 6.88007 11.6806 6.88007 12.7906V12.8106C6.88007 13.7806 7.03007 14.7406 7.32007 15.6506C7.65007 16.6606 7.22007 17.7406 6.30007 18.2406C5.99007 18.4106 5.85006 18.7806 6.01006 19.1006L6.56006 20.2006C6.73006 20.5406 6.64007 20.9706 6.32007 21.1906C6.19007 21.2906 6.04006 21.3306 5.89006 21.3306C5.61006 21.3306 5.34007 21.1806 5.21007 20.9106L4.65006 19.7806C4.12006 18.7206 4.53007 17.4606 5.57007 16.9006C5.84007 16.7606 5.97006 16.4306 5.87006 16.1206C5.44006 14.7906 5.28007 13.4006 5.38007 11.9906C5.57007 9.42059 6.69006 7.00059 8.50006 5.18059C10.5701 3.09059 13.3401 1.9706 16.2801 2.0006H16.3001C19.2201 1.9706 21.9501 3.07058 24.0201 5.11058C26.1001 7.15058 27.2401 9.89059 27.2401 12.8006C27.2401 13.9306 27.0601 15.0406 26.7201 16.1106Z%22 fill=%22%23CDC4D6%22/%3E%0A%3Cpath d=%22M9.58021 18.3745L7.65021 18.9745C7.12021 19.1445 6.83022 19.7045 6.99022 20.2345L9.92021 29.6045C10.0902 30.1345 10.6502 30.4245 11.1802 30.2645L13.1102 29.6645C13.6402 29.4945 13.9302 28.9345 13.7702 28.4045L10.8402 19.0345C10.6802 18.5045 10.1102 18.2145 9.58021 18.3745Z%22 fill=%22%23CDC4D6%22/%3E%0A%3Cpath d=%22M22.9803 18.3745L24.9103 18.9745C25.4403 19.1445 25.7303 19.7045 25.5703 20.2345L22.6403 29.6045C22.4703 30.1345 21.9103 30.4245 21.3803 30.2645L19.4503 29.6645C18.9203 29.4945 18.6303 28.9345 18.7903 28.4045L21.7203 19.0345C21.8903 18.5045 22.4503 18.2145 22.9803 18.3745Z%22 fill=%22%23CDC4D6%22/%3E%0A%3C/svg%3E%0A"); }
+body.byog-os .byog-os-quick-line { display: flex; align-items: center; gap: 10px; padding: 5px 8px; font-size: .84rem; }
+body.byog-os .byog-os-quick-media { display: flex; align-items: center; gap: 10px; padding: 8px; background: rgba(var(--os-ink), .07); }
+body.byog-os .byog-os-quick-art { flex: 0 0 44px; height: 44px; display: grid; place-items: center; background: rgba(var(--os-ink), .1); overflow: hidden; }
+body.byog-os .byog-os-quick-art img { width: 44px; height: 44px; object-fit: cover; }
+body.byog-os .byog-os-quick-mtext { flex: 1 1 auto; min-width: 0; }
+body.byog-os .byog-os-quick-mtext > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .86rem; }
+body.byog-os .byog-os-quick-mtext > span { font-size: .78rem; color: var(--os-muted); }
+body.byog-os .byog-os-quick-mbtns { display: flex; }
+body.byog-os .byog-os-quick-note { margin: 6px 8px 0; font-size: .76rem; color: var(--os-muted); }
+body.byog-os.byog-a11y-hc .byog-os-quick { background: #000 !important; color: #fff !important; border: 2px solid #fff !important; }
+@media (max-width: 1100px) { body.byog-os .byog-os-dock-quick > .byog-os-quick-net:not(.is-off) { display: none; } }
+@media (max-width: 760px) { body.byog-os .byog-os-dock-quick { width: auto; padding: 0 8px; } }
+
+/* Brightness: a dimming layer over the desktop. It never takes clicks. */
+html.byog-os-dim body.byog-os.byog-os-desk::before { content: ""; position: fixed; inset: 0; z-index: 2147482999; pointer-events: none; background: #000; opacity: var(--os-dim, 0); }
+
+</style>
   <style data-src="css/byog-os-themes.css">
 /* Uiohjo OS — Theme engine surfaces (Milestone 7, js/byog-os-themes.js). Loaded last.
    Desktop styles use rgba(var(--os-ink), x) for tints. It is white by default, and each surface below turns it
@@ -7515,6 +7548,7 @@ body.byog-os #sp-panel:not(.is-open) { box-shadow: none; }
   
   
 
+  
   
   
   
@@ -9671,18 +9705,39 @@ function updateBackground(artUrl) {
 /* -------------------------------
    Spotify polling + toast
 -------------------------------- */
+// The desktop's quick settings read and control what Spotify is playing through this object (js/byog-os-quick.js).
+window.BYOG_SPOTIFY = {
+  now: null, // { title, artists, art, playing }
+  toggle: () => togglePlayPause(),
+  next: () => nextTrack(),
+  previous: () => spotifyControl("previous", "POST")
+};
+function reportNowPlaying(data) {
+  const item = data?.item;
+  const now = item ? {
+    title: item.name || "",
+    artists: (item.artists || []).map(a => a.name).join(", "),
+    art: item.album?.images?.[0]?.url || "",
+    playing: !!data.is_playing
+  } : null;
+  if (JSON.stringify(now) === JSON.stringify(window.BYOG_SPOTIFY.now)) return;
+  window.BYOG_SPOTIFY.now = now;
+  window.dispatchEvent(new Event("byog:spotify"));
+}
+
 async function poll() {
   const token = await getAccessToken();
-  if (!token) return;
+  if (!token) { reportNowPlaying(null); return; }
 
   const r = await fetch("https://api.spotify.com/v1/me/player/currently-playing", {
     headers: { Authorization: `Bearer ${token}` }
   });
 
-  if (r.status === 204) { setPlayHeading(false); return; }
+  if (r.status === 204) { reportNowPlaying(null); setPlayHeading(false); return; }
   if (!r.ok) return;
 
   const data = await r.json();
+  reportNowPlaying(data);
   if (!data?.item || !data.is_playing) { setPlayHeading(false); return; }
 
   applyMotifFromNowPlayingItem(data.item);
@@ -21493,7 +21548,7 @@ window.addEventListener('DOMContentLoaded', () => {
       { id: 'desktop', title: 'Desktop Icons, Widgets & Layouts', section: 'Desktop', keywords: 'icons size hide show auto-arrange widgets sticky notes layouts profiles' },
       { id: 'dock', title: 'Taskbar, Dock & Launcher', section: 'Dock & Launcher', keywords: 'dock position bottom left right top size auto-hide magnify pin launcher grid' },
       { id: 'search', title: 'Global Search & History', section: 'Search', keywords: 'search engine history clear duckduckgo google bing' },
-      { id: 'sound', title: 'Sound Effects', section: 'Sound', keywords: 'audio sfx mute volume' },
+      { id: 'sound', title: 'Volume & Sound Effects', section: 'Sound', keywords: 'audio sfx mute volume' },
       { id: 'clock', title: 'Clock Format', section: 'Clock', keywords: '24-hour time date' },
       { id: 'notifications', title: 'Notifications & Do Not Disturb', section: 'Notifications', keywords: 'alerts dnd silent quiet block priority apps' },
       { id: 'focus', title: 'Focus Modes & Quiet Hours', section: 'Focus modes', keywords: 'dnd do not disturb schedule gaming allow' },
@@ -21991,7 +22046,10 @@ window.addEventListener('DOMContentLoaded', () => {
     t._drop = function () { clearTimeout(timer); t.remove(); };
     function wait() {
       clearTimeout(timer);
-      timer = setTimeout(function () { t.classList.add('is-out'); timer = setTimeout(t._drop, host.calm() ? 0 : 300); }, high ? HIGH_TOAST_MS : TOAST_MS);
+      timer = setTimeout(function () {
+        if (t.matches(':hover')) { wait(); return; } // it can slide in under the pointer without a pointerenter
+        t.classList.add('is-out'); timer = setTimeout(t._drop, host.calm() ? 0 : 300);
+      }, high ? HIGH_TOAST_MS : TOAST_MS);
     }
     function hold() { clearTimeout(timer); t.classList.remove('is-out'); }
     // Reading or using a pop-up must not make it vanish.
@@ -22279,6 +22337,330 @@ window.addEventListener('DOMContentLoaded', () => {
     setFocus: setFocus, setDnd: setDnd, state: state,
     show: show, hide: hide, mount: mount, settingsUI: settingsUI
   });
+})();
+
+</script>
+<script data-src="js/byog-os-quick.js">
+/*
+ * Uiohjo OS — Quick settings (Milestone 7, F4-F7).
+ *
+ * The tray button opens a panel with volume, brightness, quick switches, connection, battery and media controls.
+ * A web page cannot touch the computer's own volume, screen or radios, so:
+ *  - volume scales desktop sounds and audio played by desktop programs (not sandboxed games, not Spotify, which
+ *    plays on another device);
+ *  - brightness is a dimming layer over the page;
+ *  - Bluetooth is the browser's own device picker, and it and the battery only show where the browser has them.
+ * Volume and brightness are per device and never sync.
+ */
+(function () {
+  'use strict';
+  var OS = window.BYOG_OS_KERNEL;
+  if (!OS || !OS.prefs) return;
+  var P = OS.prefs, host = null, panel = null, button = null, root = document.documentElement;
+  P.define('sound.volume', { type: 'number', scope: 'deviceLocal', default: 100, min: 0, max: 100 });
+  P.define('sound.muted', { type: 'boolean', scope: 'deviceLocal', default: false });
+  P.define('display.brightness', { type: 'number', scope: 'deviceLocal', default: 100, min: 40, max: 100 });
+
+  var NIGHT_KEY = 'byog-w10-night';
+  var G = {
+    sound: '<path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15 8.5a5 5 0 0 1 0 7M17.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    mute: '<path d="M3 9v6h4l5 4V5L7 9z"/><path d="M16 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v3m0 13v3M2.5 12h3m13 0h3M5.3 5.3l2.1 2.1m9.2 9.2l2.1 2.1m0-13.4l-2.1 2.1m-9.2 9.2l-2.1 2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    online: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 12h17M12 3.5c-5 5-5 12 0 17c5-5 5-12 0-17z" fill="none" stroke="currentColor" stroke-width="1.5"/>',
+    offline: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M6 18L18 6" stroke="currentColor" stroke-width="1.9"/>',
+    note: '<path d="M9 4l11-2v13.5a3.2 3.2 0 1 1-2-3V7l-7 1.3v9.2a3.2 3.2 0 1 1-2-3z"/>',
+    play: '<path d="M7 5l12 7-12 7z"/>',
+    pause: '<path d="M7 5h4v14H7zm6 0h4v14h-4z"/>',
+    prev: '<path d="M5 5h2.5v14H5zm14 0v14L8.5 12z"/>',
+    next: '<path d="M16.5 5H19v14h-2.5zM5 5l10.5 7L5 19z"/>',
+    back: '<path d="M12 5v14L3 12zm9 0v14l-9-7z"/>',
+    forward: '<path d="M3 5l9 7-9 7zm9 0l9 7-9 7z"/>'
+  };
+  function batteryGlyph() {
+    var w = Math.max(1, Math.round(battery.level * 14));
+    return '<path d="M2 7h18v10H2zm18 3h2v4h-2z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4 9h' + w + 'v6H4z"/>' +
+      (battery.charging ? '<path d="M12.5 3.5l-5 9.5h4l-1 7.5 5.5-10h-4z" stroke="var(--os-panel)" stroke-width=".8"/>' : '');
+  }
+  function h(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function btn(cls, text, label) { var b = h('button', cls, text); b.type = 'button'; if (label) b.setAttribute('aria-label', label); return b; }
+  function svg(markup) { var s = h('span', 'byog-os-svg'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor">' + markup + '</svg>'; return s; }
+  function setGlyph(el, markup) { if (el._g !== markup) { el._g = markup; el.textContent = ''; el.appendChild(svg(markup)); } }
+  function isOpen() { return !!panel && !panel.hidden; }
+
+  // ===================== F5: volume, brightness, night light, connection, Bluetooth =====================
+  function gain() { return P.get('sound.muted', false) ? 0 : P.get('sound.volume', 100) / 100; }
+  function setVolume(v) { P.set('sound.volume', Math.round(v)); P.set('sound.muted', false); }
+  function applyVolume() { if (track) level(track); paint(); }
+  function level(el) { try { el.muted = gain() === 0; el.volume = P.get('sound.volume', 100) / 100; } catch (e) {} }
+
+  function applyBrightness() {
+    var b = P.get('display.brightness', 100);
+    root.classList.toggle('byog-os-dim', b < 100);
+    root.style.setProperty('--os-dim', String((100 - b) / 100));
+    paint();
+  }
+  function night() { return root.classList.contains('byog-w10-night'); }
+  function setNight(on) {
+    root.classList.toggle('byog-w10-night', !!on);
+    try { if (on) localStorage.setItem(NIGHT_KEY, '1'); else localStorage.removeItem(NIGHT_KEY); } catch (e) {}
+    paint();
+  }
+
+  var bt = { dev: null, text: '', busy: false };
+  function hasBluetooth() { return !!(navigator.bluetooth && navigator.bluetooth.requestDevice); }
+  function bluetooth() {
+    if (bt.busy) return;
+    if (bt.dev) { var d = bt.dev; bt.dev = null; bt.text = ''; try { d.gatt.disconnect(); } catch (e) {} paint(); return; }
+    bt.busy = true; bt.text = 'Choosing\u2026'; paint();
+    var picked;
+    navigator.bluetooth.requestDevice({ acceptAllDevices: true }).then(function (d) {
+      picked = d; bt.text = 'Connecting\u2026'; paint();
+      d.addEventListener('gattserverdisconnected', function () { if (bt.dev === d) { bt.dev = null; bt.text = ''; paint(); } });
+      return d.gatt.connect();
+    }).then(function () { bt.dev = picked; bt.text = picked.name || 'Unnamed device'; }, function (e) {
+      // Closing the picker is a choice, not a failure.
+      bt.text = picked ? 'Couldn\u2019t connect' : (e && e.name === 'NotFoundError' && !/adapter|unavailable/i.test(e.message || '') ? '' : 'Not available');
+    }).then(function () { bt.busy = false; paint(); });
+  }
+
+  // ===================== F6: battery =====================
+  var battery = null;
+  function span(sec) {
+    if (!isFinite(sec) || sec <= 0) return '';
+    var m = Math.max(1, Math.round(sec / 60)), hr = Math.floor(m / 60);
+    return (hr ? hr + ' h ' : '') + (m % 60 || !hr ? m % 60 + ' min' : '').trim();
+  }
+  function batteryText() {
+    var pc = Math.round(battery.level * 100) + '%';
+    var t = battery.charging ? span(battery.chargingTime) : span(battery.dischargingTime);
+    if (!battery.charging) return pc + (t ? ', about ' + t.trim() + ' left' : ', on battery');
+    return pc + (battery.level >= 1 ? ', plugged in' : ', charging' + (t ? ', full in ' + t.trim() : ''));
+  }
+  if (navigator.getBattery) {
+    try {
+      navigator.getBattery().then(function (b) {
+        battery = b;
+        ['levelchange', 'chargingchange', 'chargingtimechange', 'dischargingtimechange'].forEach(function (t) { b.addEventListener(t, paint); });
+        paint();
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  // ===================== F7: media =====================
+  // Any <audio> or <video> a desktop program plays becomes the current track. Spotify reports what it plays on the
+  // visitor's own device through byog:spotify (js/script.js).
+  var track = null, ms = navigator.mediaSession, trackName = '', mediaNote = '';
+  function spotify() { return window.BYOG_SPOTIFY && window.BYOG_SPOTIFY.now; }
+  function act(name, fn) { try { ms.setActionHandler(name, fn); } catch (e) {} } // not every browser knows every action
+  function seek(by) { if (track) track.currentTime = Math.max(0, Math.min(track.duration || 0, track.currentTime + by)); }
+  function playTrack() { if (track) { var p = track.play(); if (p && p.catch) p.catch(function () {}); } }
+  function pauseTrack() { if (track) track.pause(); }
+  function dropTrack() {
+    if (!track) return;
+    track.removeEventListener('pause', onTrack); track.removeEventListener('ended', onTrack);
+    track = null;
+    if (ms) {
+      ms.metadata = null; ms.playbackState = 'none';
+      ['play', 'pause', 'seekbackward', 'seekforward', 'seekto'].forEach(function (a) { act(a, null); });
+    }
+  }
+  function onTrack() {
+    if (track && !track.isConnected) dropTrack(); // its window or preview was closed
+    else if (track && ms) ms.playbackState = track.paused ? 'paused' : 'playing';
+    paint();
+  }
+  document.addEventListener('play', function (e) {
+    var el = e.target;
+    if (!(el instanceof HTMLMediaElement) || !document.body.classList.contains('byog-os-desk')) return;
+    if (el !== track) {
+      dropTrack();
+      track = el;
+      trackName = el.getAttribute('data-title') || 'Audio';
+      el.addEventListener('pause', onTrack); el.addEventListener('ended', onTrack);
+      level(el);
+      if (ms) {
+        if (window.MediaMetadata) ms.metadata = new MediaMetadata({ title: trackName, artist: 'Uiohjo OS' });
+        act('play', playTrack); act('pause', pauseTrack);
+        act('seekbackward', function (d) { seek(-(d.seekOffset || 10)); });
+        act('seekforward', function (d) { seek(d.seekOffset || 10); });
+        act('seekto', function (d) { if (track && d.seekTime != null) track.currentTime = d.seekTime; });
+      }
+    }
+    onTrack();
+  }, true);
+  window.addEventListener('byog:spotify', function () { mediaNote = ''; paint(); });
+  function sendSpotify(cmd) {
+    var api = window.BYOG_SPOTIFY, fail = function () { mediaNote = 'Spotify didn\u2019t respond. Start playing on one of your devices first.'; paint(); };
+    mediaNote = '';
+    api[cmd]().then(function (ok) { if (!ok) fail(); }, fail);
+  }
+
+  // ===================== F4: the panel =====================
+  var ui = {};
+  function slider(id, label, key, glyph, onInput) {
+    var row = h('div', 'byog-os-quick-row'), ic = btn('byog-os-quick-ic'), r = h('input'), out = h('span', 'byog-os-quick-val');
+    r.type = 'range'; r.id = id; r.setAttribute('aria-label', label); r.step = 1;
+    r.min = key === 'display.brightness' ? 40 : 0; r.max = 100;
+    r.addEventListener('input', function () { onInput(+r.value); });
+    row.appendChild(ic); row.appendChild(r); row.appendChild(out);
+    return { row: row, icon: ic, range: r, out: out, glyph: glyph };
+  }
+  // One volume row for the panel and one for Settings.
+  var volumeRows = [];
+  function volumeRow(id) {
+    var v = slider(id, 'Volume', 'sound.volume', null, setVolume);
+    v.icon.addEventListener('click', function () { P.set('sound.muted', !P.get('sound.muted', false)); });
+    v.range.addEventListener('change', function () { if (host) host.sfx('select'); });
+    volumeRows.push(v);
+    paint();
+    return v.row;
+  }
+  var TILES = [
+    { id: 'dark', t: 'Dark mode', on: function () { return !window.BYOG_THEME.isLight(); }, sub: function () { return OS.themes && OS.themes.mode() === 'auto' ? 'Automatic' : ''; }, fn: function () { window.BYOG_THEME.set(!window.BYOG_THEME.isLight()); } },
+    { id: 'night', t: 'Night light', on: night, fn: function () { setNight(!night()); } },
+    { id: 'dnd', t: 'Do not disturb', on: function () { return !!P.get('dnd', false); }, fn: function () { P.set('dnd', !P.get('dnd', false)); } },
+    { id: 'sound', t: 'Sound effects', on: function () { return host.sfxOn(); }, fn: function () { host.setSfx(!host.sfxOn()); } },
+    { id: 'bluetooth', t: 'Bluetooth', has: hasBluetooth, on: function () { return !!bt.dev; }, sub: function () { return bt.text || 'Choose a device'; }, fn: bluetooth }
+  ];
+  function line(cls) {
+    var r = h('div', 'byog-os-quick-line ' + cls), ic = h('span', 'byog-os-quick-lineic'), tx = h('span');
+    r.appendChild(ic); r.appendChild(tx);
+    return { row: r, icon: ic, text: tx };
+  }
+
+  function build() {
+    panel = host.add(h('div', 'byog-os-flyout byog-os-quick'));
+    panel.id = 'byog-os-quick'; panel.hidden = true; panel.tabIndex = -1;
+    panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Quick settings');
+    var head = h('div', 'byog-os-flyout-head');
+    head.appendChild(h('strong', '', 'Quick settings'));
+    var all = btn('byog-os-linkbtn', 'All settings');
+    all.addEventListener('click', function () { hide(); OS.registry.open('settings'); });
+    head.appendChild(all); panel.appendChild(head);
+
+    var m = ui.media = h('div', 'byog-os-quick-media');
+    m.setAttribute('role', 'group'); m.setAttribute('aria-label', 'Media');
+    ui.art = h('span', 'byog-os-quick-art'); m.appendChild(ui.art);
+    var tx = h('div', 'byog-os-quick-mtext');
+    ui.title = h('strong'); ui.by = h('span'); tx.appendChild(ui.title); tx.appendChild(ui.by); m.appendChild(tx);
+    var c = h('div', 'byog-os-quick-mbtns');
+    ui.prev = btn('byog-os-quick-ic'); ui.play = btn('byog-os-quick-ic'); ui.next = btn('byog-os-quick-ic');
+    ui.play.id = 'byog-os-quick-play';
+    ui.prev.addEventListener('click', function () { if (source() === 'track') seek(-10); else sendSpotify('previous'); });
+    ui.next.addEventListener('click', function () { if (source() === 'track') seek(10); else sendSpotify('next'); });
+    ui.play.addEventListener('click', function () { if (source() === 'track') { if (track.paused) playTrack(); else pauseTrack(); } else sendSpotify('toggle'); });
+    [ui.prev, ui.play, ui.next].forEach(function (b) { c.appendChild(b); });
+    m.appendChild(c); panel.appendChild(m);
+    ui.note = h('p', 'byog-os-quick-note'); ui.note.setAttribute('role', 'status'); panel.appendChild(ui.note);
+
+    panel.appendChild(volumeRow('byog-os-quick-volume'));
+    ui.bright = slider('byog-os-quick-brightness', 'Brightness', 'display.brightness', null, function (v) { P.set('display.brightness', v); });
+    ui.bright.icon.setAttribute('aria-label', 'Full brightness');
+    ui.bright.icon.addEventListener('click', function () { P.set('display.brightness', 100); });
+    panel.appendChild(ui.bright.row);
+
+    var grid = h('div', 'byog-os-quick-tiles');
+    TILES.forEach(function (t) {
+      if (t.has && !t.has()) return;
+      var b = t.el = btn('byog-w10-qa-tile'); b.setAttribute('data-qa', t.id);
+      b.appendChild(h('span', 'byog-w10-qa-ic'));
+      var x = h('span', 'byog-w10-qa-tx', t.t); t.subEl = h('small'); x.appendChild(t.subEl); b.appendChild(x);
+      b.addEventListener('click', function () { t.fn(); paint(); });
+      grid.appendChild(b);
+    });
+    panel.appendChild(grid);
+    ui.net = line('is-net'); panel.appendChild(ui.net.row);
+    ui.bat = line('is-battery'); panel.appendChild(ui.bat.row);
+    host.flyouts.push({ el: panel, btn: button, hide: hide });
+  }
+  function source() {
+    if (track && !track.isConnected) dropTrack();
+    var s = spotify();
+    return track && (!track.paused || !s || !s.playing) ? 'track' : s ? 'spotify' : '';
+  }
+
+  function paint() {
+    var vol = P.get('sound.volume', 100), silent = gain() === 0;
+    volumeRows.forEach(function (v) {
+      if (document.activeElement !== v.range || +v.range.value !== vol) v.range.value = vol;
+      v.out.textContent = silent ? 'Muted' : vol + '%';
+      setGlyph(v.icon, silent ? G.mute : G.sound);
+      v.icon.setAttribute('aria-label', 'Mute'); v.icon.setAttribute('aria-pressed', String(P.get('sound.muted', false)));
+    });
+    if (!panel) return;
+    var online = navigator.onLine !== false;
+    setGlyph(ui.trayNet, online ? G.online : G.offline);
+    ui.trayNet.classList.toggle('is-off', !online);
+    setGlyph(ui.traySound, silent ? G.mute : G.sound);
+    ui.trayBat.hidden = !battery;
+    if (battery) setGlyph(ui.trayBat, batteryGlyph());
+    button.setAttribute('aria-label', 'Quick settings: ' + (silent ? 'muted' : 'volume ' + vol + '%') + ', ' + (online ? 'online' : 'offline') + (battery ? ', battery ' + batteryText() : ''));
+    if (!isOpen()) return;
+
+    var b = P.get('display.brightness', 100);
+    ui.bright.range.value = b; ui.bright.out.textContent = b + '%'; setGlyph(ui.bright.icon, G.sun);
+    TILES.forEach(function (t) {
+      if (!t.el) return;
+      var on = t.on();
+      t.el.setAttribute('aria-pressed', String(on));
+      t.subEl.textContent = t.sub && t.sub() || (on ? 'On' : 'Off');
+    });
+    setGlyph(ui.net.icon, online ? G.online : G.offline);
+    ui.net.text.textContent = online ? 'Connected to a network' : 'Offline. Games and files on this device still work.';
+    ui.bat.row.hidden = !battery;
+    if (battery) { setGlyph(ui.bat.icon, batteryGlyph()); ui.bat.text.textContent = 'Battery ' + batteryText(); }
+
+    var src = source(), s = spotify();
+    ui.media.hidden = !src;
+    ui.note.textContent = src === 'spotify' ? mediaNote || 'From Spotify. Change its volume on the device that plays it.' : '';
+    ui.note.hidden = !ui.note.textContent;
+    if (!src) return;
+    var local = src === 'track', playing = local ? !track.paused : s.playing;
+    ui.title.textContent = local ? trackName : s.title;
+    ui.by.textContent = local ? 'On this device' : s.artists;
+    var art = !local && s.art || '';
+    if (ui.art._u !== art) { ui.art._u = art; ui.art._g = null; ui.art.textContent = ''; if (art) { var i = h('img'); i.alt = ''; i.src = art; ui.art.appendChild(i); } }
+    if (!art) setGlyph(ui.art, G.note);
+    setGlyph(ui.play, playing ? G.pause : G.play); ui.play.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    setGlyph(ui.prev, local ? G.back : G.prev); ui.prev.setAttribute('aria-label', local ? 'Back 10 seconds' : 'Previous track');
+    setGlyph(ui.next, local ? G.forward : G.next); ui.next.setAttribute('aria-label', local ? 'Forward 10 seconds' : 'Next track');
+  }
+
+  function show() {
+    if (!panel || isOpen()) return;
+    host.hideFlyouts(panel);
+    panel.hidden = false;
+    button.classList.add('is-active'); button.setAttribute('aria-expanded', 'true');
+    paint();
+    host.sfx('menu');
+    host.placeFlyout(panel, button);
+    panel.querySelector('.byog-os-linkbtn').focus({ preventScroll: true });
+  }
+  function hide() {
+    if (!isOpen()) return;
+    panel.hidden = true;
+    button.classList.remove('is-active'); button.setAttribute('aria-expanded', 'false');
+  }
+
+  // Called once by byog-os.js when the desktop is built.
+  function mount(api) {
+    if (host) return;
+    host = api; button = api.button;
+    button.setAttribute('aria-expanded', 'false');
+    ui.trayNet = h('span', 'byog-os-quick-net'); ui.traySound = h('span'); ui.trayBat = h('span');
+    [ui.trayNet, ui.traySound, ui.trayBat].forEach(function (e) { button.appendChild(e); });
+    build();
+    button.addEventListener('click', function () { if (isOpen()) hide(); else show(); });
+    ['sound.volume', 'sound.muted'].forEach(function (k) { P.watch(k, applyVolume); });
+    P.watch('display.brightness', applyBrightness);
+    ['dnd', 'theme.auto'].forEach(function (k) { P.watch(k, paint); });
+    OS.events.on('sound:effects', paint);
+    ['online', 'offline', 'byog:theme'].forEach(function (t) { window.addEventListener(t, paint); });
+    if (OS.keys) OS.keys.registerCommand({ id: 'os.quickSettings', title: 'Open Quick Settings', category: 'Navigation', defaultChord: 'Alt+Shift+A', scope: 'global', run: function () { if (isOpen()) hide(); else show(); } });
+    applyBrightness();
+  }
+
+  OS.quick = Object.freeze({ mount: mount, show: show, hide: hide, isOpen: isOpen, gain: gain, volumeRow: volumeRow, night: night, setNight: setNight });
 })();
 
 </script>
@@ -23799,6 +24181,7 @@ window.addEventListener('DOMContentLoaded', () => {
     } else if (isAudioNode(node, H.ext) && node.data) {
       var aud = H.el('audio', 'byog-os-preview-audio');
       aud.controls = true;
+      aud.setAttribute('data-title', H.base(node.path));
       aud.src = node.data;
       stage.appendChild(aud);
     } else if (k === 'game' && node.data) {
@@ -26244,6 +26627,7 @@ window.addEventListener('DOMContentLoaded', () => {
       Ops.history.watch(function () { if (app.open) syncActionButtons(); });
     }
     FS.watch(function () { if (app.open) render(); });
+    app.onOpen = function () { FS.ready(render); }; // files may have changed while the window was closed
     FS.ready(render);
     return root;
   }
@@ -28064,6 +28448,8 @@ window.addEventListener('DOMContentLoaded', () => {
       });
       s1.appendChild(up); s1.appendChild(upIn);
       var s2 = section('Sound');
+      s2.appendChild(el('p', 'byog-os-set-note', 'Volume of desktop sounds and audio files on this device. Games and Spotify have their own.'));
+      s2.appendChild(window.BYOG_OS_KERNEL.quick.volumeRow('byog-os-set-volume'));
       check(s2, 'byog-os-set-sfx', 'Sound effects for windows and menus', api.sfxOn, function (v) { api.setSfx(v); });
       var s3 = section('Clock');
       check(s3, 'byog-os-set-clock24', 'Use 24-hour time', function () { return api.get('clock24', false); }, function (v) { api.set('clock24', v); });
@@ -28345,8 +28731,7 @@ window.addEventListener('DOMContentLoaded', () => {
       }
       api.watch(sync); FS.watch(sync); window.addEventListener('byog:theme', sync);
       new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-      var sfxBtn = document.getElementById('byog-os-sound-btn');
-      if (sfxBtn) new MutationObserver(sync).observe(sfxBtn, { attributes: true, attributeFilter: ['aria-pressed'] });
+      window.BYOG_OS_KERNEL.events.on('sound:effects', sync);
       app.onOpen = sync;
       // Search results open Settings at one section: OS.registry.open('settings', 'Notifications').
       app.onArg = function (name) { if (window.__byogW10 && window.__byogW10.settingsSection) window.__byogW10.settingsSection(String(name)); };
@@ -28723,6 +29108,7 @@ window.addEventListener('DOMContentLoaded', () => {
   }
   function playBuf(b) {
     var src = actx.createBufferSource();
+    sfxBus.gain.value = 0.3 * (OS && OS.quick ? OS.quick.gain() : 1);
     src.buffer = b; src.connect(sfxBus); src.start();
   }
   function sfx(name) {
@@ -28752,6 +29138,7 @@ window.addEventListener('DOMContentLoaded', () => {
     sfxOn = on;
     try { if (on) localStorage.removeItem(SFX_KEY); else localStorage.setItem(SFX_KEY, 'off'); } catch (e) {}
     sfxButtons.forEach(function (f) { f(); });
+    if (OS && OS.events) OS.events.emit('sound:effects', on);
     if (on) sfx('select');
   }
 
@@ -29765,18 +30152,9 @@ window.addEventListener('DOMContentLoaded', () => {
     chipEl = btn('byog-os-dock-chip');
     chipEl.id = 'byog-os-account-chip';
     chipEl.addEventListener('click', openAccount);
-    var snd = btn('byog-os-dock-btn byog-os-dock-sound');
-    snd.id = 'byog-os-sound-btn';
-    function paintSnd() {
-      snd.textContent = '';
-      snd.appendChild(svg(sfxOn ? ICON.sound : ICON.mute));
-      snd.setAttribute('aria-pressed', String(sfxOn));
-      snd.setAttribute('aria-label', 'Sound effects');
-      snd.setAttribute('data-tip', sfxOn ? 'Sound effects on' : 'Sound effects off');
-    }
-    sfxButtons.push(paintSnd);
-    paintSnd();
-    snd.addEventListener('click', function () { setSfx(!sfxOn); });
+    var quickBtn = btn('byog-os-dock-btn byog-os-dock-quick', null, 'Quick settings');
+    quickBtn.id = 'byog-os-quick-btn';
+    quickBtn.setAttribute('data-tip', 'Quick settings');
     bellBtn = btn('byog-os-dock-btn byog-os-dock-bell', null, 'Notifications');
     bellBtn.id = 'byog-os-bell';
     bellBtn.setAttribute('data-tip', 'Notifications');
@@ -29784,7 +30162,7 @@ window.addEventListener('DOMContentLoaded', () => {
     var badge = h('span', 'byog-os-badge'); badge.hidden = true;
     bellBtn.appendChild(badge);
     dockEl.appendChild(bellBtn);
-    dockEl.appendChild(snd);
+    dockEl.appendChild(quickBtn);
     dockEl.appendChild(chipEl);
     clockEl = h('time', 'byog-os-clock');
     var clockBtn = btn('byog-os-clock-btn', null, 'Calendar');
@@ -29794,6 +30172,10 @@ window.addEventListener('DOMContentLoaded', () => {
     if (OS && OS.notify) OS.notify.mount({
       add: add, bell: bellBtn, flyouts: flyouts, hideFlyouts: hideFlyouts, placeFlyout: placeFlyout,
       sfx: sfx, calm: calm, timeText: timeText, active: function () { return phase === 'desktop'; }
+    });
+    if (OS && OS.quick) OS.quick.mount({
+      add: add, button: quickBtn, flyouts: flyouts, hideFlyouts: hideFlyouts, placeFlyout: placeFlyout,
+      sfx: sfx, sfxOn: function () { return sfxOn; }, setSfx: setSfx
     });
     buildCalendar(clockBtn);
     clockBtn.addEventListener('click', function () {
@@ -31782,12 +32164,11 @@ window.addEventListener('DOMContentLoaded', () => {
     if (el.getAttribute('data-w10')) return;
     el.setAttribute('data-w10', '1');
     var qa = mk('div', 'byog-w10-qa'); qa.setAttribute('role', 'group'); qa.setAttribute('aria-label', 'Quick actions');
-    function nightOn() { return document.documentElement.classList.contains('byog-w10-night'); }
     var acts = [
       { id: 'dnd', t: 'Focus assist', on: function () { var c = document.getElementById('byog-os-dnd'); return !!(c && c.checked); }, fn: function () { var c = document.getElementById('byog-os-dnd'); if (c) c.click(); } },
       { id: 'sound', t: 'Sound effects', on: function () { var a = A(); return !!(a && a.sfxOn()); }, fn: function () { var a = A(); if (a) a.setSfx(!a.sfxOn()); } },
       { id: 'dark', t: 'Dark mode', on: function () { return !document.documentElement.classList.contains('byog-light'); }, fn: function () { var a = A(); if (a && a.setSiteLight) a.setSiteLight(!a.siteLight()); } },
-      { id: 'night', t: 'Night light', on: nightOn, fn: function () { var v = !nightOn(); document.documentElement.classList.toggle('byog-w10-night', v); lsSet('byog-w10-night', v ? '1' : null); } },
+      { id: 'night', t: 'Night light', on: function () { return window.BYOG_OS_KERNEL.quick.night(); }, fn: function () { var Q = window.BYOG_OS_KERNEL.quick; Q.setNight(!Q.night()); } },
       { id: 'settings', t: 'All settings', fn: function () { var a = A(); if (a) a.open('settings'); } }
     ];
     var btns = acts.map(function (q) {
