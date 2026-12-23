@@ -20,7 +20,7 @@
   var DBS = ['byog-os-files', 'byog-os-shortcuts', 'byog-os-layouts', 'byog-os-webapps', 'byog-recent', 'byog-last-game', 'byog-saves'];
   var OURS = /^(byog|sp_)/; // this address can also hold other people's pages, whose data is not ours to touch
   // Things people made. A restore point or a settings reset leaves them alone.
-  var KEEP = ['apps.favorites', 'desktop.widgets', 'desktop.customShortcuts', 'desktop.groups', 'launcher.customShortcuts', 'files.favorites', 'files.smartFolders', 'files.lastCwd', 'theme.profiles', 'launcher.frecency', 'search.history', 'wm.workspaces'];
+  var KEEP = ['apps.favorites', 'desktop.widgets', 'desktop.customShortcuts', 'desktop.groups', 'launcher.customShortcuts', 'files.favorites', 'files.smartFolders', 'files.lastCwd', 'theme.profiles', 'launcher.frecency', 'search.history', 'wm.workspaces', 'automation.macros', 'automation.actions'];
   function h(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function btn(text, fn, cls) { var b = h('button', cls || 'byog-os-btn byog-os-btn--ghost', text); b.type = 'button'; b.addEventListener('click', fn); return b; }
   function K() { return OS.appKit; }

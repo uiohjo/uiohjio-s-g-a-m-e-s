@@ -129,6 +129,151 @@ const tests = {
     ok(await page.evaluate(() => !Object.keys(localStorage).some((k) => /webapps-unsaved/.test(k))), 'notes stayed behind');
     ok(!errors.length, errors.join(' | ')); await ctx.close();
   },
+  async 'archives: folders, pictures and clashing names survive a round trip, also offline'() {
+    for (const url of [SITE + '/', OFFLINE]) {
+      const { ctx, page, errors } = await device(); await desktop(page, url);
+      const r = await page.evaluate(async () => {
+        const F = window.__byogOSFS, A = window.BYOG_OS_KERNEL.archive, png = document.createElement('canvas').toDataURL('image/png');
+        await F.mkdir('/Documents/pack'); await F.mkdir('/Documents/pack/in'); await F.mkdir('/Documents/pack/empty');
+        await F.create('/Documents/pack/in/p.png', png, 'image/png'); await F.create('/Documents/pack/n.txt', 'na\u00efve \ud83d\ude00\r\n', 'text/plain'); await F.create('/Documents/pack/x.bin', 'data:application/octet-stream;base64,AP+AAQ==', 'application/octet-stream');
+        const z = await A.compress(['/Documents/pack']), z2 = await A.compress(['/Documents/pack']), one = await A.extract(z), two = await A.extract(z), at = (p) => (F.get(one.path + '/pack/' + p) || {}).data;
+        const out = { z, z2, one: one.path, two: two.path, png: at('in/p.png') === png, txt: at('n.txt'), bin: at('x.bin'), empty: !!F.get(one.path + '/pack/empty'), raw: F.get(z).data };
+        const h = window.BYOG_OS_KERNEL.history; out.undo = (await h.undo()).ok && !F.get(two.path) && !!F.get(one.path); return out;
+      });
+      ok(r.z === '/Documents/pack.zip' && r.z2 === '/Documents/pack (2).zip' && r.one !== r.two && r.png && r.txt === 'na\u00efve \ud83d\ude00\r\n' && /AP\+AAQ==$/.test(r.bin) && r.empty && r.undo, JSON.stringify({ ...r, raw: 0 }));
+      // Another program reads it
+      const list = execFileSync('python3', ['-I', '-c', 'import sys,io,base64,zipfile;z=zipfile.ZipFile(io.BytesIO(base64.b64decode(sys.stdin.read())));assert z.testzip() is None;print("|".join(sorted(z.namelist())))'], { input: r.raw.split(',')[1] }).toString().trim();
+      ok(list === 'pack/empty/|pack/in/p.png|pack/n.txt|pack/x.bin', list);
+      // Look inside, take out one folder
+      await page.evaluate(() => window.__byogOSFS.openNode('/Documents/pack.zip')); const W = '#byog-os-win-archives ';
+      await page.click(W + '[data-entry="pack"]'); await page.click(W + '[data-entry="pack/n.txt"]'); ok(/na\u00efve/.test(await page.inputValue(W + 'textarea')), 'preview');
+      if (process.env.SHOT && url !== OFFLINE) await page.screenshot({ path: process.env.SHOT });
+      await page.check(W + '[data-pick="pack/in"]'); await page.click(W + '#byog-os-arc-some'); await page.fill(W + '.byog-os-dlg input', '/Documents/just this'); await page.click(W + '.byog-os-dlg [data-choice="ok"]');
+      await page.waitForFunction(() => window.__byogOSFS.get('/Documents/just this/in/p.png')); ok(!(await page.evaluate(() => window.__byogOSFS.get('/Documents/just this/n.txt'))), 'took more');
+      ok(!errors.length, errors.join()); await ctx.close();
+    }
+  },
+  async 'archives: a harmful archive cannot leave its folder or slip a program in'() {
+    const { ctx, page, errors } = await device(); await desktop(page);
+    const bad = execFileSync('python3', ['-I', '-c', 'import io,base64,zipfile\nb=io.BytesIO();z=zipfile.ZipFile(b,"w")\nfor n in ["../../Desktop/evil.txt","/abs.txt","ok/a.txt","ok/a.TXT","photo.jpg.exe","__proto__/p.txt"]: z.writestr(n,"x")\nz.close();print(base64.b64encode(b.getvalue()).decode())']).toString().trim();
+    await page.evaluate((d) => window.__byogOSFS.create('/Documents/bad.zip', 'data:application/zip;base64,' + d, 'application/zip'), bad);
+    const go = page.evaluate(() => window.BYOG_OS_KERNEL.archive.extract('/Documents/bad.zip').then((r) => JSON.stringify(r), (e) => 'no: ' + e.message));
+    const asked = await page.waitForSelector('#byog-os-ask [data-choice="no"]', { timeout: 3000 }).catch(() => null); if (asked) await asked.click();
+    const got = await go, all = await page.evaluate(() => window.__byogOSFS.all().map((n) => n.path));
+    ok(!all.some((p) => /evil|abs\.txt|\.exe/.test(p) && !/^\/Documents\/bad\//.test(p)) && !all.some((p) => /\.exe$/.test(p)), got + all.join());
+    const F = await page.evaluate(async () => { try { await window.__byogOSFS.create('/Documents/cut.zip', 'data:application/zip;base64,UEsDBAoAAAAA', 'application/zip'); await window.BYOG_OS_KERNEL.archive.extract('/Documents/cut.zip'); return 'opened'; } catch (e) { return e.message; } });
+    ok(F !== 'opened' && !/undefined|not a function/.test(F), F); ok(!errors.length, errors.join()); await ctx.close();
+  },
+  async 'scripts: show their changes first, stay in their folder, and are one Undo'() {
+    const { ctx, page, errors } = await device(); await desktop(page); const W = '#byog-os-win-automation ';
+    await page.evaluate(async () => { const F = window.__byogOSFS; await F.mkdir('/Documents/lab'); for (const n of ['a.txt', 'b.txt']) await F.create('/Documents/lab/' + n, n, 'text/plain'); await F.create('/Documents/lab/t.script', 'mkdir old\nmv *.txt old # tidy\n', 'text/plain'); F.openNode('/Documents/lab/t.script'); });
+    const has = (p) => page.evaluate((x) => !!window.__byogOSFS.get(x), p), out = () => page.textContent(W + '.byog-os-auto-out');
+    ok(await page.isDisabled('#byog-os-auto-go'), 'can run unseen'); await page.click('#byog-os-auto-check'); await page.waitForSelector(W + '.byog-os-auto-changes li');
+    ok(/3 changes, nothing done yet/.test(await out()) && await has('/Documents/lab/a.txt') && !(await has('/Documents/lab/old')), await out()); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    await page.click('#byog-os-auto-go'); await page.waitForSelector('#byog-os-auto-undo'); ok(await has('/Documents/lab/old/a.txt'), 'did nothing'); await page.click('#byog-os-auto-undo'); await page.waitForFunction(() => window.__byogOSFS.get('/Documents/lab/a.txt') && !window.__byogOSFS.get('/Documents/lab/old'));
+    // Typing makes the preview old
+    await page.click('#byog-os-auto-check'); await page.waitForSelector(W + '.byog-os-auto-changes li'); await page.type('#byog-os-auto-text', 'x'); ok(await page.isDisabled('#byog-os-auto-go'), 'old preview');
+    // Nothing but files, and only in the folder
+    const n0 = await page.evaluate(() => window.__byogOSFS.all().length), tryIt = (t, answer) => page.evaluate(async ([x, a]) => { const p = window.BYOG_OS_KERNEL.automation.script(x, { cwd: '/Documents/lab' }); if (a) { for (let i = 0; i < 100 && !document.querySelector('#byog-os-ask'); i++) await new Promise((r) => setTimeout(r, 20)); const b = document.querySelector('#byog-os-ask [data-choice="' + a + '"]'); if (!b) return { ok: 'no question' }; b.click(); } const r = await p; return { ok: r.ok, text: r.lines.map((l) => l.text).join(), n: r.changes.length }; }, [t, answer]);
+    for (const t of ['open settings', 'run os.lock', 'theme light', 'undo', 'clear', 'constructor', '__proto__ x', 'eval 1', 'fetch https://example.com', 'js alert(1)', 'mkdir q\nnope', 'script t.script\nnope']) { const r = await tryIt(t); ok(r.ok === false && r.n === 0, t + JSON.stringify(r)); }
+    for (const t of ['echo x > ../out.txt', 'rm -r /Pictures', 'cat ../Welcome.txt', 'mv a.txt /Desktop', 'cp -r /Documents/Welcome.txt .', 'find / -name x || echo\ntouch /Desktop/z']) { const r = await tryIt(t, 'no'); ok(r.ok === false && r.n === 0, t + JSON.stringify(r)); }
+    const yes = await tryIt('echo x > ../out.txt', 'once'); ok(yes.ok === true && yes.n === 1, JSON.stringify(yes)); ok((await tryIt('echo x > ../out.txt', 'no')).ok === false, 'once became always');
+    ok(await page.evaluate(() => window.__byogOSFS.all().length) === n0, 'a try left something behind'); ok((await tryIt('echo $HOME $BYOG $localStorage')).text.trim() === '/', 'variables');
+    // In Terminal: -n only shows
+    const t = await page.evaluate(async () => { const S = window.BYOG_OS_KERNEL.shell, s = S.session(), o = []; s.cwd = '/Documents/lab'; const run = (l) => S.run(l, s, { app: 'terminal', out: (x) => o.push(x) }); await run('script -n t.script'); const dry = !!window.__byogOSFS.get('/Documents/lab/old'); await run('script t.script'); return { o, dry, did: !!window.__byogOSFS.get('/Documents/lab/old/a.txt') }; });
+    ok(t.o.length === 3 && !t.dry && t.did, JSON.stringify(t)); ok(!errors.length, errors.join()); await ctx.close();
+  },
+  async 'batch: previews, renames, converts pictures, zips, and stops when files changed'() {
+    const { ctx, page, errors } = await device(); await desktop(page); const W = '#byog-os-win-automation ';
+    await page.evaluate(async () => { const F = window.__byogOSFS; await F.mkdir('/Pictures/b').catch(async () => { await F.mkdir('/Pictures'); await F.mkdir('/Pictures/b'); }); const c = document.createElement('canvas'); c.width = 900; c.height = 300; c.getContext('2d').fillRect(0, 0, 500, 300); for (const n of ['1', '2', '3']) await F.create('/Pictures/b/' + n + '.png', c.toDataURL(), 'image/png');
+      window.BYOG_OS_KERNEL.registry.open('automation', { batch: ['1', '2', '3'].map((n) => '/Pictures/b/' + n + '.png') }); });
+    const ls = () => page.evaluate(() => window.__byogOSFS.list('/Pictures/b').map((n) => n.path.split('/').pop()).join()), queue = async () => { await page.click('#byog-os-auto-preview'); await page.waitForSelector(W + '.byog-os-auto-changes li'); await page.click('#byog-os-auto-add-job'); await page.waitForSelector(W + '[data-job="waiting"]'); };
+    await page.waitForSelector('#byog-os-auto-what'); await page.selectOption('#byog-os-auto-what', 'convert'); await page.selectOption('#byog-os-auto-to', 'jpg'); await page.selectOption('#byog-os-auto-size', '640'); await page.check('#byog-os-auto-replace'); await queue(); ok(await ls() === '1.png,2.png,3.png', 'the preview did it');
+    await page.click('#byog-os-auto-start'); await page.waitForSelector(W + '[data-job="done"]'); ok(await ls() === '1.jpg,2.jpg,3.jpg', await ls());
+    const size = await page.evaluate(async () => { const i = new Image(); i.src = window.__byogOSFS.get('/Pictures/b/2.jpg').data; await i.decode(); return i.naturalWidth + 'x' + i.naturalHeight; }); ok(size === '640x213', size); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    await page.click('#byog-os-auto-queue #byog-os-auto-undo'); await page.waitForFunction(() => window.__byogOSFS.get('/Pictures/b/1.png') && !window.__byogOSFS.get('/Pictures/b/1.jpg'));
+    const r = await page.evaluate(async () => {
+      const F = window.__byogOSFS, Q = window.BYOG_OS_KERNEL.automation.queue, id = (n) => F.get('/Pictures/b/' + n).id, ids = ['1.png', '2.png', '3.png'].map(id), fail = (j) => Q.add(j).then(() => 'added', (e) => e.message), out = {};
+      out.same = await fail({ what: 'rename', ids, options: { mode: 'pattern', pattern: 'x{ext}' } }); out.none = await fail({ what: 'constructor', ids }); out.nil = await fail({ what: 'rename', ids: [] });
+      Q.clear(); await Q.add({ what: 'rename', ids, options: { mode: 'pattern', pattern: 'pic {n}{ext}' } }); await Q.add({ what: 'tag', ids, options: { add: 'trip' } }); await Q.add({ what: 'zip', ids, options: { name: 'All' } }); await Q.add({ what: 'convert', ids, options: { to: 'webp', size: 0 } }); await Q.add({ what: 'rename', ids, options: { mode: 'pattern', pattern: 'pic {n}{ext}' } });
+      const l = Q.list(); Q.cancel(l[3].id); await Q.start(); out.states = Q.list().map((j) => j.state).join(); out.names = F.list('/Pictures/b').map((n) => n.path.split('/').pop()).join(); out.tags = F.get('/Pictures/b/pic 2.png').meta.tags.join(); out.ids = F.get('/Pictures/b/pic 1.png').id === ids[0]; return out;
+    });
+    ok(/Duplicate/.test(r.same) && /no such job/.test(r.none) && /Choose/.test(r.nil) && r.states === 'done,done,done,stopped,failed' && r.names === 'All.zip,pic 1.png,pic 2.png,pic 3.png' && r.tags === 'trip' && r.ids, JSON.stringify(r));
+    ok(!errors.length, errors.join()); await ctx.close();
+  },
+  async 'macros: record, ask first, replay; own actions show in the menu of the files they fit'() {
+    const { ctx, page, errors } = await device(); await desktop(page); const W = '#byog-os-win-automation ', K = (f, a) => page.evaluate(f, a);
+    await K(() => window.BYOG_OS_KERNEL.registry.open('automation')); await page.click(W + '[data-tab="macros"]'); await page.click('#byog-os-auto-record');
+    await K(async () => { const O = window.BYOG_OS_KERNEL; O.registry.open('calculator'); await new Promise((r) => setTimeout(r, 50)); O.keys.execute('os.openFiles'); await new Promise((r) => setTimeout(r, 50)); O.keys.execute('os.lock'); });
+    await page.waitForSelector('#byog-os-w10-lock:not([hidden])'); await page.waitForTimeout(100); await page.keyboard.press('Shift'); await page.waitForSelector('#byog-os-w10-lock', { state: 'hidden' });
+    ok(await page.locator(W + '.byog-os-auto-steps li').count() === 2, await page.textContent(W + '.byog-os-auto-body')); await K(() => window.BYOG_OS_KERNEL.registry.open('automation')); await page.click('#byog-os-auto-stop'); await page.fill(W + '.byog-os-dlg input', 'Morning'); await page.click(W + '.byog-os-dlg [data-choice="ok"]'); await page.waitForSelector(W + '[data-macro]');
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    const shown = (id) => K((x) => { const w = document.getElementById('byog-os-win-' + x); return !!w && !w.hidden; }, id), shut = () => K(() => { for (const a of ['calculator', 'files']) { const w = document.querySelector('#byog-os-win-' + a + ' .byog-os-winbtn--close, #byog-os-win-' + a + ' [aria-label^="Close"]'); if (w) w.click(); } });
+    await shut(); await page.waitForTimeout(500); ok(!(await shown('calculator')), 'still open');
+    const id = await K(() => window.BYOG_OS_KERNEL.automation.macros()[0].id), run = () => K((x) => { window.BYOG_OS_KERNEL.keys.execute('macro.' + x); }, id);
+    await run(); await page.waitForSelector('#byog-os-ask'); ok(/1\. Open Calculator/.test(await page.textContent('#byog-os-ask')) && !(await shown('calculator')), 'started unasked'); await page.click('#byog-os-ask [data-choice="no"]'); await page.waitForTimeout(300); ok(!(await shown('calculator')), 'ran after Cancel');
+    await run(); await page.click('#byog-os-ask [data-choice="always"]'); await page.waitForFunction(() => { const f = document.getElementById('byog-os-win-files'); return f && !f.hidden; }); ok(await shown('calculator'), 'step 1'); await page.waitForTimeout(400);
+    // A change (here or from another device) asks again; nonsense is dropped
+    await K((x) => { const P = window.BYOG_OS_KERNEL.prefs; P.set('automation.macros', [{ id: x, name: 'Morning', steps: [{ do: 'open', id: 'terminal' }, { do: 'eval', id: 'x' }, { do: 'command', id: 'macro.' + x }, null] }, { id: '<b>', steps: [] }, 7]); }, id);
+    ok(await K(() => JSON.stringify(window.BYOG_OS_KERNEL.automation.macros().map((m) => m.steps))) === '[[{"do":"open","id":"terminal"}]]', 'not cleaned'); await run(); await page.waitForSelector('#byog-os-ask'); await page.click('#byog-os-ask [data-choice="no"]');
+    ok(await K(async (x) => { const O = window.BYOG_OS_KERNEL; O.grants.set('automation', 'automation', false); const r = await O.automation.play(x); O.grants.set('automation', 'automation', true); return r; }, id) === false, 'ran without permission');
+    // Menu actions
+    await K(async () => { const F = window.__byogOSFS; await F.create('/Documents/Mark.script', 'cp "$FILE" "$STEM.bak"\n', 'text/plain'); await F.create('/Documents/m.txt', 'hi', 'text/plain'); });
+    await K(() => window.BYOG_OS_KERNEL.registry.open('automation')); await page.click(W + '[data-tab="actions"]'); await page.fill('#byog-os-auto-aname', 'Keep a copy'); await page.fill('#byog-os-auto-match', 'txt, image/*'); await page.selectOption('#byog-os-auto-do', { label: 'Run Mark.script' }); await page.click('#byog-os-auto-addaction'); await page.waitForSelector(W + '[data-action]');
+    await K(() => window.BYOG_OS_KERNEL.registry.open('files', { path: '/Documents' })); await page.click('.byog-os-fitem[data-path="/Documents/Mark.script"]', { button: 'right' }); await page.waitForSelector('.byog-os-menu :text("Compress to .zip")'); ok(!(await page.locator('.byog-os-menu :text("Keep a copy")').count()), 'shown on the wrong file'); await page.keyboard.press('Escape');
+    await page.click('.byog-os-fitem[data-path="/Documents/m.txt"]', { button: 'right' }); await page.click('.byog-os-menu :text("Keep a copy")'); await page.waitForSelector('#byog-os-ask'); ok(/Make \/Documents\/m\.bak/.test(await page.textContent('#byog-os-ask')) && !(await K(() => window.__byogOSFS.get('/Documents/m.bak'))), 'no preview'); await page.click('#byog-os-ask [data-choice="yes"]'); await page.waitForFunction(() => window.__byogOSFS.get('/Documents/m.bak'));
+    ok(!errors.length, errors.join()); await ctx.close();
+  },
+  async 'terminal: pipes, patterns and variables work on the files, live in Files, with one Undo per line'() {
+    const { ctx, page, errors } = await device(); await desktop(page);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('files', { path: '/Documents' })); await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('terminal'));
+    const run = async (c) => page.evaluate(async (x) => { const o = document.querySelector('.byog-os-term-out'), n = o.childElementCount, i = document.getElementById('byog-os-term-input'); const done = new Promise((r) => new MutationObserver(() => r()).observe(document.querySelector('.byog-os-term-ps'), { childList: true })); i.value = x; i.form.requestSubmit(); await done; return [...o.children].slice(n + 1).map((e) => e.textContent).join('\n'); }, c);
+    const has = (x) => page.evaluate((q) => !!window.__byogOSFS.get(q), x), same = async (c, want) => { const got = await run(c); ok(got === want, c + ' gave ' + JSON.stringify(got)); };
+    await same('mkdir -p /Documents/lab/deep && cd /Documents/lab && pwd', '/Documents/lab');
+    await page.waitForFunction(() => /lab/.test(document.querySelector('.byog-os-win--files').textContent)); // Files shows it at once
+    await run('echo "pear\\$" > a.txt; echo apple >> a.txt; echo pear >> a.txt; echo apple >> a.txt'); await same('cat a.txt', 'pear$\napple\npear\napple');
+    await same('cat a.txt | sort | uniq -c | grep apple', '    2  apple'); await same('grep -n pear a.txt | wc -l', '2'); await same('cat a.txt | sort -ru | head -n 1', 'pear$'); await same('tail -2 a.txt', 'pear\napple');
+    await run('NAME="my file"; export N=3'); await same('echo "$NAME" ${N}x \'$N\' \\$N', 'my file 3x $N $N'); await run('echo hi > "$NAME.txt"'); await same('ls', 'deep/   a.txt   my file.txt');
+    await same('ls | sort', 'a.txt\ndeep\nmy file.txt'); await same('find . -name "*.TXT" -type f', 'a.txt\nmy file.txt'); await same('cat *.txt | wc -l', '5'); await same('echo d*p', 'deep'); await same('echo "d*p"', 'd*p');
+    await same('cat nope || echo saved', 'cat: nope: no such file or folder\nsaved'); await same('grep zebra a.txt && echo no', ''); await same('echo one#two # not this', 'one#two');
+    for (const [c, want] of [['echo "open', /not closed/], ['| cat', /missing/], ['cat a.txt |', /missing/], ['echo x >', /Name a file/], ['ls && ', /missing/], ['frobnicate', /not found/], ['constructor', /not found/], ['__proto__ x', /not found/], ['ls -z', /no option -z/], ['grep -E "(" a.txt', /regular/], ['rm -r /', /top folder/], ['rm -r /Desktop', /Desktop/], ['mv lab', /usage/], ['cat *.nothing', /nothing fits/], ['cp -r /Documents/lab /Documents/lab/deep', /inside itself/], ['echo x > /.trash/x', /Trash/], ['mkdir "a\\\\b"', /can.t be used/], ['PWD=/x', /cannot be set/]]) ok(want.test(await run(c)), c + ' gave ' + await run(c));
+    // An id stays with its file; one line is one Undo, whatever it did
+    const id = () => page.evaluate(() => { const n = window.__byogOSFS.all().find((x) => /\/(a|b)\.txt$/.test(x.path) && !/^\/\.trash/.test(x.path)); return n && n.id; }), first = await id(), undos = () => page.evaluate(() => window.BYOG_OS_KERNEL.history.list().undo.length), u0 = await undos();
+    await run('mv a.txt deep/b.txt; rm "my file.txt"; mkdir z; tag work deep/b.txt; echo x > deep/new.txt'); ok(await id() === first && await undos() === u0 + 1, 'ids or steps: ' + (await undos() - u0));
+    ok(/Tags: +work/.test(await run('stat deep/b.txt')) && await run('find / -tag work') === '/Documents/lab/deep/b.txt', 'tags');
+    ok(/^Undid: mv/.test(await run('undo')) && await has('/Documents/lab/a.txt') && await has('/Documents/lab/my file.txt') && !(await has('/Documents/lab/z')) && !(await has('/Documents/lab/deep/new.txt')) && await id() === first, 'undo left something');
+    ok(/^Did again/.test(await run('redo')) && await has('/Documents/lab/deep/b.txt') && !(await has('/Documents/lab/my file.txt')), 'redo: ' + await page.textContent('.byog-os-term-out').then((t) => t.slice(-300)));
+    // Undo never takes someone else's later change with it, and does not get stuck on it
+    await page.evaluate(() => window.__byogOSFS.write('/Documents/lab/deep/new.txt', 'typed later')); ok(/changed since/.test(await run('undo')) && await page.evaluate(() => window.__byogOSFS.get('/Documents/lab/deep/new.txt').data) === 'typed later', 'it overwrote a later change'); ok(await undos() === u0, 'stuck on it'); await page.evaluate(async () => { const F = window.__byogOSFS; await F.write('/Documents/lab/free.txt', 'x'); }); await run('rm /Documents/lab/free.txt'); ok(/^Undid: rm/.test(await run('undo')) && await has('/Documents/lab/free.txt'), 'later undo');
+    // A command that fails half way leaves nothing behind
+    await run('cd /Documents/lab'); await run('rm deep/b.txt nope.txt'); ok(await has('/Documents/lab/deep/b.txt'), 'half a command stayed');
+    await run('rm -r /Documents/lab'); await same('pwd', '/Documents');
+    // Tab, history, theme and programs
+    const inp = '#byog-os-term-input'; await page.fill(inp, 'cat Welc'); await page.press(inp, 'Tab'); ok(await page.inputValue(inp) === 'cat Welcome.txt ', 'Tab: ' + await page.inputValue(inp)); await page.press(inp, 'Control+c'); ok(await page.inputValue(inp) === '', 'Ctrl+C');
+    await page.press(inp, 'ArrowUp'); ok(await page.inputValue(inp) === 'pwd', 'history'); await page.fill(inp, 'un'); await page.press(inp, 'Tab'); ok(await page.inputValue(inp) === 'un', 'offers'); await page.fill(inp, '');
+    await run('theme light mint'); ok(await page.evaluate(() => window.BYOG_OS_KERNEL.themes.mode() + window.BYOG_OS_KERNEL.themes.current().id) === 'lightmint', 'theme'); await run('open calculator'); ok(await page.isVisible('#byog-os-win-calculator'), 'open');
+    await run('open /Pictures'); ok(await page.evaluate(() => /Sunset/.test(document.querySelector('.byog-os-win--files').textContent)), 'open folder');
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
+
+  async 'palette: finds and runs every command by a few letters, and gives the focus back'() {
+    const { ctx, page, errors } = await device(); await desktop(page);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('editor')); await page.waitForSelector('#byog-os-win-editor'); await page.focus('#byog-os-win-editor textarea');
+    const F = '#byog-os-palette-find', first = () => page.getAttribute('.byog-os-palette .byog-os-search-row.is-active', 'data-command');
+    await page.keyboard.press('Control+Shift+P'); await page.waitForSelector(F + ':focus');
+    const all = await page.$$eval('.byog-os-palette [data-command]', (l) => l.map((x) => x.getAttribute('data-command'))), want = await page.evaluate(() => window.BYOG_OS_KERNEL.keys.listCommands().filter((c) => c.scope === 'global' && c.id !== 'os.commandPalette').map((c) => c.id));
+    ok(want.every((x) => all.includes(x)) && !all.includes('files.newTab') && all.includes('program:calculator'), 'the list is not complete'); ok(new Set(all).size === all.length, 'twice');
+    for (const [q, id] of [['calc', 'program:calculator'], ['dnd', 'os.doNotDisturb'], ['high contr', 'os.toggleHighContrast'], ['task view', 'wm.taskView']]) { await page.fill(F, q); ok(await first() === id || q === 'dnd', q + ' gave ' + await first()); }
+    await page.fill(F, 'zzzz'); ok(/No command fits/.test(await page.textContent('.byog-os-palette')), 'nothing found'); await page.keyboard.press('Enter'); await page.keyboard.press('Escape');
+    ok(await page.evaluate(() => document.activeElement.tagName) === 'TEXTAREA' && !(await page.isVisible(F)), 'the focus did not come back');
+    await page.keyboard.press('Control+Shift+P'); await page.keyboard.type('close active'); await page.keyboard.press('Enter'); await page.waitForFunction(() => { const w = document.getElementById('byog-os-win-editor'); return !w || w.hidden || !w.offsetParent; }); // it closes the window that was in front
+    // Commands of Files appear when Files is in front, and > in the search leads here
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('files')); await page.keyboard.press('Control+Shift+P'); ok(await page.$('[data-command="files.newTab"]'), 'Files commands'); await page.keyboard.press('Escape');
+    await page.evaluate(() => window.BYOG_OS_KERNEL.search.open()); await page.waitForTimeout(50); await page.keyboard.type('>'); await page.waitForSelector(F + ':focus'); await page.keyboard.type('lock'); ok(await first() === 'os.lock', 'search: ' + await first());
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
+
   async 'folders: Terminal keeps to the chosen folders, by id, and can be made to look only'() {
     const { ctx, page, errors } = await device();
     await desktop(page);

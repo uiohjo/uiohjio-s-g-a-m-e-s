@@ -2142,6 +2142,10 @@
         items.push({ label: 'Copy to folder\u2026', fn: function () { OS.a11y.openTransferDialog({ mode: 'copy', paths: selPaths, defaultDir: parent(n.path) }); } });
       }
       if (OS && OS.vault && !selPaths.some(function (p) { return p === '/Desktop' || p === '/' || FS.isTrashed(p); })) items.push({ label: 'Add to a vault\u2026', fn: function () { OS.registry.open('vault', { add: selPaths }); } });
+      if (OS && OS.automation) {
+        var extra = OS.automation.actionsFor(selPaths.map(function (p) { return FS.get(p); }));
+        if (extra.length) items.push.apply(items, ['-'].concat(extra, '-'));
+      }
       items.push({ label: multi ? 'Batch Properties & Tags\u2026' : 'Properties & Tags\u2026', fn: function () { openProperties(selPaths); } });
       if (!selPaths.some(function (p) { return p === '/Desktop' || p === '/'; })) {
         items.push('-');

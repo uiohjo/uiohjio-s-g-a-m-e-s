@@ -352,6 +352,7 @@
     resetAllBindings: resetAllBindings,
     execute: execute,
     setContextProvider: setContextProvider,
+    context: function () { return contextProvider ? contextProvider() : { scope: 'desktop' }; },
     setPaused: setPaused
   });
 })();

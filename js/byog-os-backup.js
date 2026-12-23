@@ -17,7 +17,7 @@
   if (OS.backup || !OS.prefs) return;
   var P = OS.prefs, FORMAT = 'uiohjo-os-backup', LIMITS = { maxZipBytes: 1024 * 1048576, maxTotalBytes: 1536 * 1048576, maxEntries: 65000, verify: true };
   var MARKS = 'byog-os-browser-bookmarks-v1', ICONS = 'byog-os-icons', SPOTS = 'byog-os-desktop-items'; // SPOTS: places of files and shortcuts on the desktop
-  var PRIVATE = /^(security\.|apps\.grants$|apps\.paths$)/; // a backup must not hand out permissions
+  var PRIVATE = /^(security\.|apps\.grants$|apps\.paths$|automation\.(allowed|folders)$)/; // a backup must not hand out permissions
   function K() { return OS.appKit; }
   function FS() { return window.__byogOSFS; }
   function D() { return window.BYOGDesktop.sync; }
