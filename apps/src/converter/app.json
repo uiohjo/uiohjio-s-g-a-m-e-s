@@ -1,0 +1,1 @@
+{ "id": "converter", "name": "Unit Converter", "version": "1.0", "author": "Uiohjo OS", "shelf": "Tools", "tags": ["math", "units"], "description": "Turns lengths, weights, temperatures, volumes, speeds and file sizes into other units.", "capabilities": [], "w": 420, "h": 420 }

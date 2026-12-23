@@ -443,6 +443,22 @@
       if (s && s.id && !SPECS[s.id] && s.id !== 'portal' && s.id !== 'music' && typeof s.build === 'function') { SPECS[s.id] = s; ORDER.push(s.id); }
     });
   }
+  // Web apps (js/byog-os-appstore.js) come and go while the desktop runs. They have no desktop icon.
+  var addDockApp = null;
+  if (OS && OS.registry) OS.registry.watch(function (kind, d) {
+    if (d.source !== 'web') return;
+    if (kind === 'registered' && !SPECS[d.id]) {
+      SPECS[d.id] = d; ORDER.push(d.id);
+      if (built) { apps[d.id] = makeApp(d.id, d.title, d.icon); if (addDockApp) addDockApp(apps[d.id]); }
+    } else if (kind === 'unregistered' && SPECS[d.id]) {
+      delete SPECS[d.id]; ORDER.splice(ORDER.indexOf(d.id), 1);
+      var app = apps[d.id];
+      if (!app) return;
+      OS.wm.getWindowsForApp(d.id).forEach(function (w) { if (w.open) { w.open = false; if (w.onClose) w.onClose(); } OS.wm.unregisterWindow(w.id); w.frame.remove(); });
+      if (app.dockBtn) app.dockBtn.remove();
+      delete apps[d.id];
+    }
+  });
   function appList() { return ORDER.map(function (id) { return apps[id]; }).filter(Boolean); }
   if (OS && OS.registry && OS.registry.get('files')) { ICON.files = OS.registry.get('files').icon; ICON.settings = OS.registry.get('settings').icon; }
   ICON.bell = SYM.bell;
@@ -1088,7 +1104,7 @@
       if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && !e.target.closest('.byog-os-icon')) { e.preventDefault(); deskMenu(40, 40); }
     });
 
-    appList().forEach(function (app) {
+    appList().filter(function (app) { return SPECS[app.id] ? SPECS[app.id].source !== 'web' : true; }).forEach(function (app) {
       var b = btn('byog-os-icon');
       b.classList.add('byog-os-app-icon');
       b.setAttribute('data-app', app.id);
@@ -1146,7 +1162,7 @@
     dockEl.appendChild(h('span', 'byog-os-dock-sep'));
     var dockApps = h('div', 'byog-os-dock-apps');
     dockEl.appendChild(dockApps);
-    appList().forEach(function (app) {
+    addDockApp = function (app) {
       var b = btn('byog-os-dock-btn byog-os-dock-app' + (PINNED[app.id] ? ' is-pinned' : ''), null, app.title);
       b.id = 'byog-os-dock-' + app.id;
       b.setAttribute('data-tip', app.title);
@@ -1187,7 +1203,8 @@
       });
       app.dockBtn = b;
       dockApps.appendChild(b);
-    });
+    };
+    appList().forEach(addDockApp);
     dockEl.appendChild(h('span', 'byog-os-dock-sep'));
     chipEl = btn('byog-os-dock-chip');
     chipEl.id = 'byog-os-account-chip';

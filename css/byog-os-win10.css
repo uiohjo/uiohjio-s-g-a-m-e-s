@@ -500,6 +500,19 @@ body.byog-os .byog-os-care-can .is-off { color: var(--os-muted); }
 body.byog-os .byog-os-care-list { margin: 0 0 10px; }
 
 /* App Library (js/byog-os-library.js) */
+body.byog-os .byog-os-lib-line { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+body.byog-os .byog-os-market-card { gap: 12px; padding: 12px; }
+body.byog-os .byog-os-market-card > div { flex: 1; min-width: 0; }
+body.byog-os .byog-os-market-card strong { display: block; font-weight: 600; font-size: .92rem; margin-bottom: 3px; }
+body.byog-os .byog-os-market-card > div > span { font-size: .8rem; line-height: 1.35; color: var(--os-muted); }
+body.byog-os .byog-os-market .byog-os-market-card .byog-os-set-row { margin: 0; }
+body.byog-os .byog-os-launcher-icon .byog-os-svg > svg:has(> image) { width: 100%; height: 100%; }
+body.byog-os .byog-os-webapp, body.byog-os .byog-os-webapp > iframe { display: block; width: 100%; height: 100%; border: 0; }
+body.byog-os .byog-os-webapp-pick { display: flex; flex-direction: column; gap: 10px; max-height: calc(100% - 24px); box-sizing: border-box; }
+body.byog-os .byog-os-webapp-files { flex: 1; min-height: 60px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+body.byog-os .byog-os-webapp-files button { flex: none; display: block; width: 100%; height: auto; padding: 8px 10px; text-align: left; overflow: hidden; }
+body.byog-os .byog-os-webapp-files strong, body.byog-os .byog-os-webapp-files span { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.byog-os .byog-os-webapp-files span { font-size: .78rem; color: var(--os-muted); }
 body.byog-os .byog-os-lib .byog-os-set-list { max-width: none; }
 body.byog-os .byog-os-lib { height: 100%; box-sizing: border-box; overflow-y: auto; padding: 16px; container-type: inline-size; }
 body.byog-os .byog-os-lib [hidden] { display: none; }

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unit Converter</title>
+<style>
+/*base*/
+label { display: block; margin: 0 0 12px; color: var(--muted); }
+label > * { display: block; width: 100%; margin-top: 4px; color: var(--text); }
+output { display: block; margin: 16px 0; font-size: 1.7rem; font-weight: 300; overflow-wrap: anywhere; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+</style>
+</head>
+<body>
+<h1>Unit Converter</h1>
+<label>Kind <select id="kind"></select></label>
+<label>Amount <input id="n" type="number" step="any" value="1" inputmode="decimal"></label>
+<div class="pair"><label>From <select id="from"></select></label><label>To <select id="to"></select></label></div>
+<button id="swap" type="button">Swap</button>
+<output id="out" for="n from to"></output>
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  // Each unit as a multiple of the first metric one; temperatures have their own rule.
+  var K = {
+    Length: { Millimeters: .001, Centimeters: .01, Meters: 1, Kilometers: 1000, Inches: .0254, Feet: .3048, Yards: .9144, Miles: 1609.344 },
+    Weight: { Grams: 1, Kilograms: 1000, 'Metric tons': 1e6, Ounces: 28.349523125, Pounds: 453.59237, Stones: 6350.29318 },
+    Temperature: { Celsius: 0, Fahrenheit: 0, Kelvin: 0 },
+    Volume: { Milliliters: .001, Liters: 1, 'US teaspoons': .00492892159375, 'US tablespoons': .01478676478125, 'US cups': .2365882365, 'US pints': .473176473, 'US gallons': 3.785411784, 'UK pints': .56826125, 'UK gallons': 4.54609 },
+    Speed: { 'Meters per second': 1, 'Kilometers per hour': 1 / 3.6, 'Miles per hour': .44704, Knots: 1852 / 3600 },
+    'File size': { Bytes: 1, Kilobytes: 1e3, Megabytes: 1e6, Gigabytes: 1e9, Kibibytes: 1024, Mebibytes: 1048576, Gibibytes: 1073741824 }
+  };
+  var START = { Length: ['Meters', 'Feet'], Weight: ['Kilograms', 'Pounds'], Temperature: ['Celsius', 'Fahrenheit'], Volume: ['Liters', 'US gallons'], Speed: ['Kilometers per hour', 'Miles per hour'], 'File size': ['Megabytes', 'Mebibytes'] };
+  function fill(el, list, pick) { el.textContent = ''; list.forEach(function (x) { el.add(new Option(x, x)); }); el.value = pick; }
+  function heat(n, a, b) { var c = a === 'Celsius' ? n : a === 'Kelvin' ? n - 273.15 : (n - 32) / 1.8; return b === 'Celsius' ? c : b === 'Kelvin' ? c + 273.15 : c * 1.8 + 32; }
+  function show(n) { return Math.abs(n) >= 1e15 || (n && Math.abs(n) < 1e-6) ? n.toExponential(6) : (+n.toPrecision(10)).toLocaleString(undefined, { maximumFractionDigits: 10 }); }
+  function run() {
+    var k = $('kind').value, a = $('from').value, b = $('to').value, n = $('n').value === '' ? NaN : +$('n').value;
+    $('out').textContent = isFinite(n) ? show(k === 'Temperature' ? heat(n, a, b) : n * K[k][a] / K[k][b]) + ' ' + (/^(Celsius|Fahrenheit)$/.test(b) ? 'degrees ' + b : b.replace(/^[A-Z](?=[a-z])/, function (c) { return c.toLowerCase(); })) : 'Enter a number.';
+    localStorage.setItem('last', JSON.stringify([k, a, b]));
+  }
+  function kind(k, pick) { $('kind').value = k; pick = pick || START[k]; fill($('from'), Object.keys(K[k]), pick[0]); fill($('to'), Object.keys(K[k]), pick[1]); run(); }
+  fill($('kind'), Object.keys(K), 'Length');
+  var old = null; try { old = JSON.parse(localStorage.getItem('last')); } catch (e) {}
+  if (old && K[old[0]] && old[1] in K[old[0]] && old[2] in K[old[0]]) kind(old[0], [old[1], old[2]]); else kind('Length');
+  $('kind').onchange = function () { kind($('kind').value); };
+  $('n').oninput = $('from').onchange = $('to').onchange = run;
+  $('swap').onclick = function () { var a = $('from').value; $('from').value = $('to').value; $('to').value = a; run(); };
+})();
+</script>
+</body>
+</html>

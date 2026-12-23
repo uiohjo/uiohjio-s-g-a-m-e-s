@@ -17,7 +17,7 @@
   if (OS.care || !OS.prefs) return;
   var P = OS.prefs;
   var OPEN_KEY = 'byog-os-open', POINTS_KEY = 'byog-os-restore', CACHE = 'byog-offline-', MAX_POINTS = 5;
-  var DBS = ['byog-os-files', 'byog-os-shortcuts', 'byog-os-layouts', 'byog-recent', 'byog-last-game', 'byog-saves'];
+  var DBS = ['byog-os-files', 'byog-os-shortcuts', 'byog-os-layouts', 'byog-os-webapps', 'byog-recent', 'byog-last-game', 'byog-saves'];
   var OURS = /^(byog|sp_)/; // this address can also hold other people's pages, whose data is not ours to touch
   // Things people made. A restore point or a settings reset leaves them alone.
   var KEEP = ['apps.favorites', 'desktop.widgets', 'desktop.customShortcuts', 'desktop.groups', 'launcher.customShortcuts', 'files.favorites', 'files.smartFolders', 'files.lastCwd', 'theme.profiles', 'launcher.frecency', 'search.history', 'wm.workspaces'];
@@ -64,6 +64,7 @@
   function stopGame() {
     var f = document.getElementById('game-iframe'), s = window.BYOGSaves && window.BYOGSaves.accountSync;
     if (f) f.remove();
+    if (OS.webapps) OS.webapps.stop();
     if (s) s.current(); // writes what is waiting now, so nothing is left to write later
     return new Promise(function (r) { setTimeout(r, 150); });
   }
@@ -106,10 +107,10 @@
     FS().all().forEach(function (n) { var b = (n.data || '').length; if (FS().isTrashed(n.path)) trash += b; else files += b; });
     return { files: files, trash: trash, trashCount: FS().trashList().length };
   }
-  var PARTS = [['files', 'Files'], ['trash', 'Trash'], ['games', 'Stored games'], ['saves', 'Saved progress'], ['shortcuts', 'Game shortcuts'], ['offline', 'Offline copy of the site'], ['settings', 'Settings, layouts and history']];
+  var PARTS = [['files', 'Files'], ['trash', 'Trash'], ['games', 'Stored games'], ['saves', 'Saved progress'], ['shortcuts', 'Game shortcuts'], ['webapps', 'Web apps'], ['offline', 'Offline copy of the site'], ['settings', 'Settings, layouts and history']];
   function usage() {
     var est = navigator.storage && navigator.storage.estimate ? navigator.storage.estimate().catch(function () { return {}; }) : Promise.resolve({});
-    return Promise.all([est, window.BYOG_STORAGE.stats(), measure('byog-os-shortcuts'), measure('byog-os-layouts'), cacheUse(), navigator.storage && navigator.storage.persisted ? navigator.storage.persisted() : null]).then(function (r) {
+    return Promise.all([est, window.BYOG_STORAGE.stats(), measure('byog-os-shortcuts'), measure('byog-os-layouts'), cacheUse(), navigator.storage && navigator.storage.persisted ? navigator.storage.persisted() : null, measure('byog-os-webapps')]).then(function (r) {
       var f = filesUse(), t = textUse();
       return {
         used: r[0].usage || 0, quota: r[0].quota || 0, kept: r[5],
@@ -119,6 +120,7 @@
           { id: 'games', bytes: r[1].games, count: r[1].recentCount, note: 'Recent games and the last one you played, so they open without the file.' },
           { id: 'saves', bytes: r[1].saves, count: r[1].saveCount, note: 'For ' + plural(r[1].saveCount, 'game', 'games') + '.' },
           { id: 'shortcuts', bytes: r[2].bytes, count: r[2].count, note: plural(r[2].count, 'game', 'games') + ' on the desktop. Remove one from its right-click menu.' },
+          { id: 'webapps', bytes: r[6].bytes, count: r[6].count, note: 'Apps you installed and what they saved. Remove one in App Library.' },
           { id: 'offline', bytes: r[4].bytes, count: r[4].count, note: plural(r[4].count, 'file', 'files') + ' that let the site open without internet.' },
           { id: 'settings', bytes: t.bytes + r[3].bytes, count: t.count, note: 'History can be cleared under Privacy.' }
         ].map(function (p, i) { p.title = PARTS[i][1]; return p; })

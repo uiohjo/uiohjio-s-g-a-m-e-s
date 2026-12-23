@@ -52,19 +52,20 @@
     web: { title: 'The internet', text: 'Connect to other sites.', deny: 'can\u2019t use the internet' },
     notifications: { title: 'Notifications', text: 'Show messages in the corner and in the notification center.' }
   };
-  function caps(id) { var d = R.get(id); return d ? d.capabilities.concat('notifications').filter(function (c, i, a) { return CAPS[c] && a.indexOf(c) === i; }) : []; }
+  function web(id) { return !!(OS.webapps && OS.webapps.has(id)); } // runs in a closed frame, see js/byog-os-appstore.js
+  function caps(id) { var d = R.get(id); return d ? d.capabilities.concat(web(id) ? [] : 'notifications').filter(function (c, i, a) { return CAPS[c] && a.indexOf(c) === i; }) : []; }
   function locked(id, cap) { return builtIn(id) && R.get(id).required.indexOf(cap) !== -1; }
   function check(id, cap) {
     if (caps(id).indexOf(cap) === -1) return false;
-    if (cap === 'notifications') return OS.notify.getRule(id).mode !== 'block';
+    if (cap === 'notifications' && (!web(id) || OS.notify.getRule(id).mode === 'block')) return !web(id) && OS.notify.getRule(id).mode !== 'block';
     if (locked(id, cap)) return true;
     var mine = own(P.get('apps.grants'), id), v = mine && typeof mine === 'object' ? own(mine, cap) : undefined;
     return builtIn(id) ? v !== false : v === true;
   }
   function setGrant(id, cap, on) {
     if (caps(id).indexOf(cap) === -1 || locked(id, cap) || check(id, cap) === !!on) return false;
-    if (cap === 'notifications') OS.notify.setRule(id, { mode: on ? 'allow' : 'block' });
-    else {
+    if (cap === 'notifications' && (on ? OS.notify.getRule(id).mode === 'block' : !web(id))) OS.notify.setRule(id, { mode: on ? 'allow' : 'block' });
+    if (cap !== 'notifications' || web(id)) {
       var all = P.get('apps.grants'), mine = Object.assign({}, own(all, id));
       if (builtIn(id) === !!on) delete mine[cap]; else mine[cap] = !!on; // only what differs from the start is kept
       if (Object.keys(mine).length) all[id] = mine; else delete all[id];
@@ -76,7 +77,7 @@
   }
   // Covers a window whose program needs something that is switched off. Returns true while it is covered.
   function wall(win, arg) {
-    var id = win.appId || win.id, no = caps(id).filter(function (c) { return CAPS[c].deny && !(c === 'web' && id === 'calendar') && !check(id, c); }), body = win.body;
+    var id = win.appId || win.id, no = caps(id).filter(function (c) { return CAPS[c].deny && !web(id) && !(c === 'web' && id === 'calendar') && !check(id, c); }), body = win.body;
     var cover = body && body.querySelector(':scope > .byog-os-nogrant');
     if (!body) return false;
     if (arg !== undefined) win._held = arg;
@@ -155,6 +156,7 @@
       if (!good) out.level = u[2] ? 'no' : out.level === 'no' ? 'no' : 'part';
     });
     var off = d.online ? 'Needs internet' : location.protocol === 'file:' || can.offline[1] ? 'Works offline' : 'Offline in the downloaded version';
+    if (web(id)) off = d.capabilities.indexOf('web') !== -1 ? 'Parts may need internet' : 'Works offline';
     out.badges.push([out.level, out.level === 'ok' ? 'Works in this browser' : out.level === 'part' ? 'Works, with parts missing' : 'Doesn\u2019t work in this browser'], [d.online ? 'net' : 'ok', off]);
     return out;
   }
@@ -190,6 +192,11 @@
   }
   function repair(id) {
     var bad = problems(id);
+    if (web(id)) return shut(id).then(function () { return OS.webapps.problems(id); }).then(function (b) {
+      dropBounds(id);
+      if (b.length) return OS.webapps.mend(id).then(function () { log(id, 'Repaired'); return { ok: true, text: 'It was damaged, so it was installed again. What you saved in it stayed.' }; });
+      D().rebuild(id); log(id, 'Repaired'); return { ok: true, text: 'Checked, and started fresh. No damage was found.' };
+    });
     return shut(id).then(function () {
       var wrong = badDefaults(id);
       wrong.forEach(function (k) { R.choose(k, ''); });
@@ -214,6 +221,8 @@
       OS.themes.setApp(id, {}); OS.notify.setRule(id, { mode: 'allow', priority: 'normal' });
       if (own(g, id)) { delete g[id]; P.set('apps.grants', g); }
       dropBounds(id); D().rebuild(id);
+      return web(id) ? OS.webapps.clearData(id) : null;
+    }).then(function () {
       log(id, 'Reset');
     });
   }
@@ -223,14 +232,15 @@
   // ===================== The App Library window (I1, I3) =====================
   R.register({
     id: 'library', title: 'App Library', icon: OS.icons.library, w: 880, h: 620, minW: 320, group: 'system', desktop: false,
-    keywords: 'apps programs permissions favorites install store catalog manage repair reset',
+    keywords: 'apps programs permissions favorites install uninstall marketplace store catalog manage repair reset update get',
     build: function (app, api) {
       var root = h('div', 'byog-os-lib'), top = h('div', 'byog-os-lib-top'), find = h('input', 'byog-os-input'), chips = h('div', 'byog-os-lib-chips'), grid = h('div', 'byog-os-lib-grid'), page = h('div', 'byog-os-lib-page');
-      var shelf = 'All', tag = '', here = null;
+      var shelf = 'All', tag = '', here = null, shop = h('div', 'byog-os-lib-page byog-os-market'), again = null;
       app.body.appendChild(root);
       find.type = 'search'; find.id = 'byog-os-lib-find'; find.placeholder = 'Find a program'; find.setAttribute('aria-label', 'Find a program'); find.autocomplete = 'off';
       chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Show');
-      top.appendChild(find); top.appendChild(chips); [top, grid, page].forEach(function (x) { root.appendChild(x); });
+      var line = h('div', 'byog-os-lib-line'), get = btn('Get apps', 'byog-os-btn', function () { go('@market'); }); get.id = 'byog-os-lib-get';
+      line.appendChild(find); line.appendChild(get); top.appendChild(line); top.appendChild(chips); [top, grid, page, shop].forEach(function (x) { root.appendChild(x); });
       function star(id) {
         var on = isFavorite(id), b = btn(on ? '\u2605' : '\u2606', 'byog-os-tool byog-os-lib-star', function () { setFavorite(id, !isFavorite(id)); });
         b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', 'Favorite: ' + R.get(id).title); b.title = on ? 'Remove from favorites' : 'Add to favorites'; b.setAttribute('data-star', id);
@@ -277,7 +287,8 @@
         });
 
         s = part('Permissions');
-        caps(id).forEach(function (cap) { s.appendChild(grantSwitch(id, cap, CAPS[cap].title)); s.appendChild(h('p', 'byog-os-set-note', CAPS[cap].text)); });
+        caps(id).forEach(function (cap) { s.appendChild(grantSwitch(id, cap, CAPS[cap].title)); s.appendChild(h('p', 'byog-os-set-note', web(id) && cap === 'files' ? 'Open files you pick, and save into ' + OS.webapps.folder(id) + '. It never sees the rest.' : CAPS[cap].text)); });
+        if (web(id)) s.appendChild(h('p', 'byog-os-set-note', (caps(id).length ? '' : 'It asks for none. ') + 'This app runs in a closed frame. It can\u2019t see your account, settings or other programs.'));
         if (builtIn(id)) s.appendChild(h('p', 'byog-os-set-note', 'This program is part of Uiohjo OS. Permissions are kept on this device; notifications follow your account.'));
 
         var types = OS.appKit.fileTypes.filter(function (t) { return OS.appKit.openers(t[0]).some(function (o) { return o[0] === id; }); });
@@ -298,15 +309,24 @@
         var ul = h('ul', 'byog-os-care-can'); c.rows.forEach(function (r) { var li = h('li', r.ok ? 'is-ok' : r.must ? 'is-bad' : 'is-off'); li.appendChild(h('strong', '', r.ok ? 'Yes' : 'No')); li.appendChild(h('span', '', r.title + ': ' + r.why)); ul.appendChild(li); }); s.appendChild(ul);
 
         s = part('Version and care');
-        var dl = h('dl', 'byog-os-about-list byog-os-care-list'); [['Version', d.version || 'Unknown'], ['Comes from', builtIn(id) ? 'Uiohjo OS' : 'Added by you'], ['Kind', d.shelf]].forEach(function (x) { dl.appendChild(h('dt', '', x[0])); dl.appendChild(h('dd', '', x[1])); }); s.appendChild(dl);
+        var dl = h('dl', 'byog-os-about-list byog-os-care-list'); [['Version', d.version || 'Unknown'], ['Comes from', builtIn(id) ? 'Uiohjo OS' : web(id) ? OS.webapps.from(id).replace(/^the m/, 'M') : 'Added by you'], ['Kind', d.shelf]].forEach(function (x) { dl.appendChild(h('dt', '', x[0])); dl.appendChild(h('dd', '', x[1])); }); s.appendChild(dl);
         var say = h('p', 'byog-os-set-note'), acts = h('div', 'byog-os-set-row'); say.setAttribute('role', 'status'); say.id = 'byog-os-lib-say';
         if (id !== 'library') {
           var fix = btn('Repair', null, function () { fix.disabled = true; repair(id).then(function (r) { tell(r.text); }, function (e) { tell(e.message); }); }); fix.id = 'byog-os-lib-repair'; acts.appendChild(fix);
         }
         var wipe = btn('Reset', null, function () {
           var signed = (api.user() || {}).username;
-          OS.appKit.dialog(app, { title: 'Reset ' + d.title + '?', text: 'This clears its settings, permissions and window position' + (d.data && d.data.note ? ', and ' + d.data.note : '') + '. Your files' + (id === 'portal' ? ', games and saves' : '') + ' stay.' + (signed ? ' Synced settings change on your other devices too.' : ''), choices: [{ id: 'yes', label: 'Reset', primary: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (x) { if (x === 'yes') reset(id).then(function () { tell(d.title + ' was reset.'); }, function (e) { tell(e.message); }); });
+          OS.appKit.dialog(app, { title: 'Reset ' + d.title + '?', text: 'This clears its settings, permissions and window position' + (web(id) ? ', and everything you saved inside it' : '') + (d.data && d.data.note ? ', and ' + d.data.note : '') + '. Your files' + (id === 'portal' ? ', games and saves' : '') + ' stay.' + (signed ? ' Synced settings change on your other devices too.' : ''), choices: [{ id: 'yes', label: 'Reset', primary: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (x) { if (x === 'yes') reset(id).then(function () { tell(d.title + ' was reset.'); }, function (e) { tell(e.message); }); });
         }); wipe.id = 'byog-os-lib-reset'; acts.appendChild(wipe);
+        if (web(id)) {
+          if (OS.webapps.canUpdate(id)) { var up = btn('Check for updates', null, function () {
+            up.disabled = true;
+            OS.webapps.checkUpdate(id).then(function (found) { return found ? OS.webapps.askUpdate(app, id, found).then(function (yes) { return yes ? d.title + ' was updated.' : 'Version ' + found.version + ' is available.'; }) : 'This is the newest version.'; }).then(tell, function (e) { tell(e.message); });
+          }); up.id = 'byog-os-lib-update'; acts.appendChild(up); }
+          var gone = btn('Uninstall', 'byog-os-btn byog-os-btn--danger', function () {
+            OS.appKit.dialog(app, { title: 'Uninstall ' + d.title + '?', text: 'This also deletes what it saved inside itself. Files it saved in ' + OS.webapps.folder(id) + ' stay.', choices: [{ id: 'yes', label: 'Uninstall', danger: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (x) { if (x === 'yes') OS.webapps.remove(id).then(function () { go(null); find.focus(); }, function (e) { tell(e.message); }); });
+          }); gone.id = 'byog-os-lib-remove'; acts.appendChild(gone);
+        }
         function tell(text) { if (here !== id) return; paintPage(); var p = page.querySelector('#byog-os-lib-say'); p.textContent = text; var b = page.querySelector('#byog-os-lib-repair, #byog-os-lib-reset'); if (b) b.focus({ preventScroll: true }); }
         s.appendChild(h('p', 'byog-os-set-note', 'Repair checks the program and starts it fresh. Reset also puts its settings back to the start.')); s.appendChild(acts); s.appendChild(say);
 
@@ -315,13 +335,20 @@
         s.appendChild(hl.children.length ? hl : h('p', 'byog-os-set-note', 'Nothing yet.'));
       }
       function go(id) {
-        var from = here; here = id && R.get(id) ? id : null;
+        var from = here; here = id === '@market' || (id && R.get(id)) ? id : null;
+        shop.hidden = here !== '@market';
+        if (!shop.hidden) {
+          page.hidden = top.hidden = grid.hidden = true; root.scrollTop = 0; shop.textContent = '';
+          var bar = h('div', 'byog-os-lib-head'), b = btn('\u2190', 'byog-os-tool', function () { go(null); }), t = h('h2', '', 'Get apps'), wrap = h('div'); b.id = 'byog-os-market-back'; b.setAttribute('aria-label', 'Back to all programs'); t.tabIndex = -1; wrap.appendChild(t); bar.appendChild(b); bar.appendChild(wrap); shop.appendChild(bar);
+          again = OS.webapps.market(shop, app, go); t.focus({ preventScroll: true }); return;
+        }
         root.classList.toggle('is-page', !!here); page.hidden = !here; top.hidden = grid.hidden = !!here; root.scrollTop = 0;
-        if (here) { paintPage(); page.querySelector('h2').focus({ preventScroll: true }); } else { paintGrid(); var c = from && grid.querySelector('[data-app="' + from + '"] button'); if (c) c.focus(); }
+        if (here) { paintPage(); page.querySelector('h2').focus({ preventScroll: true }); } else { paintGrid(); if (from === '@market') get.focus(); var c = from && grid.querySelector('[data-app="' + from + '"] button'); if (c) c.focus(); }
       }
       // Redraws without losing the place or the keyboard focus.
       function redraw() {
         if (!app.open) return;
+        if (here === '@market') { again(); return; }
         var a = document.activeElement, sel = root.contains(a) && (a.id ? '#' + a.id : ['data-grant', 'data-star', 'data-type'].map(function (k) { return a.getAttribute(k) && '[' + k + '="' + a.getAttribute(k) + '"]'; }).filter(Boolean)[0]), y = root.scrollTop, said = page.querySelector('#byog-os-lib-say');
         said = said && said.textContent;
         if (here && !R.get(here)) here = null;

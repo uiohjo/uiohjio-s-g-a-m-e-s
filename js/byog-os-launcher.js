@@ -787,7 +787,7 @@
 
     // Watch App Registry for newly registered apps
     if (OS.registry && OS.registry.watch) {
-      OS.registry.watch(renderLauncherBody);
+      OS.registry.watch(function (kind) { if (kind !== 'updated') applyDockOrder(); renderLauncherBody(); });
     }
 
     // Keyboard shortcut for fullscreen App Grid

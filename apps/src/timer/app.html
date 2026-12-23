@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Timer</title>
+<style>
+/*base*/
+output { display: block; font-size: clamp(2.4rem, 15vw, 4rem); font-weight: 300; font-variant-numeric: tabular-nums; margin: 14px 0; }
+ol { margin: 0; padding-left: 28px; font-variant-numeric: tabular-nums; }
+input { width: 84px; }
+</style>
+</head>
+<body>
+<div class="row" role="group" aria-label="Mode"><button id="m-watch" type="button">Stopwatch</button><button id="m-down" type="button">Countdown</button></div>
+<main>
+  <output id="time" role="timer">0:00.0</output>
+  <div class="row" id="set"><label>Minutes <input id="min" type="number" min="0" max="999" value="5" inputmode="numeric"></label><label>Seconds <input id="sec" type="number" min="0" max="59" value="0" inputmode="numeric"></label></div>
+  <div class="row"><button id="go" class="main" type="button">Start</button><button id="lap" type="button">Lap</button><button id="reset" type="button">Reset</button></div>
+  <p id="say" class="muted" role="status"></p>
+  <ol id="laps"></ol>
+</main>
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  // from: when it started, had: time from before the last pause, laps, total and left: the countdown.
+  var s = { mode: 'watch', from: 0, had: 0, laps: [], total: 300000, end: 0, left: 0 };
+  try { var old = JSON.parse(localStorage.getItem('timer')); if (old && Array.isArray(old.laps)) Object.assign(s, old); } catch (e) {}
+  function save() { localStorage.setItem('timer', JSON.stringify(s)); }
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  function text(ms, tenths) {
+    var t = tenths ? Math.floor(ms / 100) : Math.ceil(ms / 1000) * 10, sec = Math.floor(t / 10), h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60;
+    return (h ? h + ':' + two(m) : m) + ':' + two(sec % 60) + (tenths ? '.' + t % 10 : '');
+  }
+  function watch() { return s.had + (s.from ? Date.now() - s.from : 0); }
+  function chosen() { return Math.max(0, (Math.min(999, +$('min').value || 0) * 60 + Math.min(59, +$('sec').value || 0)) * 1000); }
+  function tick() {
+    var down = s.mode === 'down';
+    if (s.end && Date.now() >= s.end) {
+      var late = Date.now() - s.end > 60000;
+      s.end = 0; s.left = 0; save(); paint();
+      $('say').textContent = late ? 'Time ran out while Timer was closed.' : 'Time is up.';
+      if (!late) uiohjo.notify('Time is up', 'Your countdown of ' + text(s.total) + ' has ended.').catch(function () {});
+    }
+    $('time').textContent = down ? text(s.end ? s.end - Date.now() : s.left || chosen()) : text(watch(), true);
+  }
+  function paint() {
+    var down = s.mode === 'down', on = down ? s.end : s.from;
+    $('m-watch').setAttribute('aria-pressed', String(!down)); $('m-down').setAttribute('aria-pressed', String(down));
+    $('set').hidden = !down || !!s.end || !!s.left; $('lap').hidden = down; $('lap').disabled = !s.from; $('laps').hidden = down;
+    $('go').textContent = on ? 'Pause' : (down ? s.left : s.had) ? 'Continue' : 'Start';
+    $('laps').textContent = '';
+    s.laps.forEach(function (ms) { var li = document.createElement('li'); li.textContent = text(ms, true); $('laps').appendChild(li); });
+    tick();
+  }
+  function mode(m) { s.mode = m; $('say').textContent = ''; save(); paint(); }
+  $('m-watch').onclick = function () { mode('watch'); };
+  $('m-down').onclick = function () { mode('down'); };
+  $('go').onclick = function () {
+    $('say').textContent = '';
+    if (s.mode === 'watch') { if (s.from) { s.had = watch(); s.from = 0; } else s.from = Date.now(); }
+    else if (s.end) { s.left = Math.max(1, s.end - Date.now()); s.end = 0; }
+    else {
+      if (!s.left) s.total = chosen();
+      if (!(s.left || s.total)) { $('say').textContent = 'Choose a time first.'; return; }
+      s.end = Date.now() + (s.left || s.total); s.left = 0;
+    }
+    save(); paint();
+  };
+  $('lap').onclick = function () { s.laps.push(watch()); if (s.laps.length > 99) s.laps.shift(); save(); paint(); };
+  $('reset').onclick = function () { if (s.mode === 'watch') { s.from = s.had = 0; s.laps = []; } else s.end = s.left = 0; $('say').textContent = ''; save(); paint(); };
+  $('min').oninput = $('sec').oninput = tick;
+  $('min').value = Math.floor(s.total / 60000); $('sec').value = Math.floor(s.total / 1000) % 60;
+  setInterval(tick, 100); paint();
+})();
+</script>
+</body>
+</html>

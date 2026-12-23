@@ -1,0 +1,15 @@
+/* Shared by the marketplace apps: build.py puts it into each page. The desktop sets data-theme and the accent. */
+:root { color-scheme: dark; --bg: #10131c; --text: #f2f3f7; --soft: rgba(255,255,255,.1); --line: rgba(255,255,255,.45); --muted: #b4b8c6; }
+:root[data-theme="light"] { color-scheme: light; --bg: #fff; --text: #1a1a1a; --soft: rgba(0,0,0,.07); --line: rgba(0,0,0,.5); --muted: #555; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; padding: 18px; background: var(--bg); color: var(--text); font: 15px/1.45 "Segoe UI", system-ui, sans-serif; }
+h1 { margin: 0 0 14px; font-size: 1.3rem; font-weight: 400; }
+button, input, select { font: inherit; color: inherit; min-height: 36px; padding: 6px 14px; border: 1px solid transparent; border-radius: 0; background: var(--soft); }
+input, select { border-color: var(--line); padding: 6px 10px; min-width: 0; }
+option { background: var(--bg); color: var(--text); }
+button { cursor: pointer; } button:hover { border-color: var(--line); }
+button.main, button[aria-pressed="true"] { background: var(--accent, #0078d7); color: var(--on-accent, #fff); }
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; align-items: center; }
+.muted { color: var(--muted); }

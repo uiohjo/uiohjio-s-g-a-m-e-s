@@ -94,6 +94,8 @@ sfxdir = os.path.join(REPO, 'sfx')
 for d in ('', 'glass/', 'tap/'):
     for f in sorted(os.listdir(os.path.join(sfxdir, d))):
         if f.endswith('.mp3'): sfx['sfx/' + d + f] = data_uri('sfx/' + d + f)
+for f in sorted(os.listdir(os.path.join(REPO, 'apps'))):
+    if f.endswith('.json'): sfx['apps/' + f] = data_uri('apps/' + f)  # the marketplace; asked for by this exact path
 shim = r"""<script>
 /* offline build: serve embedded files to fetch() and keep network-only features quiet */
 (function () {

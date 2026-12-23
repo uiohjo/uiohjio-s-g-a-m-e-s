@@ -17,7 +17,7 @@
   var OS = window.BYOG_OS_KERNEL = window.BYOG_OS_KERNEL || {};
   if (OS.time || !OS.prefs) return;
   var P = OS.prefs;
-  OS.version = Object.freeze({ os: '2.8', build: 'v18' }); // 2.<milestone>
+  OS.version = Object.freeze({ os: '2.8', build: 'v19' }); // 2.<milestone>
   function goodLocale(v) { try { return v === '' || Intl.getCanonicalLocales(v).length === 1; } catch (e) { return false; } }
   function goodZone(v) { try { return v === '' || !!new Intl.DateTimeFormat('en', { timeZone: v }); } catch (e) { return false; } }
 
@@ -73,7 +73,7 @@
   OS.startup = Object.freeze({
     list: function () { return P.get('startup.apps').filter(function (id) { return typeof id === 'string'; }); },
     set: function (id, yes) { var l = OS.startup.list().filter(function (x) { return x !== id; }); return P.set('startup.apps', yes ? l.concat(id) : l); },
-    run: function () { if (ran) return; ran = true; OS.startup.list().forEach(function (id) { if (OS.registry.get(id)) OS.registry.open(id); }); }
+    run: function () { if (ran) return; ran = true; OS.startup.list().forEach(function (id) { if (OS.registry.get(id)) OS.registry.open(id); else if (OS.webapps) OS.webapps.ready.then(function () { OS.registry.open(id); }); }); }
   });
   OS.tasks = Object.freeze({
     add: function (t) { tasks = tasks.filter(function (x) { return x.id !== t.id; }).concat(t); }, // { id, title, note(), fixed }
