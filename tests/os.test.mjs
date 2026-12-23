@@ -269,6 +269,138 @@ const tests = {
     await ctx.close();
   },
 
+  async 'settings: every search result leads to its own control'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    const bad = await page.evaluate(async () => {
+      const OS = window.BYOG_OS_KERNEL, out = [], seen = new Set();
+      OS.registry.open('settings');
+      await new Promise((r) => window.__byogOSFS.ready(r)); await new Promise((r) => setTimeout(r, 300));
+      const list = OS.settings.index();
+      if (list.length < 90) out.push('only ' + list.length + ' entries');
+      for (const e of list) {
+        if (seen.has(e.id)) out.push('id used twice: ' + e.id);
+        seen.add(e.id);
+        document.activeElement.blur();
+        OS.registry.open('settings', e.target);
+        const root = document.querySelector('.byog-os-settings'), exact = /^(set|find):|\//.test(e.target), a = document.activeElement;
+        const mark = root.querySelector('.is-found'), page = root.querySelector('.byog-os-set-sec.is-cat');
+        if (!page) out.push(e.target + ' opens no page');
+        else if (exact && !(mark && mark.offsetHeight)) out.push(e.target + ' marks nothing');
+        else if (exact && !(mark.contains(a) || a.contains(mark))) out.push(e.target + ' has no focus, ' + a.tagName);
+        if (mark) mark.classList.remove('is-found');
+      }
+      return out;
+    });
+    ok(!bad.length, bad.join(' | '));
+    ok(!errors.length, 'script errors: ' + errors.join(' | '));
+    await ctx.close();
+  },
+  async 'settings: the search box and global search reach one control'() {
+    const { ctx, page } = await device();
+    await desktop(page);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings'));
+    await page.fill('#byog-os-set-find', 'text sc');
+    ok(!(await page.isVisible('.byog-w10-settile')), 'tiles still show behind the results');
+    await page.keyboard.press('Enter');
+    ok(await page.evaluate(() => document.activeElement.id) === 'byog-os-set-textscale', 'Enter did not reach Text scale');
+    await page.fill('#byog-os-set-find', 'zzzz');
+    ok((await page.textContent('.byog-os-sethits')).includes('No settings match'), 'no message for no result');
+    await page.keyboard.press('Escape');
+    ok(await page.isVisible('#byog-os-set-textscale'), 'Escape did not go back to the page');
+    await page.fill('#byog-os-set-find', 'screenshot');
+    await page.locator('.byog-os-sethit').first().click();
+    ok(await page.evaluate(() => !!document.activeElement.closest('[data-cmd]')), 'a shortcut result does not reach its row');
+    const res = await page.evaluate(async () => (await window.BYOG_OS_KERNEL.search.query('24-hour')).items.filter((r) => r.type === 'setting').map((r) => r.title));
+    ok(res.length === 1 && res[0] === 'Use 24-hour time', 'global search gave ' + JSON.stringify(res));
+    await page.evaluate(async () => (await window.BYOG_OS_KERNEL.search.query('24-hour')).items.filter((r) => r.type === 'setting')[0].action());
+    ok(await page.evaluate(() => document.activeElement.id) === 'byog-os-set-clock24', 'global search did not reach the control');
+    await ctx.close();
+  },
+  async 'settings: a program has its own page, and changes apply at once'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    await page.evaluate(() => { const R = window.BYOG_OS_KERNEL.registry; R.open('editor'); R.open('files'); R.open('settings', 'app:editor'); });
+    await page.uncheck('#byog-os-set-app-editor-wrap');
+    await page.locator('#byog-os-set-app-editor-textsize').fill('150');
+    ok(await page.evaluate(() => { const t = document.getElementById('byog-os-editor-text'); return t.wrap === 'off' && getComputedStyle(t).zoom === '1.5'; }), 'the open editor did not change');
+    await page.selectOption('#byog-os-set-app-apptheme', 'light');
+    await page.selectOption('#byog-os-set-app-appnotes', 'block');
+    ok(await page.evaluate(() => document.querySelector('.byog-os-win[data-app-id="editor"]').dataset.theme === 'light' && window.BYOG_OS_KERNEL.notify.getRule('editor').mode === 'block'), 'theme or notification rule was not kept');
+    await page.click('.byog-w10-setback');
+    await page.click('.byog-os-set-app[data-app="files"]');
+    await page.uncheck('#byog-os-set-app-files-showextensions');
+    await page.locator('#byog-os-set-app-files-view-list').check();
+    ok(await page.evaluate(() => document.getElementById('byog-os-files-view-list').classList.contains('is-active')), 'Files did not switch to the list');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await ready(page);
+    ok(await page.evaluate(() => { const P = window.BYOG_OS_KERNEL.prefs; return P.get('editor.wrap') === false && P.get('editor.textSize') === 150 && P.get('files.showExtensions') === false; }), 'choices were lost on reload');
+    ok(!errors.length, 'script errors: ' + errors.join(' | '));
+    await ctx.close();
+  },
+  async 'settings: region, first day of the week and second clock'() {
+    const { ctx, page, errors } = await device({ ...DESKTOP, locale: 'en-US', timezoneId: 'America/New_York' });
+    await desktop(page);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'set:region'));
+    await page.selectOption('#byog-os-set-region', 'de-DE');
+    await page.check('#byog-os-set-weekstart-monday');
+    await page.selectOption('#byog-os-set-secondclock', 'Asia/Tokyo');
+    await page.click('#byog-os-clock-btn');
+    const got = await page.evaluate(() => {
+      const c = document.getElementById('byog-os-calendar'), first = c.querySelector('.byog-os-cal-dow').textContent, days = [...c.querySelectorAll('.byog-os-cal-grid > *')].slice(7);
+      const i = days.findIndex((d) => d.dataset.date), d = new Date(days[i].dataset.date + 'T12:00');
+      return { first, lead: i, want: (d.getDay() + 6) % 7, title: c.querySelector('.byog-os-cal-title').textContent, de: d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }), second: c.querySelector('.byog-os-cal-second').textContent };
+    });
+    ok(got.first === 'M' && got.lead === got.want, 'the week does not start on Monday: ' + JSON.stringify(got));
+    ok(got.title === got.de && /^Tokyo: /.test(got.second), 'region or second clock: ' + JSON.stringify(got));
+    ok(await page.evaluate(() => { const P = window.BYOG_OS_KERNEL.prefs; return !P.set('region.format', 'not a place!') && !P.set('clock.second', 'Mars/Base') && P.get('region.format') === 'de-DE'; }), 'bad values were accepted');
+    ok(!errors.length, 'script errors: ' + errors.join(' | '));
+    await ctx.close();
+  },
+  async 'power: sleep shows the lock screen over the open desktop'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    const locked = () => page.isVisible('#byog-os-w10-lock');
+    const later = (min) => page.evaluate((m) => window.BYOG_OS_KERNEL.power.check(Date.now() + m * 60000), min);
+    await later(600);
+    ok(!(await locked()), 'it sleeps although sleep is off');
+    await page.evaluate(() => { window.BYOG_OS_KERNEL.registry.open('settings', 'set:sleep'); });
+    await page.selectOption('#byog-os-set-sleep', '5');
+    await later(4);
+    ok(!(await locked()), 'it sleeps too early');
+    await page.evaluate(() => { const f = document.createElement('iframe'); f.id = 'probe'; document.body.appendChild(f); f.focus(); });
+    await later(6);
+    ok(!(await locked()), 'it sleeps while a game or page has the focus');
+    await page.evaluate(() => { document.getElementById('probe').remove(); document.getElementById('byog-os-set-sleep').focus(); });
+    await later(6);
+    ok(await locked(), 'it does not sleep');
+    await page.keyboard.press('a');
+    await page.waitForSelector('#byog-os-w10-lock', { state: 'hidden' });
+    ok(await page.isVisible('#byog-os-set-sleep') && await page.evaluate(() => document.activeElement.id === 'byog-os-set-sleep'), 'the desktop did not come back as it was');
+    ok(await page.inputValue('#byog-os-set-sleep') === '5', 'the waking key reached the page');
+    ok(!errors.length, 'script errors: ' + errors.join(' | '));
+    await ctx.close();
+  },
+  async 'phone: every Settings page fits'() {
+    const { ctx, page, errors } = await device(devices['Pixel 7']);
+    await desktop(page);
+    const wide = await page.evaluate(async () => {
+      const OS = window.BYOG_OS_KERNEL, out = [];
+      OS.registry.open('settings'); await new Promise((r) => setTimeout(r, 400));
+      const root = document.querySelector('.byog-os-settings');
+      const pages = [...new Set([...root.querySelectorAll('.byog-os-set-sec')].map((s) => 'page:' + s.dataset.page)), 'app:editor', 'app:files', 'app:calendar'];
+      for (const p of pages) {
+        OS.registry.open('settings', p);
+        const w = root.getBoundingClientRect();
+        root.querySelectorAll('.is-cat *').forEach((e) => { const r = e.getBoundingClientRect(); if (r.width && r.right > w.right + 1) out.push(p + ' ' + (e.id || e.className || e.tagName)); });
+      }
+      return out;
+    });
+    ok(!wide.length, 'too wide: ' + wide.slice(0, 10).join(', '));
+    ok(!errors.length, 'script errors: ' + errors.join(' | '));
+    await ctx.close();
+  },
+
   async 'notify: history survives a reload, and dismiss and clear work'() {
     const { ctx, page, errors } = await device();
     await desktop(page);
@@ -1371,7 +1503,8 @@ const tests = {
 };
 
 const only = process.argv[2] || '';
-const queue = Object.keys(tests).filter((n) => n.includes(only));
+const [part, parts] = (process.argv[3] || '1/1').split('/').map(Number);
+const queue = Object.keys(tests).filter((n) => n.includes(only)).filter((n, i) => i % parts === part - 1);
 if (!queue.length) { console.error('No test matches "' + only + '"'); process.exit(1); }
 let failed = 0, total = queue.length;
 async function lane() {

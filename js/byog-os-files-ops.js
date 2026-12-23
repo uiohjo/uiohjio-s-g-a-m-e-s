@@ -1279,8 +1279,8 @@
     try {
       var d = new Date(mtime);
       if (isNaN(d.getTime())) return '\u2014';
-      return d.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) +
-        ' ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      return d.toLocaleDateString(window.BYOG_OS_KERNEL.time.locale(), { month: 'short', day: 'numeric', year: 'numeric' }) +
+        ' ' + d.toLocaleTimeString(window.BYOG_OS_KERNEL.time.locale(), { hour: 'numeric', minute: '2-digit' });
     } catch (e) { return '\u2014'; }
   }
 

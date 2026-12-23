@@ -231,7 +231,7 @@
     o.radios(s, 'iconpack', 'Icons', packs.map(function (p) { return { id: p.id, label: p.label }; }), function () { return pack().id; }, function (v) { P.set('icons.pack', v); });
     o.radios(s, 'pointer', 'Mouse pointer', [{ id: 'system', label: 'This computer\u2019s' }, { id: 'dark', label: 'Black' }, { id: 'light', label: 'White' }, { id: 'accent', label: 'Accent color' }],
       function () { return P.get('pointer.pack'); }, function (v) { P.set('pointer.pack', v); });
-    s.appendChild(h('p', 'byog-os-set-note', 'A larger pointer, and the size of text and everything else, are under Accessibility.'));
+    s.appendChild(h('p', 'byog-os-set-note', 'A larger pointer is under Mouse and touch. The size of text and everything else is under Accessibility.'));
     o.radios(s, 'font', 'Font', Object.keys(FONTS).map(function (id) { return { id: id, label: FONTS[id][0] }; }), function () { return P.get('font.family'); }, function (v) { P.set('font.family', v); });
 
     var l = o.section('Lock screen'), sel = field(l, 'byog-os-set-lock', 'Picture');

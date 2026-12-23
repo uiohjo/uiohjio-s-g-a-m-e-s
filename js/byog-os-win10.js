@@ -347,80 +347,6 @@
     setTab('home'); paintAll();
   }
 
-  // ---------- Settings: home grid of categories, each with a left nav and a back arrow ----------
-  var CATS = [
-    { id: 'system', t: 'System', d: 'Sound, notifications, desktop, shortcuts', secs: ['Sound', 'Notifications', 'Focus modes', 'Desktop', 'Keyboard shortcuts'] },
-    { id: 'personalization', t: 'Personalization', d: 'Theme, background, icons, taskbar', secs: ['Appearance', 'Themes and profiles', 'App appearance', 'Icons, pointer and font', 'Lock screen', 'Startup', 'Dock & Launcher'] },
-    { id: 'accessibility', t: 'Accessibility', d: 'High contrast, scaling, motion, pointer', secs: ['Accessibility'] },
-    { id: 'accounts', t: 'Accounts', d: 'Your account, back up settings', secs: ['Your account', 'Back up desktop settings'] },
-    { id: 'time', t: 'Time & language', d: 'Clock, date format', secs: ['Clock'] },
-    { id: 'storage', t: 'Storage', d: 'Space used, sync, reset Files', secs: ['Storage'] },
-    { id: 'about', t: 'About', d: 'Version and credits', secs: [] }
-  ];
-  var pendingCat = null;
-  W.settingsCat = function (c) { pendingCat = c; var r = document.querySelector('.byog-w10-set'); if (r && r._w10go) { r._w10go(c); pendingCat = null; } };
-  // Open Settings at one section by its heading (used by search results).
-  var pendingSec = null;
-  W.settingsSection = function (name) {
-    var r = document.querySelector('.byog-w10-set');
-    if (r && r._w10sec) r._w10sec(name); else pendingSec = name;
-  };
-  function enhanceSettings(root) {
-    if (root.getAttribute('data-w10')) return;
-    root.setAttribute('data-w10', '1');
-    root.classList.add('byog-w10-set', 'is-home');
-    // An account section (opens the existing account panel).
-    var acc = mk('section', 'byog-os-set-sec'); acc.appendChild(mk('h3', '', 'Your account'));
-    acc.appendChild(mk('p', 'byog-os-set-note', 'Sign in, sign out or manage your Uiohjo\u2019s Games account. Signed-in accounts keep desktop settings and files in sync across devices.'));
-    var ab = mk('button', 'byog-os-tool', 'Open account'); ab.type = 'button';
-    ab.addEventListener('click', function () { var c = document.getElementById('byog-os-account-chip'); if (c) c.click(); });
-    acc.appendChild(ab);
-    root.appendChild(acc);
-    var secs = Array.prototype.slice.call(root.querySelectorAll(':scope > .byog-os-set-sec'));
-    function catOf(sec) { var h = sec.querySelector('h3'), t = h ? h.textContent.trim() : ''; for (var i = 0; i < CATS.length; i++) if (CATS[i].secs.indexOf(t) !== -1) return CATS[i].id; return 'system'; }
-    secs.forEach(function (s) { s.setAttribute('data-w10cat', catOf(s)); });
-    var top = mk('div', 'byog-w10-sethead');
-    var back = mk('button', 'byog-w10-setback', '\u2190'); back.type = 'button'; back.setAttribute('aria-label', 'Back to Settings home');
-    var title = mk('h2', 'byog-w10-settitle', 'Settings');
-    top.appendChild(back); top.appendChild(title);
-    var home = mk('div', 'byog-w10-sethome');
-    var nav = mk('nav', 'byog-w10-setnav'); nav.setAttribute('aria-label', 'Settings categories');
-    var hb = mk('button', 'byog-w10-setnav-item is-home', 'Home'); hb.type = 'button'; hb.addEventListener('click', function () { go(null); }); nav.appendChild(hb);
-    CATS.forEach(function (c) {
-      var t = mk('button', 'byog-w10-settile'); t.type = 'button'; t.setAttribute('data-w10cat', c.id);
-      t.appendChild(mk('span', 'byog-w10-settile-ic'));
-      var tx = mk('span', 'byog-w10-settile-tx'); tx.appendChild(mk('strong', '', c.t)); tx.appendChild(mk('span', '', c.d)); t.appendChild(tx);
-      t.addEventListener('click', function () { go(c.id); });
-      home.appendChild(t);
-      var n = mk('button', 'byog-w10-setnav-item', c.t); n.type = 'button'; n.setAttribute('data-w10cat', c.id);
-      n.addEventListener('click', function () { go(c.id); });
-      nav.appendChild(n);
-    });
-    root.insertBefore(nav, root.firstChild);
-    root.insertBefore(home, root.firstChild);
-    root.insertBefore(top, root.firstChild);
-    function go(id) {
-      if (id === 'about') { var a = A(); if (a) a.open('about'); return; }
-      root.classList.toggle('is-home', !id);
-      title.textContent = id ? CATS.filter(function (c) { return c.id === id; })[0].t : 'Settings';
-      secs.forEach(function (s) { s.classList.toggle('is-cat', s.getAttribute('data-w10cat') === id); });
-      Array.prototype.forEach.call(nav.querySelectorAll('[data-w10cat]'), function (n) { n.classList.toggle('is-current', n.getAttribute('data-w10cat') === id); });
-      var sc = root.closest('.byog-os-winbody'); if (sc) sc.scrollTop = 0;
-    }
-    root._w10go = go;
-    root._w10sec = function (name) {
-      var s = secs.filter(function (x) { var h = x.querySelector('h3'); return h && h.textContent.trim() === name; })[0];
-      if (!s) { go(null); return; }
-      go(s.getAttribute('data-w10cat'));
-      s.scrollIntoView({ block: 'start' });
-      var h = s.querySelector('h3'); h.tabIndex = -1; h.focus({ preventScroll: true });
-    };
-    back.addEventListener('click', function () { go(null); });
-    go(null);
-    if (pendingCat) { go(pendingCat); pendingCat = null; }
-    if (pendingSec) { root._w10sec(pendingSec); pendingSec = null; }
-  }
-
   // ---------- Action Center quick actions ----------
   function enhanceNotes(el) {
     if (el.getAttribute('data-w10')) return;
@@ -448,17 +374,20 @@
   if (lsGet('byog-w10-night') === '1') document.documentElement.classList.add('byog-w10-night');
 
   // ---------- Lock screen in front of the sign-in screen ----------
-  var lockEl = null, lockTimer = null, lockUntil = 0, lockSeen = false;
+  var lockEl = null, lockTimer = null, lockUntil = 0, lockSeen = false, asleep = false, wakeTo = null;
   function lockTick() {
     if (!lockEl) return;
     var d = new Date();
-    lockEl.querySelector('.byog-w10-lock-time').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: !(window.BYOG_OS_KERNEL && window.BYOG_OS_KERNEL.prefs.get('clock24', false)) }).replace(/\s?[AP]M$/i, '');
-    lockEl.querySelector('.byog-w10-lock-date').textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+    lockEl.querySelector('.byog-w10-lock-time').textContent = d.toLocaleTimeString(window.BYOG_OS_KERNEL.time.locale(), { hour: 'numeric', minute: '2-digit', hour12: !(window.BYOG_OS_KERNEL && window.BYOG_OS_KERNEL.prefs.get('clock24', false)) }).replace(/\s?[AP]M$/i, '');
+    lockEl.querySelector('.byog-w10-lock-date').textContent = d.toLocaleDateString(window.BYOG_OS_KERNEL.time.locale(), { weekday: 'long', month: 'long', day: 'numeric' });
   }
-  function showLock() {
+  // sleeping: shown over a desktop that stays signed in (js/byog-os-system.js).
+  function showLock(sleeping) {
+    if (sleeping && lockEl && !lockEl.hidden) return;
+    asleep = !!sleeping; wakeTo = sleeping ? document.activeElement : null;
     if (!lockEl) {
       lockEl = mk('div', 'byog-w10-lock'); lockEl.id = 'byog-os-w10-lock';
-      lockEl.setAttribute('role', 'button'); lockEl.setAttribute('aria-label', 'Lock screen. Press any key or click to sign in.'); lockEl.tabIndex = 0;
+      lockEl.setAttribute('role', 'button'); lockEl.tabIndex = 0;
       var info = mk('div', 'byog-w10-lock-info');
       info.appendChild(mk('div', 'byog-w10-lock-time')); info.appendChild(mk('div', 'byog-w10-lock-date'));
       lockEl.appendChild(info);
@@ -472,6 +401,7 @@
       document.body.appendChild(lockEl);
     }
     if (window.BYOG_OS_KERNEL && window.BYOG_OS_KERNEL.studio) window.BYOG_OS_KERNEL.studio.applyLock();
+    lockEl.setAttribute('aria-label', 'Lock screen. Press any key or click to ' + (asleep ? 'go back to the desktop.' : 'sign in.'));
     lockEl.style.transform = '';
     lockEl.classList.remove('is-up');
     lockEl.hidden = false;
@@ -486,11 +416,12 @@
     clearInterval(lockTimer);
     setTimeout(function () {
       lockEl.hidden = true;
+      if (asleep) { asleep = false; if (wakeTo && wakeTo.isConnected) wakeTo.focus({ preventScroll: true }); return; }
       var f = document.querySelector('#byog-os-login .byog-os-login-slot input, #byog-os-continue');
       if (f) f.focus({ preventScroll: true });
     }, 420);
   }
-  W.hideLock = hideLock;
+  W.hideLock = hideLock; W.showLock = showLock;
   function lockKeys(e) {
     if (lockEl && !lockEl.hidden && !lockEl.classList.contains('is-up')) { e.preventDefault(); e.stopPropagation(); if (e.type === 'keydown') hideLock(); }
     else if (Date.now() < lockUntil) { e.preventDefault(); e.stopPropagation(); }
@@ -518,7 +449,7 @@
     var vis = !login.hidden;
     if (vis && !lockSeen) showLock();
     lockSeen = vis;
-    if (!vis && lockEl && !lockEl.hidden) { lockEl.hidden = true; clearInterval(lockTimer); }
+    if (!vis && !asleep && lockEl && !lockEl.hidden) { lockEl.hidden = true; clearInterval(lockTimer); }
     if (vis) paintLogin(login);
   }
 
@@ -539,7 +470,6 @@
     if (!document.body.classList.contains('byog-os')) return;
     tagIcons();
     var f = document.querySelector('.byog-os-files:not([data-w10])'); if (f) enhanceFiles(f);
-    var s = document.querySelector('.byog-os-settings:not([data-w10])'); if (s) enhanceSettings(s);
     var n = document.getElementById('byog-os-notes'); if (n && !n.getAttribute('data-w10')) enhanceNotes(n);
     var a = A();
     if (a && !watched) { watched = true; a.watch(paintIconSize); }
