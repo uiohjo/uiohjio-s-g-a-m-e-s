@@ -41,13 +41,13 @@ All paths also work with an `/api` prefix (for a `sueur.info/api/*` route).
 - Signed-in devices: only the browser and system name and the time of last use (written at most once an hour). No IP address, version or location.
 - Recovery codes: 80 random bits each, stored as SHA-256. Using one is a single conditional update, so it works once. It sets a new password and ends every session. Tries are limited per network, not per username, so nobody can keep a person out.
 
-## Adding signed-in devices and recovery codes to the live server
-Needs the owner's OK. The Worker runs without the new tables, and the site hides the controls until the server offers them.
-1. Download the live Worker's code and keep it. Compare it with `src/index.js` from before this change (commit `660efa2`); if they differ, stop and find out why.
-2. Run `schema-devices-recovery.sql` on the live D1 database. It only adds two tables.
-3. Replace the Worker's code only. Keep its live variables and bindings; do not deploy `wrangler.toml` from here, which is incomplete.
-4. Check `/health`, then `/me` for `"features":["devices","recovery"]`, then sign in on the site.
-To undo: put the saved code back. The tables can stay; the earlier Worker ignores them.
+## Updating the live server
+Needs the owner's OK each time. Signed-in devices and recovery codes went live this way on 2026-12-23.
+1. Download the live Worker's code and keep it. Compare it with the last released `src/index.js`; if they differ, stop and find out why.
+2. Run any new `schema-*.sql` on the live D1 database first. They only add tables.
+3. Replace the Worker's code only (`PUT /accounts/{id}/workers/scripts/byog-accounts/content`). Keep its live variables and bindings; do not deploy `wrangler.toml` from here, which is incomplete.
+4. Check `/health`, `/me` (its `features`) and that the settings are the same. For some seconds the earlier code can still answer. Then release the site.
+To undo: put the saved code back. Added tables can stay; an earlier Worker ignores them.
 
 ## Run locally (Node 22.5+, no npm install)
 ```
