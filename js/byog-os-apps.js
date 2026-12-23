@@ -1804,10 +1804,12 @@
         readFile(f).then(function (d) { return new Promise(function (resolve) { FS.ready(function () { resolve(FS.create(uniqueName('/Pictures', f.name), d, f.type)); }); }); }).then(function (n) { setWallpaper(n); }).catch(function (e) { fail(app, e); });
       });
       s1.appendChild(up); s1.appendChild(upIn);
+      window.BYOG_OS_KERNEL.studio.settingsUI({ section: section, radios: radios, check: check, syncers: syncers, api: api, fs: FS, fail: function (e) { fail(app, e); }, readFile: readFile, uniqueName: uniqueName, max: MAX_FILE });
       var s2 = section('Sound');
       s2.appendChild(el('p', 'byog-os-set-note', 'Volume of desktop sounds and audio files on this device. Games and Spotify have their own.'));
       s2.appendChild(window.BYOG_OS_KERNEL.quick.volumeRow('byog-os-set-volume'));
       check(s2, 'byog-os-set-sfx', 'Sound effects for windows and menus', api.sfxOn, function (v) { api.setSfx(v); });
+      window.BYOG_OS_KERNEL.sounds.settingsUI(s2, { radios: radios, syncers: syncers, fs: FS, fail: function (e) { fail(app, e); }, readFile: readFile, uniqueName: uniqueName, max: MAX_FILE });
       var s3 = section('Clock');
       check(s3, 'byog-os-set-clock24', 'Use 24-hour time', function () { return api.get('clock24', false); }, function (v) { api.set('clock24', v); });
       check(s3, 'byog-os-set-widget', 'Show the clock and welcome card on the desktop', function () { return api.get('widget', true) !== false; }, function (v) { api.set('widget', v); });
@@ -1851,12 +1853,17 @@
         s5.appendChild(wRow);
 
         var sDock = section('Dock & Launcher');
+        radios(sDock, 'dockStyle', 'Dock style (this device)', [{ id: 'taskbar', label: 'Taskbar' }, { id: 'floating', label: 'Floating Dock' }, { id: 'compact', label: 'Compact bar' }],
+          function () { return OS.prefs.get('dock.style', 'taskbar'); }, function (v) { OS.launcher.setDockStyle(v); });
         radios(sDock, 'dockPos', 'Dock position', [
           { id: 'bottom', label: 'Bottom' }, { id: 'left', label: 'Left' }, { id: 'right', label: 'Right' }, { id: 'top', label: 'Top' }
         ], function () { return OS.prefs.get('dock.position', 'bottom'); }, function (v) { if (OS.launcher) OS.launcher.setDockPosition(v); });
         radios(sDock, 'dockSize', 'Dock size', [
           { id: 'small', label: 'Small' }, { id: 'medium', label: 'Medium' }, { id: 'large', label: 'Large' }
         ], function () { return OS.prefs.get('dock.size', 'medium'); }, function (v) { if (OS.launcher) OS.launcher.setDockSize(v); });
+        radios(sDock, 'dockDensity', 'Space between Dock icons', [{ id: 'tight', label: 'Tight' }, { id: 'normal', label: 'Normal' }, { id: 'roomy', label: 'Roomy' }],
+          function () { return OS.prefs.get('dock.density', 'normal'); }, function (v) { OS.prefs.set('dock.density', v); });
+        OS.studio.dockUI(sDock, syncers);
         check(sDock, 'byog-os-set-dockhide', 'Auto-hide Dock', function () { return !!OS.prefs.get('dock.autoHide', false); }, function (v) { if (OS.launcher) OS.launcher.setDockAutoHide(v); });
         check(sDock, 'byog-os-set-dockmag', 'Dock icon magnification', function () { return !!OS.prefs.get('dock.magnify', false); }, function (v) { if (OS.launcher) OS.launcher.setDockMagnify(v); });
 
@@ -2023,7 +2030,7 @@
       var bEx = button('byog-os-btn byog-os-btn--ghost', 'Export settings'), bIm = button('byog-os-btn byog-os-btn--ghost', 'Import settings');
       bEx.id = 'byog-os-set-export'; bIm.id = 'byog-os-set-import';
       var imIn = el('input'); imIn.type = 'file'; imIn.accept = '.json,application/json'; imIn.hidden = true;
-      var KEYS = ['theme', 'theme.accent', 'theme.window', 'theme.auto', 'wall', 'clock24', 'widget', 'dnd'];
+      var KEYS = ['theme', 'theme.accent', 'theme.window', 'theme.auto', 'wall', 'clock24', 'widget', 'dnd', 'icons.pack', 'pointer.pack', 'font.family', 'lock.wallpaper', 'boot.style', 'sound.pack'];
       bEx.addEventListener('click', function () {
         var o = { app: 'uiohjo-os-desktop', version: 1, sfx: api.sfxOn() };
         KEYS.forEach(function (k) { var v = api.get(k); if (v !== undefined) o[k] = v; });
@@ -2037,7 +2044,7 @@
           var o = JSON.parse(t);
           if (!o || o.app !== 'uiohjo-os-desktop') throw new Error('That isn’t a desktop settings file.');
           if (typeof o.theme === 'string') themes.setPreset(o.theme);
-          ['theme.accent', 'theme.window'].forEach(function (k) { if (typeof o[k] === 'string') api.set(k, o[k]); }); // bad colors are refused
+          ['theme.accent', 'theme.window', 'icons.pack', 'pointer.pack', 'font.family', 'lock.wallpaper', 'boot.style', 'sound.pack'].forEach(function (k) { if (typeof o[k] === 'string') api.set(k, o[k]); }); // bad colors are refused
           if (typeof o.wall === 'string' && (o.wall !== 'photo' || FS.get(api.get('wallPath', ''))) && (o.wall === 'photo' || api.walls.some(function (x) { return x.id === o.wall; }))) api.set('wall', o.wall);
           ['clock24', 'widget', 'dnd', 'theme.auto'].forEach(function (k) { if (typeof o[k] === 'boolean') api.set(k, o[k]); });
           if (typeof o.sfx === 'boolean') api.setSfx(o.sfx);

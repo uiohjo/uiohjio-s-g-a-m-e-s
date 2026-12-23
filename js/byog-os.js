@@ -111,7 +111,7 @@
     if (!window.fetch || fetchSfx.done) return;
     fetchSfx.done = true;
     SOUNDS.forEach(function (name) {
-      sfxData[name] = fetch('sfx/' + name + '.mp3').then(function (r) { return r.ok ? r.arrayBuffer() : null; }).catch(function () { return null; });
+      sfxData[name] = OS && OS.sounds ? OS.sounds.load(name) : fetch('sfx/' + name + '.mp3').then(function (r) { return r.ok ? r.arrayBuffer() : null; }).catch(function () { return null; });
     });
   }
   function decodeSfx(name) {
@@ -127,7 +127,7 @@
   function playBuf(b) {
     var src = actx.createBufferSource();
     sfxBus.gain.value = 0.3 * (OS && OS.quick ? OS.quick.gain() : 1);
-    src.buffer = b; src.connect(sfxBus); src.start();
+    src.buffer = b; src.connect(sfxBus); src.start(); src.stop(actx.currentTime + 6); // a long file of the visitor's own stays an effect
   }
   function sfx(name) {
     if (!sfxOn || SOUNDS.indexOf(name) < 0) return;
@@ -151,6 +151,7 @@
     } catch (e) {}
   }
   if (sfxOn) fetchSfx();
+  if (OS && OS.sounds) OS.sounds.connect({ names: SOUNDS, play: sfx, reset: function () { sfxBuf = {}; sfxData = {}; sfxDec = {}; fetchSfx.done = false; if (sfxOn) fetchSfx(); } });
   var sfxButtons = [];
   function setSfx(on) {
     sfxOn = on;
@@ -183,7 +184,9 @@
   function boot() {
     // Same tab, already booted (a reload, or coming back from Spotify sign-in): skip the boot menu.
     if (ss(SESSION_KEY) === 'desktop') { reveal(); enterDesktop(true); return; }
-    bootEl = add(h('div', 'byog-os-boot'));
+    var style = OS && OS.studio ? OS.studio.bootStyle() : 'menu';
+    if (style === 'skip') { reveal(); showLogin(); return; }
+    bootEl = add(h('div', 'byog-os-boot byog-os-boot--' + style));
     bootEl.id = 'byog-os-boot';
     bootEl.setAttribute('role', 'dialog');
     bootEl.setAttribute('aria-label', 'Starting up');
@@ -198,10 +201,10 @@
       { icon: ICON.play, label: 'Uiohjo OS', id: 'byog-os-boot-desktop' },
       { icon: ICON.page, label: 'Classic site (no desktop)', id: 'byog-os-boot-classic' }
     ];
-    var sel = 0, left = 3, held = false;
+    var sel = 0, left = style === 'menu' ? 3 : 2, held = false;
     // Any choice the visitor makes (hover, arrow keys) stops the countdown, so it never starts
     // something they were only looking at.
-    function hold() { if (held) return; held = true; clearInterval(bootTimer); bootEl.classList.add('is-held'); }
+    function hold() { if (held) return; held = true; clearInterval(bootTimer); bootEl.classList.add('is-held'); bootEl.classList.remove('byog-os-boot--simple', 'byog-os-boot--log'); }
     var items = entries.map(function (en, i) {
       var b = btn('byog-os-boot-item');
       b.id = en.id;
@@ -215,6 +218,7 @@
       return b;
     });
     inner.appendChild(menu);
+    if (style !== 'menu') OS.studio.bootScene(style, inner, bootEl, calm(), function () { hold(); paint(); items[sel].focus(); });
     var bar = h('div', 'byog-os-boot-bar');
     bar.setAttribute('aria-hidden', 'true');
     bar.appendChild(h('span', ''));
@@ -240,7 +244,7 @@
       else if (e.key === 'Enter') { e.preventDefault(); choose(sel); }
     };
     document.addEventListener('keydown', bootKey, true);
-    setTimeout(function () { items[0].focus({ preventScroll: true }); sel = 0; paint(); }, 0);
+    if (style === 'menu') setTimeout(function () { items[0].focus({ preventScroll: true }); sel = 0; paint(); }, 0);
     reveal();
   }
   function choose(i) {
@@ -322,7 +326,7 @@
   function tickLogin() {
     if (!loginEl || loginEl.hidden) return;
     var d = new Date();
-    loginTime.textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    loginTime.textContent = timeText(d);
     loginDate.textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
   }
   function showLogin() {
@@ -501,6 +505,7 @@
   function hideFlyouts(except) { flyouts.forEach(function (f) { if (f.el !== except && !f.el.hidden) f.hide(); }); }
   function placeFlyout(el, anchor) {
     var r = anchor.getBoundingClientRect(), w = el.offsetWidth;
+    if (OS && OS.launcher) { OS.launcher.besideDock(el, r, r.right - w + 20, 14); return; }
     el.style.left = Math.max(8, Math.min(vw() - w - 8, r.right - w + 20)) + 'px';
     el.style.bottom = Math.max(8, vh() - r.top + 14) + 'px';
   }
@@ -1313,8 +1318,15 @@
       else if (!quiet) { /* closing by clicking away: no sound */ }
     }
 
-    window.addEventListener('resize', function () { syncNarrow(); placeAll(); layoutIcons(); });
-    if (narrowMQ && narrowMQ.addEventListener) narrowMQ.addEventListener('change', function () { syncNarrow(); placeAll(); layoutIcons(); });
+    var refit = function () {
+      var was = isNarrow() !== body.classList.contains('byog-os-narrow');
+      syncNarrow();
+      if (was && OS && OS.launcher) OS.launcher.applyDockAppearance(); // places windows and icons again by its event
+      else { placeAll(); layoutIcons(); }
+    };
+    window.addEventListener('resize', refit);
+    if (narrowMQ && narrowMQ.addEventListener) narrowMQ.addEventListener('change', refit);
+    if (OS && OS.events) OS.events.on('dock:appearanceChanged', function () { placeAll(); layoutIcons(); });
     applySettings();
     layoutIcons();
     sfxButtons.push(function () { setWatchers.forEach(function (f) { try { f('sfx'); } catch (e) {} }); });
@@ -1527,7 +1539,8 @@
   var zTop = 30;
   function vw() { return window.innerWidth || document.documentElement.clientWidth; }
   function vh() { return window.innerHeight || document.documentElement.clientHeight; }
-  function dockSpace() { return isNarrow() ? 48 : 40; } // taskbar height (Windows 10-style look)
+  // Height the dock takes from the screen (none when it stands at a side); OS.launcher decides its size.
+  function dockSpace() { if (OS && OS.launcher) { var d = OS.launcher.dockInsets(); return d.t + d.b; } return 48; }
 
   function makeApp(id, title, icon, opts) {
     opts = opts || {};

@@ -761,7 +761,7 @@
       var body = h('div', 'byog-os-widget-body');
       if (w.type === 'clock') {
         var now = new Date();
-        var tEl = h('div', 'byog-os-w-clock-time', now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+        var tEl = h('div', 'byog-os-w-clock-time', now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: !getPref('clock24', false) }));
         var dEl = h('div', 'byog-os-w-clock-date', now.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }));
         body.appendChild(tEl);
         body.appendChild(dEl);
@@ -992,7 +992,8 @@
         position: getPref('dock.position', 'bottom'),
         size: getPref('dock.size', 'medium'),
         autoHide: getPref('dock.autoHide', false),
-        magnify: getPref('dock.magnify', false)
+        magnify: getPref('dock.magnify', false),
+        style: getPref('dock.style', 'taskbar')
       }
     };
   }
@@ -1063,6 +1064,7 @@
     if (snap.dock && OS.launcher) {
       if (Array.isArray(snap.dock.pinned) && snap.dock.pinned.length) OS.launcher.setPinned(snap.dock.pinned);
       if (snap.dock.position) OS.launcher.setDockPosition(snap.dock.position);
+      if (snap.dock.style) OS.launcher.setDockStyle(snap.dock.style);
       if (snap.dock.size) OS.launcher.setDockSize(snap.dock.size);
       if (typeof snap.dock.autoHide === 'boolean') OS.launcher.setDockAutoHide(snap.dock.autoHide);
       if (typeof snap.dock.magnify === 'boolean') OS.launcher.setDockMagnify(snap.dock.magnify);

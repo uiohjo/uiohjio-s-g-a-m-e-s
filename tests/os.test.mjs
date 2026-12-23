@@ -130,7 +130,7 @@ const tests = {
   async 'offline file holds the current desktop scripts'() {
     const built = fs.readFileSync(fileURLToPath(OFFLINE), 'utf8');
     const stale = [...fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/src="(js\/byog-os[^"]+)"/g)].map((m) => m[1])
-      .filter((f) => f !== 'js/byog-os-browser.js' && !built.includes(fs.readFileSync(path.join(ROOT, f), 'utf8')));
+      .filter((f) => f !== 'js/byog-os-browser.js' && !fs.readFileSync(path.join(ROOT, f), 'utf8').split(/'img\/icons\/glossy\/[^']+'/).every((part) => built.includes(part)));
     ok(!stale.length, 'rebuild it, out of date: ' + stale.join(', '));
   },
 
@@ -698,6 +698,218 @@ const tests = {
     await page.fill('#byog-os-quick-volume', '20');
     ok(await page.evaluate(() => window.BYOG_OS_KERNEL.quick.gain()) === 0.2, 'volume does nothing');
     ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
+  async 'studio: every icon pack shows a picture for every program'() {
+    for (const url of [SITE + '/', OFFLINE]) {
+      const { ctx, page } = await device();
+      await desktop(page, url);
+      const bad = await page.evaluate(async () => {
+        const P = window.BYOG_OS_KERNEL.prefs, out = [], shown = {};
+        const els = () => [...document.querySelectorAll('.byog-os-icon[data-app] .byog-os-svg[data-w10i], .byog-os-dock-app .byog-os-svg[data-w10i]')];
+        for (const pack of ['color', 'glossy']) {
+          P.set('icons.pack', pack);
+          for (const e of els()) {
+            const m = /url\("(.*)"\)/.exec(getComputedStyle(e).backgroundImage), im = new Image();
+            im.src = m ? m[1] : 'none:';
+            try { await im.decode(); } catch (x) { out.push(pack + ' ' + e.dataset.w10i); }
+            if (e.dataset.w10i === 'files') shown[pack] = im.src;
+          }
+        }
+        if (shown.color === shown.glossy) out.push('glossy looks like color');
+        P.set('icons.pack', 'line');
+        for (const e of els()) if (getComputedStyle(e).backgroundImage !== 'none' || getComputedStyle(e.querySelector('svg')).opacity !== '1') out.push('line ' + e.dataset.w10i);
+        P.set('icons.pack', 'from-a-newer-version');
+        if (document.body.dataset.osIcons !== 'color') out.push('unknown pack does not fall back');
+        return out;
+      });
+      ok(!bad.length, bad.join(', '));
+      await ctx.close();
+    }
+  },
+  async 'studio: pointers, fonts and scaling apply to the desktop only'() {
+    const { ctx, page } = await device();
+    await desktop(page);
+    const read = () => page.evaluate(() => ({
+      arrow: getComputedStyle(document.body).cursor, hand: getComputedStyle(document.getElementById('byog-os-start-btn')).cursor,
+      font: getComputedStyle(document.getElementById('byog-os-dock')).fontFamily, root: getComputedStyle(document.documentElement).fontSize
+    }));
+    const before = await read();
+    ok(before.arrow === 'auto' && before.root === '16px', 'default look changed: ' + JSON.stringify(before));
+    await page.evaluate(() => { const P = window.BYOG_OS_KERNEL.prefs; P.set('pointer.pack', 'accent'); P.set('font.family', 'poppins'); P.set('a11y.uiScale', 125); });
+    const now = await read();
+    ok(/^url\(.*, auto$/.test(now.arrow) && now.arrow.includes('0078d7') && /^url\(.*, pointer$/.test(now.hand), 'pointer: ' + now.arrow.slice(-60) + ' / ' + now.hand.slice(-60));
+    ok(/^Poppins/.test(now.font) && now.root === '20px', 'font ' + now.font + ', root ' + now.root);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.prefs.set('a11y.pointerMode', 'large'));
+    ok(!(await read()).arrow.includes('0078d7'), 'the accessibility pointer does not win');
+    await page.goto(SITE + '/?classic', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.site');
+    const c = await read().catch(() => null) || await page.evaluate(() => ({ arrow: getComputedStyle(document.body).cursor, root: getComputedStyle(document.documentElement).fontSize }));
+    ok(c.root === '16px' && c.arrow === 'auto', 'classic site changed: ' + JSON.stringify(c));
+    await ctx.close();
+  },
+  async 'studio: lock screen has its own picture, also from Files'() {
+    for (const url of [SITE + '/', OFFLINE]) {
+      const { ctx, page } = await device();
+      await desktop(page, url);
+      await page.evaluate(() => window.BYOG_OS_KERNEL.prefs.set('lock.wallpaper', 'wp05'));
+      const lock = async () => {
+        await page.evaluate(() => sessionStorage.removeItem('byog-os-session'));
+        await page.evaluate(() => window.BYOG_OS_KERNEL.prefs.set('boot.quick', true));
+        await page.reload({ waitUntil: 'domcontentloaded' });
+        await page.waitForSelector('#byog-os-w10-lock:not([hidden])');
+        await page.waitForTimeout(300);
+        return page.evaluate(async () => {
+          const u = [...getComputedStyle(document.getElementById('byog-os-w10-lock')).backgroundImage.matchAll(/url\("([^"]*)"\)/g)].pop(), im = new Image();
+          im.src = u ? u[1] : 'none:';
+          try { await im.decode(); } catch (e) { return 'broken'; }
+          return u[1].slice(0, 80) + im.naturalWidth;
+        });
+      };
+      const a = await lock();
+      ok(a !== 'broken' && (url === OFFLINE || a.includes('wp05')), 'preset: ' + a);
+      await page.evaluate(() => new Promise((done) => window.__byogOSFS.ready(async () => {
+        const c = document.createElement('canvas'); c.width = 37; c.height = 20; c.getContext('2d').fillRect(0, 0, 37, 20);
+        const n = await window.__byogOSFS.create('/Pictures/mine.png', c.toDataURL(), 'image/png');
+        window.BYOG_OS_KERNEL.prefs.set('lock.wallpaper', 'file:' + n.id);
+        await window.__byogOSFS.move('/Pictures/mine.png', '/Pictures/renamed.png');
+        done();
+      })));
+      ok((await lock()).endsWith('37'), 'a renamed picture from Files does not show');
+      await page.evaluate(() => window.BYOG_OS_KERNEL.prefs.set('lock.wallpaper', 'file:gone'));
+      ok(await lock() !== 'broken', 'a deleted picture leaves the lock screen empty');
+      await ctx.close();
+    }
+  },
+  async 'studio: startup styles, quick start and the way back to the classic site'() {
+    for (const style of ['simple', 'log']) {
+      const { ctx, page, errors } = await device();
+      await page.goto(SITE + '/', { waitUntil: 'domcontentloaded' });
+      await page.evaluate((s) => window.BYOG_OS_KERNEL.prefs.set('boot.style', s), style);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('.byog-os-boot--' + style);
+      ok(!await page.isVisible('#byog-os-boot-classic'), style + ' shows the menu');
+      await page.waitForSelector('#byog-os-w10-lock:not([hidden])');
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      await page.click('#byog-os-boot-options');
+      await page.waitForTimeout(2300);
+      await page.click('#byog-os-boot-classic');
+      await page.waitForFunction(() => !document.body.classList.contains('byog-os'));
+      ok(!errors.length, errors.join(' | '));
+      await ctx.close();
+    }
+    const { ctx, page } = await device();
+    await page.goto(SITE + '/', { waitUntil: 'domcontentloaded' });
+    await page.evaluate(() => window.BYOG_OS_KERNEL.prefs.set('boot.quick', true));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#byog-os-w10-lock:not([hidden])', { timeout: 1500 });
+    ok(!await page.$('#byog-os-boot'), 'startup screen still shows');
+    await ctx.close();
+  },
+  async 'studio: sound sets and own sounds'() {
+    for (const url of [SITE + '/', OFFLINE]) {
+      const { ctx, page } = await device();
+      await desktop(page, url);
+      const r = await page.evaluate(async () => {
+        const OS = window.BYOG_OS_KERNEL, out = {}, names = ['boot', 'welcome', 'open', 'close', 'min', 'restore', 'menu', 'select', 'alert'], ac = new OfflineAudioContext(1, 44100, 44100);
+        const len = async (n) => { const b = await OS.sounds.load(n); return b ? (await ac.decodeAudioData(b)).duration : 0; };
+        for (const p of ['classic', 'glass', 'tap']) { OS.prefs.set('sound.pack', p); out[p] = []; for (const n of names) out[p].push(await len(n)); }
+        // one second of silence as a WAV file
+        const w = new Uint8Array(44 + 8000), d = new DataView(w.buffer), t = (o, s) => [...s].forEach((c, i) => { w[o + i] = c.charCodeAt(0); });
+        t(0, 'RIFF'); d.setUint32(4, 8036, true); t(8, 'WAVEfmt '); d.setUint32(16, 16, true); d.setUint16(20, 1, true); d.setUint16(22, 1, true); d.setUint32(24, 8000, true); d.setUint32(28, 8000, true); d.setUint16(32, 1, true); d.setUint16(34, 8, true); t(36, 'data'); d.setUint32(40, 8000, true); w.fill(128, 44);
+        const n = await window.__byogOSFS.create('/Documents/ding.wav', 'data:audio/wav;base64,' + btoa(String.fromCharCode(...w)), 'audio/wav');
+        OS.registry.open('settings');
+        await new Promise((f) => setTimeout(f, 300));
+        const sel = document.getElementById('byog-os-set-snd-open');
+        sel.value = 'file:' + n.id; sel.dispatchEvent(new Event('change', { bubbles: true }));
+        out.own = await len('open'); out.other = await len('close');
+        await window.__byogOSFS.remove('/Documents/ding.wav');
+        out.gone = await len('open');
+        return out;
+      });
+      for (const p of ['classic', 'glass', 'tap']) ok(r[p].every((x) => x > 0), p + ' misses a sound: ' + r[p]);
+      ok(String(r.glass) !== String(r.classic) && String(r.tap) !== String(r.glass), 'sound sets are the same');
+      ok(Math.abs(r.own - 1) < 0.01 && r.other === r.tap[3], 'own sound: ' + JSON.stringify(r));
+      ok(r.gone === r.tap[2], 'a deleted sound does not fall back: ' + r.gone);
+      await ctx.close();
+    }
+  },
+  async 'studio: looks sync to another device, Dock and quick start do not'() {
+    const api = makeApi(), a = await device(DESKTOP, api), b = await device(DESKTOP, api);
+    for (const [d, p] of [[a, '/signup'], [b, '/login']]) {
+      await d.page.goto(SITE + '/?classic', { waitUntil: 'domcontentloaded' });
+      await d.page.evaluate(async ([api, p]) => { await fetch(api + p, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'looksync', password: 'a long password' }) }); }, [API, p]);
+      await desktop(d.page);
+      await d.page.waitForFunction(() => window.__byogOSSync && /Last synced/.test(window.__byogOSSync.status()));
+    }
+    await a.page.evaluate(() => { const P = window.BYOG_OS_KERNEL.prefs; P.set('icons.pack', 'glossy'); P.set('font.family', 'serif'); P.set('lock.wallpaper', 'wp03'); P.set('sound.pack', 'tap'); P.set('sound.custom', { open: 'file:x' }); P.set('dock.style', 'floating'); P.set('boot.quick', true); });
+    await a.page.evaluate(() => window.__byogOSSync.now());
+    await b.page.evaluate(() => window.__byogOSSync.now());
+    await b.page.waitForFunction(() => document.body.dataset.osIcons === 'glossy', null, { timeout: 15000 });
+    const got = await b.page.evaluate(() => { const P = window.BYOG_OS_KERNEL.prefs; return [P.get('font.family'), P.get('lock.wallpaper'), P.get('sound.pack'), P.get('sound.custom').open, P.get('dock.style'), P.get('boot.quick')].join(); });
+    ok(got === 'serif,wp03,tap,file:x,taskbar,false', got);
+    await a.ctx.close(); await b.ctx.close();
+  },
+  async 'dock: every style and side keeps windows, tray and panels clear'() {
+    const { ctx, page } = await device({ viewport: { width: 1280, height: 720 } });
+    await desktop(page);
+    await page.evaluate(() => { window.BYOG_OS_KERNEL.prefs.set('a11y.animationIntensity', 'none'); window.BYOG_OS_KERNEL.registry.open('files'); });
+    const bad = [];
+    for (const style of ['taskbar', 'floating', 'compact']) for (const pos of ['bottom', 'top', 'left', 'right']) for (const size of ['small', 'large']) {
+      const res = await page.evaluate(async ([style, pos, size]) => {
+        const OS = window.BYOG_OS_KERNEL, out = [], $ = (i) => document.getElementById(i), wait = (t) => new Promise((f) => setTimeout(f, t));
+        const box = (e) => e.getBoundingClientRect();
+        const hit = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
+        const inside = (r) => r.left >= -1 && r.top >= -1 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1 && r.width > 4 && r.height > 4;
+        OS.prefs.set('dock.style', style); OS.prefs.set('dock.position', pos); OS.prefs.set('dock.size', size);
+        await wait(30);
+        const dock = $('byog-os-dock'), d = box(dock), win = document.querySelector('.byog-os-win:not([hidden])');
+        if (!inside(d)) out.push('dock off screen');
+        const kids = ['byog-os-start-btn', 'byog-os-w10-search', 'byog-os-account-chip', 'byog-os-quick-btn', 'byog-os-clock-btn', 'byog-os-bell'].map($);
+        kids.forEach((k, i) => {
+          if (!inside(box(k)) || box(k).left < d.left - 1 || box(k).right > d.right + 1 || box(k).bottom > d.bottom + 1) out.push(k.id + ' cut off');
+          kids.slice(i + 1).forEach((o) => { if (hit(box(k), box(o))) out.push(k.id + ' over ' + o.id); });
+          if (hit(box(k), box(document.querySelector('.byog-os-dock-apps')))) out.push(k.id + ' over programs');
+        });
+        for (const zone of ['left', 'right', 'max']) {
+          OS.wm.snap(win.dataset.winId, zone); await wait(5);
+          if (hit(box(win), d) || !inside(box(win))) out.push('window ' + zone + ' under dock');
+        }
+        const icon = document.querySelector('.byog-os-icon[data-app]');
+        if (hit(box(icon), d)) out.push('desktop icon under dock');
+        for (const [b, p] of [['byog-os-start-btn', 'byog-os-start'], ['byog-os-quick-btn', 'byog-os-quick'], ['byog-os-clock-btn', 'byog-os-calendar'], ['byog-os-bell', 'byog-os-notes']]) {
+          if (!$(p)) { out.push('no ' + p); continue; }
+          if ($(p).hidden) $(b).click();
+          await wait(40);
+          if (!inside(box($(p)))) out.push(p + ' off screen'); else if (hit(box($(p)), d)) out.push(p + ' over dock');
+          if (!$(p).hidden) $(b).click();
+          await wait(10);
+        }
+        return out;
+      }, [style, pos, size]);
+      if (res.length) bad.push([style, pos, size].join(' ') + ': ' + res.join(', '));
+    }
+    ok(!bad.length, bad.join(' | '));
+    await ctx.close();
+  },
+  async 'phone: the Dock stays a plain bar at the bottom'() {
+    const { ctx, page } = await device({ ...devices['iPhone 13'] });
+    await desktop(page, SITE + '/', {});
+    const r = await page.evaluate(async () => {
+      const P = window.BYOG_OS_KERNEL.prefs; P.set('dock.position', 'left'); P.set('dock.style', 'floating'); P.set('dock.size', 'large');
+      await new Promise((f) => setTimeout(f, 400));
+      const d = document.getElementById('byog-os-dock').getBoundingClientRect();
+      return [d.left, Math.round(d.width - innerWidth), Math.round(innerHeight - d.bottom), d.height].join();
+    });
+    ok(r === '0,0,0,48', 'dock at ' + r);
+    await ctx.close();
+  },
+  async 'files: each kind of file has its own icon'() {
+    const { ctx, page } = await device();
+    await desktop(page);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('files'));
+    await page.waitForSelector('.byog-os-fitem[data-path$="Welcome.txt"] [data-w10i]');
+    ok(await page.getAttribute('.byog-os-fitem[data-path$="Welcome.txt"] [data-w10i]', 'data-w10i') === 'f-text', 'a text file looks like a folder');
     await ctx.close();
   },
   async 'theme: every window and panel is readable in every theme'() {

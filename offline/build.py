@@ -72,6 +72,9 @@ def js_rep(m):
         # Picker thumbnails are paths built in JS; embed each one as a data URI.
         for t in sorted(os.listdir(os.path.join(REPO, 'img', 'wallpapers'))):
             js = js.replace("'img/wallpapers/" + t + "'", "'" + data_uri('img/wallpapers/' + t) + "'")
+    if src == 'js/byog-os-studio.js':
+        for t in sorted(os.listdir(os.path.join(REPO, 'img', 'icons', 'glossy'))):
+            js = js.replace("'img/icons/glossy/" + t + "'", "'" + data_uri('img/icons/glossy/' + t) + "'")
     if src == 'js/byog-play.js':
         js = js.replace("link.href = 'byog.webmanifest';", "/* offline build: no manifest */")
     moved.append('<script data-src="%s">\n%s\n</script>' % (src, safe_js(js)))
@@ -90,8 +93,9 @@ html = html.replace('</body>', '\n'.join(moved) + '\n</body>', 1)
 # Embedded sfx + fetch shim for paths built at runtime ('sfx/' + name + '.mp3').
 sfx = {}
 sfxdir = os.path.join(REPO, 'sfx')
-for f in sorted(os.listdir(sfxdir)):
-    if f.endswith('.mp3'): sfx['sfx/' + f] = data_uri('sfx/' + f)
+for d in ('', 'glass/', 'tap/'):
+    for f in sorted(os.listdir(os.path.join(sfxdir, d))):
+        if f.endswith('.mp3'): sfx['sfx/' + d + f] = data_uri('sfx/' + d + f)
 shim = r"""<script>
 /* offline build: serve embedded files to fetch() and keep network-only features quiet */
 (function () {
@@ -99,7 +103,7 @@ shim = r"""<script>
   var orig = window.fetch ? window.fetch.bind(window) : null;
   window.fetch = function (input, init) {
     var u = typeof input === 'string' ? input : (input && input.url) || '';
-    var key = String(u).replace(/^\.\//, '').replace(/^.*\/(sfx\/[^\/]+)$/, '$1');
+    var key = String(u).replace(/^\.\//, '').replace(/^.*\/(sfx\/(?:[^\/]+\/)?[^\/]+)$/, '$1');
     if (files[key]) {
       var bin = atob(files[key].split(',')[1]), a = new Uint8Array(bin.length);
       for (var i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i);

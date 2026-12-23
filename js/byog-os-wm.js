@@ -87,6 +87,11 @@
   // ===================== Helpers =====================
   function vw() { return host ? host.vw() : (window.innerWidth || document.documentElement.clientWidth); }
   function vh() { return host ? host.vh() : (window.innerHeight || document.documentElement.clientHeight); }
+  // The part of the screen the dock leaves free.
+  function area() {
+    var d = OS.launcher && OS.launcher.dockInsets ? OS.launcher.dockInsets() : { t: 0, r: 0, b: dockSpace(), l: 0 };
+    return { x: d.l, y: d.t, w: Math.max(120, vw() - d.l - d.r), h: Math.max(120, vh() - d.t - d.b) };
+  }
   function dockSpace() { return host ? host.dockSpace() : (isNarrow() ? 48 : 40); }
   function isNarrow() { return host ? host.isNarrow() : vw() <= 700; }
   function h(tag, cls, text) {
@@ -98,6 +103,7 @@
   function svg(markup, cls) {
     var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('fill', 'currentColor');
     s.setAttribute('aria-hidden', 'true');
     s.setAttribute('class', 'byog-os-svg' + (cls ? ' ' + cls : ''));
     s.innerHTML = markup || '';
@@ -226,7 +232,7 @@
     win.max = !!b.max;
     if (b.snap && !win.max && !isNarrow()) {
       win.snapped = { x: x, y: y, w: w, h: hVal };
-      var r = zoneRect(b.snap, W, H);
+      var r = zoneRect(b.snap);
       if (r) {
         win.geo = { x: r.x, y: r.y, w: r.w, h: r.h };
         win.snapZone = b.snap;
@@ -473,9 +479,12 @@
   }
 
   // ===================== Geometry, Clamping, Snapping & Tiling (C1, C2, C3) =====================
-  function zoneRect(zone, W, H) {
-    W = W || vw();
-    H = H || (vh() - dockSpace());
+  function zoneRect(zone) {
+    var a = area(), r = zoneIn(zone, a.w, a.h);
+    if (r) { r.x += a.x; r.y += a.y; }
+    return r;
+  }
+  function zoneIn(zone, W, H) {
     var halfW = Math.round(W / 2);
     var halfH = Math.round(H / 2);
     var t1 = Math.round(W / 3);
@@ -519,7 +528,8 @@
 
   function detectSnapZone(x, y) {
     if (isNarrow()) return null;
-    var W = vw(), H = vh() - dockSpace();
+    var a = area(), W = a.w, H = a.h;
+    x -= a.x; y -= a.y;
     var corner = 48;
     var edgeX = 12;
     var edgeY = 8;
@@ -557,12 +567,12 @@
   function place(winOrId) {
     var win = resolveWin(winOrId);
     if (!win || !win.geo) return;
-    var W = vw(), H = Math.max(120, vh() - dockSpace());
+    var a = area(), W = a.w, H = a.h;
     var f = win.frame.style;
     if (win.fullscreen) {
       win.frame.classList.add('is-fullscreen');
       win.frame.classList.remove('is-max');
-      f.left = '0px'; f.top = '0px'; f.width = W + 'px'; f.height = vh() + 'px';
+      f.left = '0px'; f.top = '0px'; f.width = vw() + 'px'; f.height = vh() + 'px';
       if (win.onPlace) win.onPlace();
       return;
     }
@@ -572,8 +582,8 @@
       var ph = Math.min(win.geo.h || 240, H - 16);
       win.geo.w = Math.max(240, pw);
       win.geo.h = Math.max(150, ph);
-      win.geo.x = Math.max(8, Math.min(W - win.geo.w - 8, win.geo.x));
-      win.geo.y = Math.max(8, Math.min(H - win.geo.h - 8, win.geo.y));
+      win.geo.x = Math.max(a.x + 8, Math.min(a.x + W - win.geo.w - 8, win.geo.x));
+      win.geo.y = Math.max(a.y + 8, Math.min(a.y + H - win.geo.h - 8, win.geo.y));
       f.left = win.geo.x + 'px'; f.top = win.geo.y + 'px';
       f.width = win.geo.w + 'px'; f.height = win.geo.h + 'px';
       if (win.onPlace) win.onPlace();
@@ -582,9 +592,9 @@
     var full = win.max || isNarrow();
     win.frame.classList.toggle('is-max', full);
     if (full) {
-      f.left = '0px'; f.top = '0px'; f.width = W + 'px'; f.height = H + 'px';
+      f.left = a.x + 'px'; f.top = a.y + 'px'; f.width = W + 'px'; f.height = H + 'px';
     } else if (win.snapZone) {
-      var sr = zoneRect(win.snapZone, W, H);
+      var sr = zoneRect(win.snapZone);
       if (sr) {
         win.geo.x = sr.x; win.geo.y = sr.y; win.geo.w = sr.w; win.geo.h = sr.h;
       }
@@ -594,8 +604,8 @@
       var g = win.geo;
       g.w = Math.max(Math.min(win.minW || 300, W), Math.min(g.w, W));
       g.h = Math.max(Math.min(win.minH || 220, H), Math.min(g.h, H));
-      g.x = Math.min(Math.max(g.x, -g.w + 120), W - 80);
-      g.y = Math.min(Math.max(g.y, 0), H - 40);
+      g.x = Math.min(Math.max(g.x, a.x - g.w + 120), a.x + W - 80);
+      g.y = Math.min(Math.max(g.y, a.y), a.y + H - 40);
       f.left = g.x + 'px'; f.top = g.y + 'px'; f.width = g.w + 'px'; f.height = g.h + 'px';
     }
     if (win.onPlace) win.onPlace();
@@ -1124,9 +1134,9 @@
     win.frame.removeAttribute('data-snap');
     win.frame.classList.add('is-pip');
     win.frame.setAttribute('data-pip', '1');
-    var W = vw(), H = Math.max(200, vh() - dockSpace());
+    var a = area(), W = a.w, H = Math.max(200, a.h);
     var pw = Math.min(360, W - 24), ph = Math.min(240, H - 24);
-    win.geo = { x: W - pw - 16, y: H - ph - 16, w: pw, h: ph };
+    win.geo = { x: a.x + W - pw - 16, y: a.y + H - ph - 16, w: pw, h: ph };
     var ttext = win.frame.querySelector('.byog-os-titletext');
     if (ttext && !win._pipBadge) {
       win._pipBadge = h('span', 'byog-os-pip-badge', 'PiP');
@@ -1403,8 +1413,7 @@
     dockPreviewEl.hidden = false;
     var r = anchorEl ? anchorEl.getBoundingClientRect() : { left: vw() / 2, top: vh() - dockSpace(), width: 40 };
     var pw = dockPreviewEl.offsetWidth || 200;
-    dockPreviewEl.style.left = Math.max(8, Math.min(vw() - pw - 8, Math.round(r.left + r.width / 2 - pw / 2))) + 'px';
-    dockPreviewEl.style.bottom = Math.max(dockSpace() + 8, Math.round(vh() - r.top + 8)) + 'px';
+    OS.launcher.besideDock(dockPreviewEl, r, Math.round(r.left + r.width / 2 - pw / 2), 8);
     return true;
   }
 

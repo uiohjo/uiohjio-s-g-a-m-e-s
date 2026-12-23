@@ -25,6 +25,9 @@
     OS.prefs.define('dock.pinned', { type: 'array', scope: 'accountSynced', default: DEFAULT_PINNED });
     OS.prefs.define('dock.position', { type: 'enum', scope: 'deviceLocal', default: 'bottom', values: ['bottom', 'left', 'right', 'top'] });
     OS.prefs.define('dock.size', { type: 'enum', scope: 'deviceLocal', default: 'medium', values: ['small', 'medium', 'large'] });
+    OS.prefs.define('dock.style', { type: 'enum', scope: 'deviceLocal', default: 'taskbar', values: ['taskbar', 'floating', 'compact'] });
+    OS.prefs.define('dock.density', { type: 'enum', scope: 'deviceLocal', default: 'normal', values: ['tight', 'normal', 'roomy'] });
+    OS.prefs.define('dock.seeThrough', { type: 'number', scope: 'deviceLocal', default: 14, min: 0, max: 40 });
     OS.prefs.define('dock.autoHide', { type: 'boolean', scope: 'deviceLocal', default: false });
     OS.prefs.define('dock.magnify', { type: 'boolean', scope: 'deviceLocal', default: false });
     OS.prefs.define('launcher.mode', { type: 'enum', scope: 'deviceLocal', default: 'start', values: ['start', 'grid'] });
@@ -246,13 +249,48 @@
     return autoHideZone;
   }
 
+  // Space the dock keeps free on each side of the screen. Windows, desktop icons and panels all use this.
+  var insets = { t: 0, r: 0, b: 48, l: 0 };
+  var GAP = 8;
+  var HEIGHT = { taskbar: { small: 36, medium: 48, large: 60 }, floating: { small: 38, medium: 48, large: 60 }, compact: { small: 28, medium: 34, large: 42 } };
+  function measureDock(pos, size, style) {
+    var ui = Number(getPref('a11y.uiScale', 100)) / 100 || 1, narrow = document.body.classList.contains('byog-os-narrow');
+    var tall = narrow ? 48 : Math.round(HEIGHT[style][size] * ui), used = tall + (style === 'floating' ? GAP * 2 : 0);
+    insets = { t: 0, r: 0, b: 0, l: 0 };
+    insets[pos.charAt(0)] = used;
+    var s = document.body.style;
+    s.setProperty('--dock-h', tall + 'px');
+    ['t', 'r', 'b', 'l'].forEach(function (k) { s.setProperty('--dock-' + k, insets[k] + 'px'); });
+    s.setProperty('--dock-a', String(1 - getPref('dock.seeThrough', 14) / 100));
+  }
+
+  // Puts a panel next to the dock button with rectangle r; x is where it would like its left edge (dock at top or bottom).
+  function besideDock(el, r, x, gap) {
+    var W = window.innerWidth, H = window.innerHeight, w = el.offsetWidth, hh = el.offsetHeight, pos = document.body.getAttribute('data-dock-pos'), s = el.style;
+    s.top = s.bottom = 'auto';
+    if (pos === 'left' || pos === 'right') {
+      s.left = (pos === 'left' ? insets.l + gap : W - insets.r - gap - w) + 'px';
+      s.top = Math.max(8, Math.min(H - hh - 8, r.top)) + 'px';
+      return;
+    }
+    s.left = Math.max(8, Math.min(W - w - 8, x)) + 'px';
+    if (pos === 'top') s.top = r.bottom + gap + 'px';
+    else s.bottom = Math.max(8, H - r.top + gap) + 'px';
+  }
+
   function applyDockAppearance() {
     if (!dockEl) return;
-    var pos = getPref('dock.position', 'bottom');
+    // Phones always get the plain bar at the bottom.
+    var narrow = document.body.classList.contains('byog-os-narrow');
+    var pos = narrow ? 'bottom' : getPref('dock.position', 'bottom');
+    var style = narrow ? 'taskbar' : getPref('dock.style', 'taskbar');
     var size = getPref('dock.size', 'medium');
     var autoHide = !!getPref('dock.autoHide', false);
     var magnify = !!getPref('dock.magnify', false);
 
+    measureDock(pos, size, style);
+    document.body.setAttribute('data-dock-style', style);
+    document.body.setAttribute('data-dock-density', getPref('dock.density', 'normal'));
     document.body.setAttribute('data-dock-pos', pos);
     document.body.setAttribute('data-dock-size', size);
     document.body.setAttribute('data-dock-autohide', autoHide ? 'true' : 'false');
@@ -311,6 +349,8 @@
     setPref('dock.size', size);
     applyDockAppearance();
   }
+
+  function setDockStyle(style) { setPref('dock.style', style); } // the watcher applies it
 
   function setDockAutoHide(on) {
     setPref('dock.autoHide', !!on);
@@ -550,7 +590,7 @@
     b.setAttribute('data-app', desc.id);
     if (desc.keywords) b.setAttribute('data-k', desc.keywords);
     var ic = h('span', 'byog-os-launcher-icon');
-    if (desc.icon) ic.innerHTML = '<svg class="byog-os-svg" viewBox="0 0 24 24" aria-hidden="true">' + desc.icon + '</svg>';
+    if (desc.icon) ic.innerHTML = '<span class="byog-os-svg" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor">' + desc.icon + '</svg></span>';
     b.appendChild(ic);
     b.appendChild(h('span', 'byog-os-launcher-label', desc.title));
     b.addEventListener('click', function () {
@@ -727,6 +767,7 @@
       OS.prefs.watch('dock.pinned', applyDockOrder);
       OS.prefs.watch('dock.position', applyDockAppearance);
       OS.prefs.watch('dock.size', applyDockAppearance);
+      ['dock.style', 'dock.density', 'dock.seeThrough', 'a11y.uiScale'].forEach(function (k) { OS.prefs.watch(k, applyDockAppearance); });
       OS.prefs.watch('dock.autoHide', applyDockAppearance);
       OS.prefs.watch('dock.magnify', applyDockAppearance);
       OS.prefs.watch('launcher.customShortcuts', renderLauncherBody);
@@ -762,6 +803,10 @@
     isPinned: isPinned,
     reorderPinned: reorderPinned,
     setDockPosition: setDockPosition,
+    setDockStyle: setDockStyle,
+    dockInsets: function () { return insets; },
+    applyDockAppearance: applyDockAppearance,
+    besideDock: besideDock,
     setDockSize: setDockSize,
     setDockAutoHide: setDockAutoHide,
     setDockMagnify: setDockMagnify,

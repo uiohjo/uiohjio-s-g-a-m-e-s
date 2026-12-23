@@ -71,10 +71,6 @@ body.byog-os .byog-os-tool {
   font-size: calc(13px * var(--os-text-scale, 1));
 }
 
-body.byog-os .byog-os-dock {
-  min-height: calc(48px * var(--os-ui-scale, 1));
-}
-
 body.byog-os .byog-os-icon-label {
   font-size: calc(12px * var(--os-text-scale, 1));
 }

@@ -19,7 +19,12 @@
     search.className = 'byog-os-w10-search';
     search.setAttribute('aria-label', 'Type here to search');
     var glass = startEl.querySelector('.byog-os-start-search .byog-os-svg');
-    if (glass) search.appendChild(glass.cloneNode(true));
+    if (glass) glass = glass.cloneNode(true);
+    else {
+      glass = document.createElement('span'); glass.className = 'byog-os-svg'; glass.setAttribute('aria-hidden', 'true');
+      glass.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg>';
+    }
+    search.appendChild(glass);
     var st = document.createElement('span');
     st.textContent = 'Type here to search';
     search.appendChild(st);
@@ -243,8 +248,8 @@
   // ---------- Files: File Explorer layout ----------
   function fileKind(it) {
     if (it.querySelector('img')) return 'image';
-    var name = (it.querySelector('.byog-os-fname') || it).textContent.trim().toLowerCase();
-    if ((it.title || '').indexOf('\u00b7') === -1) return 'folder';
+    var name = (it.getAttribute('data-path') || '').toLowerCase();
+    if (/^(dir|folder)$/.test(it.getAttribute('data-kind'))) return 'folder';
     if (/\.html?$/.test(name)) return 'game';
     if (/\.(txt|md|json|css|js|csv|log|xml)$/.test(name)) return 'text';
     return 'file';
@@ -345,7 +350,7 @@
   // ---------- Settings: home grid of categories, each with a left nav and a back arrow ----------
   var CATS = [
     { id: 'system', t: 'System', d: 'Sound, notifications, desktop, shortcuts', secs: ['Sound', 'Notifications', 'Focus modes', 'Desktop', 'Keyboard shortcuts'] },
-    { id: 'personalization', t: 'Personalization', d: 'Theme, colours, background', secs: ['Appearance'] },
+    { id: 'personalization', t: 'Personalization', d: 'Theme, background, icons, taskbar', secs: ['Appearance', 'Icons, pointer and font', 'Lock screen', 'Startup', 'Dock & Launcher'] },
     { id: 'accessibility', t: 'Accessibility', d: 'High contrast, scaling, motion, pointer', secs: ['Accessibility'] },
     { id: 'accounts', t: 'Accounts', d: 'Your account, back up settings', secs: ['Your account', 'Back up desktop settings'] },
     { id: 'time', t: 'Time & language', d: 'Clock, date format', secs: ['Clock'] },
@@ -447,7 +452,7 @@
   function lockTick() {
     if (!lockEl) return;
     var d = new Date();
-    lockEl.querySelector('.byog-w10-lock-time').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '');
+    lockEl.querySelector('.byog-w10-lock-time').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: !(window.BYOG_OS_KERNEL && window.BYOG_OS_KERNEL.prefs.get('clock24', false)) }).replace(/\s?[AP]M$/i, '');
     lockEl.querySelector('.byog-w10-lock-date').textContent = d.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
   }
   function showLock() {
@@ -466,6 +471,7 @@
       lockEl.addEventListener('wheel', function () { hideLock(); }, { passive: true });
       document.body.appendChild(lockEl);
     }
+    if (window.BYOG_OS_KERNEL && window.BYOG_OS_KERNEL.studio) window.BYOG_OS_KERNEL.studio.applyLock();
     lockEl.style.transform = '';
     lockEl.classList.remove('is-up');
     lockEl.hidden = false;

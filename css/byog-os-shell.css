@@ -194,55 +194,6 @@ body.byog-os .byog-os-desk-group-body {
 }
 
 /* ===================== D1/D5/D6: Dock Position, Size, Auto-Hide, Magnify & Badges ===================== */
-body.byog-os #byog-os-dock[data-dock-size="small"] {
-  --dock-btn-size: 30px;
-}
-body.byog-os #byog-os-dock[data-dock-size="large"] {
-  --dock-btn-size: 46px;
-}
-body.byog-os #byog-os-dock[data-dock-size="small"] .byog-os-dock-btn {
-  width: 32px;
-  height: 32px;
-}
-body.byog-os #byog-os-dock[data-dock-size="large"] .byog-os-dock-btn {
-  width: 46px;
-  height: 46px;
-}
-body.byog-os #byog-os-dock[data-dock-pos="top"] {
-  top: 0;
-  bottom: auto;
-  left: 0;
-  right: 0;
-}
-body.byog-os #byog-os-dock[data-dock-pos="left"] {
-  top: 0;
-  bottom: 0;
-  left: 0;
-  right: auto;
-  width: 54px;
-  height: auto;
-  flex-direction: column;
-  padding: 6px 4px;
-}
-body.byog-os #byog-os-dock[data-dock-pos="right"] {
-  top: 0;
-  bottom: 0;
-  right: 0;
-  left: auto;
-  width: 54px;
-  height: auto;
-  flex-direction: column;
-  padding: 6px 4px;
-}
-body.byog-os #byog-os-dock[data-dock-pos="left"] .byog-os-dock-apps,
-body.byog-os #byog-os-dock[data-dock-pos="right"] .byog-os-dock-apps {
-  flex-direction: column;
-}
-body.byog-os #byog-os-dock[data-dock-pos="left"] .byog-os-w10-search,
-body.byog-os #byog-os-dock[data-dock-pos="right"] .byog-os-w10-search {
-  display: none;
-}
-
 /* Auto-hide */
 body.byog-os #byog-os-dock[data-dock-autohide="true"] {
   transition: transform calc(0.22s * var(--os-motion-scale, 1)) ease, opacity calc(0.22s * var(--os-motion-scale, 1)) ease;
@@ -329,7 +280,7 @@ body.byog-os #byog-os-start.byog-os-launcher[hidden] {
 }
 body.byog-os #byog-os-start.byog-os-launcher--grid {
   position: fixed !important;
-  inset: 24px 24px 64px 24px !important;
+  inset: calc(var(--dock-t) + 24px) calc(var(--dock-r) + 24px) calc(var(--dock-b) + 16px) calc(var(--dock-l) + 24px) !important;
   width: auto !important;
   max-width: none !important;
   max-height: none !important;

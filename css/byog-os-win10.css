@@ -6,7 +6,7 @@ body.byog-os.byog-os-w10-blue {
   --os-accent: #0078d7; --os-rgb: 0,120,215; --os-line: rgba(0,120,215,.55); --os-soft: #9fd3ff;
 }
 body.byog-os {
-  --w10-tb: rgba(16, 16, 16, .86);
+  --w10-tb: rgba(16, 16, 16, var(--dock-a, .86));
   --w10-panel: rgba(31, 31, 31, .94);
   --w10-rail: rgba(20, 20, 20, .6);
   --w10-text: #ffffff;
@@ -16,7 +16,7 @@ body.byog-os {
   --w10-font: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
 }
 html.byog-light body.byog-os {
-  --w10-tb: rgba(238, 238, 238, .9);
+  --w10-tb: rgba(238, 238, 238, var(--dock-a, .86));
   --w10-panel: rgba(242, 242, 242, .96);
   --w10-rail: rgba(225, 225, 225, .7);
   --w10-text: #1a1a1a;
@@ -333,7 +333,7 @@ body.byog-os .byog-os-titleicon.byog-os-svg[data-w10i] { background-size: 100%; 
 /* ---------- lock screen ---------- */
 .byog-w10-lock {
   position: fixed; inset: 0; z-index: 99986; cursor: default; outline: none; color: #fff;
-  font-family: "Segoe UI", system-ui, sans-serif; user-select: none; -webkit-user-select: none; touch-action: none;
+  font-family: var(--w10-font, system-ui, sans-serif); user-select: none; -webkit-user-select: none; touch-action: none;
   background:
     linear-gradient(180deg, transparent 55%, rgba(0,0,0,.35)),
     linear-gradient(160deg, transparent 40%, rgba(var(--os-ink), .06) 40.3%, transparent 60%),

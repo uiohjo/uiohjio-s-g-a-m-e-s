@@ -1,0 +1,101 @@
+/* Personalization Studio (M7 G3, G6, G8). Loaded after the other desktop styles, before byog-os-themes.css.
+   OS.launcher measures the dock and sets --dock-h (its thickness), --dock-t/r/b/l (space it takes on each side)
+   and --dock-a (opacity). Everything that touches the dock uses these, so any side, size and style fits. */
+
+/* ---------- G3: scaling. Sizes in rem follow the Accessibility sliders, only while the desktop shows. ---------- */
+html:has(body.byog-os-desk) { font-size: calc(100% * var(--os-ui-scale, 1) * var(--os-text-scale, 1)); }
+
+/* ---------- G8: the bar ---------- */
+body.byog-os #byog-os-dock { --dw: var(--dock-h); height: var(--dock-h); min-height: 0; }
+body.byog-os[data-dock-density="tight"] #byog-os-dock { --dw: calc(var(--dock-h) * .82); }
+body.byog-os[data-dock-density="roomy"] #byog-os-dock { --dw: calc(var(--dock-h) * 1.3); }
+body.byog-os #byog-os-dock :is(.byog-os-dock-btn, .byog-os-w10-search, .byog-os-dock-apps, .byog-os-dock-chip, .byog-os-clock-btn) { height: var(--dock-h); }
+body.byog-os:not(.byog-os-narrow) #byog-os-dock .byog-os-dock-btn:not(.byog-os-dock-quick) { flex: 0 0 var(--dw); width: var(--dw); }
+/* With little room the search box gives way first, then the program buttons. */
+body.byog-os:not(.byog-os-narrow) #byog-os-dock .byog-os-w10-search { flex-shrink: 1000; }
+body.byog-os:not(.byog-os-narrow) #byog-os-dock .byog-os-dock-apps { flex: 0 1 auto; min-width: 0; }
+body.byog-os:not(.byog-os-narrow):is([data-dock-pos="bottom"], [data-dock-pos="top"]) #byog-os-dock .byog-os-dock-app.byog-os-dock-app { flex-shrink: 1; min-width: 0; }
+body.byog-os:not(.byog-os-narrow) #byog-os-dock :is(.byog-os-clock-btn, .byog-os-dock-chip) { flex-shrink: 0; }
+body.byog-os:not(.byog-os-narrow) #byog-os-dock .byog-os-dock-app .byog-os-svg { width: calc(var(--dock-h) * .54); height: calc(var(--dock-h) * .54); }
+body.byog-os:not(.byog-os-narrow) #byog-os-dock .byog-os-dock-app .byog-os-svg svg { width: 100%; height: 100%; }
+body.byog-os[data-dock-pos="top"] #byog-os-dock { top: 0; bottom: auto; }
+body.byog-os[data-dock-pos="top"] #byog-os-dock .byog-os-dock-btn[data-tip]::after { top: calc(100% + 6px); bottom: auto; }
+
+/* at a side */
+body.byog-os:is([data-dock-pos="left"], [data-dock-pos="right"]) #byog-os-dock { top: 0; bottom: 0; width: var(--dock-h); height: auto; flex-direction: column; }
+body.byog-os[data-dock-pos="left"] #byog-os-dock { right: auto; }
+body.byog-os[data-dock-pos="right"] #byog-os-dock { left: auto; }
+body.byog-os:is([data-dock-pos="left"], [data-dock-pos="right"]) #byog-os-dock :is(.byog-os-dock-btn, .byog-os-w10-search, .byog-os-dock-chip, .byog-os-clock-btn) {
+  width: 100%; height: calc(var(--dw) * .8); min-width: 0; max-width: none; flex: 0 0 auto; padding: 0; margin: 0; justify-content: center; border-left: 0;
+}
+body.byog-os:is([data-dock-pos="left"], [data-dock-pos="right"]) #byog-os-dock .byog-os-dock-apps { flex: 0 1 auto; flex-direction: column; width: 100%; height: auto; min-height: 0; }
+body.byog-os:is([data-dock-pos="left"], [data-dock-pos="right"]) #byog-os-dock #byog-os-account-chip { margin-top: auto; }
+body.byog-os:is([data-dock-pos="left"], [data-dock-pos="right"]) #byog-os-dock :is(.byog-os-w10-search > span:last-child, .byog-os-dock-chip > span:last-child, .byog-os-w10-date) { display: none; }
+body.byog-os:is([data-dock-pos="left"], [data-dock-pos="right"]) #byog-os-dock .byog-os-clock-btn { align-items: center; }
+body.byog-os:is([data-dock-pos="left"], [data-dock-pos="right"]) #byog-os-dock .byog-os-clock { font-size: 11px; line-height: 1.15; text-align: center; white-space: normal; max-width: 100%; }
+body.byog-os:is([data-dock-pos="left"], [data-dock-pos="right"]) #byog-os-dock .byog-os-show-desktop { width: 100%; height: 10px; min-height: 10px; margin: 0; border-left: 0; border-top: 1px solid rgba(var(--os-ink), .24); flex: 0 0 auto; }
+body.byog-os[data-dock-pos="left"] #byog-os-dock .byog-os-dock-btn[data-tip]::after { left: calc(100% + 6px); right: auto; top: 50%; bottom: auto; transform: translateY(-50%); }
+body.byog-os[data-dock-pos="right"] #byog-os-dock .byog-os-dock-btn[data-tip]::after { right: calc(100% + 6px); left: auto; top: 50%; bottom: auto; transform: translateY(-50%); }
+body.byog-os:is([data-dock-pos="left"], [data-dock-pos="right"]) #byog-os-dock .byog-os-dock-dot { left: 0; bottom: auto; top: 50%; width: 3px; height: 20px; margin: -10px 0 0; }
+body.byog-os[data-dock-pos="right"] #byog-os-dock .byog-os-dock-dot { left: auto; right: 0; }
+body.byog-os:is([data-dock-pos="left"], [data-dock-pos="right"]) #byog-os-dock .byog-os-dock-btn.byog-os-dock-btn { flex: 0 0 auto; width: 100%; }
+@media (max-height: 800px) {
+  body.byog-os:is([data-dock-pos="left"], [data-dock-pos="right"]) #byog-os-dock .byog-os-dock-apps { overflow: hidden auto; scrollbar-width: none; }
+}
+
+/* floating Dock and compact bar */
+body.byog-os[data-dock-style="floating"] #byog-os-dock {
+  width: fit-content; max-width: calc(100vw - 16px); margin: 0 auto; border: 1px solid rgba(var(--os-ink), .18); border-radius: 14px; box-shadow: 0 8px 28px rgba(0,0,0,.35);
+}
+body.byog-os[data-dock-style="floating"][data-dock-pos="bottom"] #byog-os-dock { bottom: 8px; }
+body.byog-os[data-dock-style="floating"][data-dock-pos="top"] #byog-os-dock { top: 8px; }
+body.byog-os[data-dock-style="floating"]:is([data-dock-pos="left"], [data-dock-pos="right"]) #byog-os-dock { width: var(--dock-h); height: fit-content; max-height: calc(100vh - 16px); margin: auto 0; }
+body.byog-os[data-dock-style="floating"][data-dock-pos="left"] #byog-os-dock { left: 8px; }
+body.byog-os[data-dock-style="floating"][data-dock-pos="right"] #byog-os-dock { right: 8px; }
+body.byog-os[data-dock-style="floating"] #byog-os-dock :is(.byog-os-dock-btn, .byog-os-w10-search, .byog-os-dock-chip, .byog-os-clock-btn) { border-radius: 12px; }
+body.byog-os[data-dock-style="floating"]:is([data-dock-pos="bottom"], [data-dock-pos="top"]) #byog-os-dock .byog-os-w10-search { width: var(--dw); flex: 0 0 auto; justify-content: center; padding: 0; border: 0; background: none; }
+body.byog-os[data-dock-style="floating"] #byog-os-dock .byog-os-w10-search > span:last-child { display: none; }
+body.byog-os[data-dock-style="floating"] #byog-os-dock .byog-os-show-desktop { border: 0; }
+body.byog-os[data-dock-style="floating"][data-dock-autohide="true"][data-dock-pos="bottom"] #byog-os-dock:not(.is-revealed) { transform: translateY(calc(100% + 10px)); }
+body.byog-os[data-dock-style="floating"][data-dock-autohide="true"][data-dock-pos="top"] #byog-os-dock:not(.is-revealed) { transform: translateY(calc(-100% - 10px)); }
+body.byog-os[data-dock-style="compact"]:is([data-dock-pos="bottom"], [data-dock-pos="top"]) #byog-os-dock .byog-os-clock-btn { flex-direction: row; align-items: center; gap: 8px; }
+body.byog-os[data-dock-style="compact"]:is([data-dock-pos="bottom"], [data-dock-pos="top"]) #byog-os-dock .byog-os-w10-search { width: 180px; flex-basis: 180px; }
+
+/* what sits around the bar */
+body.byog-os #byog-os-start:not(.byog-os-launcher--grid) {
+  left: calc(var(--dock-l) + 8px); right: auto; top: auto; bottom: calc(var(--dock-b) + 8px); transform: none; animation-name: byogOsFade; max-height: min(620px, calc(100vh - var(--dock-t) - var(--dock-b) - 16px));
+}
+body.byog-os[data-dock-pos="top"] #byog-os-start:not(.byog-os-launcher--grid) { top: calc(var(--dock-t) + 8px); bottom: auto; }
+body.byog-os[data-dock-pos="right"] #byog-os-start:not(.byog-os-launcher--grid) { left: auto; right: calc(var(--dock-r) + 8px); }
+body.byog-os[data-dock-style="floating"]:is([data-dock-pos="bottom"], [data-dock-pos="top"]) #byog-os-start:not(.byog-os-launcher--grid) { left: 0; right: 0; margin: 0 auto; }
+body.byog-os #byog-os-notes { top: var(--dock-t) !important; right: var(--dock-r) !important; bottom: var(--dock-b) !important; }
+body.byog-os .byog-os-ntoasts { right: calc(var(--dock-r) + 12px); bottom: calc(var(--dock-b) + 12px); }
+body.byog-os:not(.byog-os-narrow) .byog-os-icons { top: calc(var(--dock-t) + 18px); left: calc(var(--dock-l) + 14px); bottom: calc(var(--dock-b) + 8px); }
+body.byog-os:not(.byog-os-narrow) .byog-os-widget { top: calc(var(--dock-t) + 28px); right: calc(var(--dock-r) + 32px); }
+
+/* ---------- G6: startup styles ---------- */
+.byog-os-boot--simple .byog-os-boot-menu, .byog-os-boot--log .byog-os-boot-menu, .byog-os-boot--simple .byog-os-boot-hint, .byog-os-boot--log .byog-os-boot-hint { display: none; }
+.byog-os-boot--simple .byog-os-boot-logo svg { width: 112px; height: 112px; }
+.byog-os-boot--simple .byog-os-boot-ver, .byog-os-boot--simple .byog-os-boot-status { display: none; }
+.byog-os-boot--simple .byog-os-boot-bar { width: 180px; }
+.byog-os-boot--simple .byog-os-boot-bar span, .byog-os-boot--log .byog-os-boot-bar span { animation-duration: 2s; }
+.byog-os-boot--log .byog-os-boot-ver { margin-bottom: 20px; }
+.byog-os-boot-log { width: 100%; margin: 0; padding: 0; list-style: none; text-align: left; line-height: 1.8; font-size: .95rem; }
+.byog-os-boot-log li { animation: byogOsFade .15s ease both; }
+.byog-os-boot-log li::before { content: "[ ok ] "; color: #7fe3a6; white-space: pre; }
+.byog-os-boot.is-held .byog-os-boot-log, .byog-os-boot.is-held .byog-os-boot-options { display: none; }
+.byog-os-boot-options { position: absolute; top: 14px; right: 14px; padding: 10px 14px; border: 1px solid rgba(232,234,242,.35); border-radius: 6px; background: none; color: inherit; font: inherit; font-size: .85rem; cursor: pointer; }
+
+/* ---------- small fixes ---------- */
+body.byog-os-desk .byog-os-files-side { min-width: calc(152px * var(--os-ui-scale, 1) * var(--os-text-scale, 1)); max-width: calc(185px * var(--os-ui-scale, 1) * var(--os-text-scale, 1)); }
+body.byog-os .byog-os-launcher-icon .byog-os-svg[data-w10i] { background-color: transparent; background-size: 100%; }
+body.byog-os .byog-os-winbtn--pin svg { width: 13px; height: 13px; }
+
+/* ---------- Settings ---------- */
+.byog-os-lockshot { width: min(260px, 100%); aspect-ratio: 16 / 9; margin: 10px 0; border: 1px solid var(--os-line); }
+.byog-os-lockshot[hidden] { display: none; }
+.byog-os-soundlist { margin-top: 12px; }
+.byog-os-soundlist summary { cursor: pointer; padding: 6px 0; }
+.byog-os-soundrow { display: grid; grid-template-columns: minmax(6em, 1fr) minmax(0, 2fr) auto; gap: 8px; align-items: center; margin: 6px 0; }
+.byog-os-soundrow select { width: 100%; min-width: 0; }
+.byog-os-dockglass { width: min(260px, 100%); accent-color: var(--os-accent); }

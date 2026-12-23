@@ -15,3 +15,24 @@ restore.mp3  = maximize_003.wav
 menu.mp3     = select_001.wav
 select.mp3   = tick_002.wav
 alert.mp3    = question_001.wav
+
+Glass set (sfx/glass) and Tap set (sfx/tap): same source, license and conversion.
+
+glass/boot.mp3 = glass_004.wav
+glass/welcome.mp3 = confirmation_003.wav
+glass/open.mp3 = glass_001.wav
+glass/close.mp3 = glass_002.wav
+glass/min.mp3 = glass_005.wav
+glass/restore.mp3 = glass_006.wav
+glass/menu.mp3 = glass_003.wav
+glass/select.mp3 = tick_004.wav
+glass/alert.mp3 = question_004.wav
+tap/boot.mp3 = confirmation_004.wav
+tap/welcome.mp3 = open_004.wav
+tap/open.mp3 = pluck_002.wav
+tap/close.mp3 = drop_001.wav
+tap/min.mp3 = drop_002.wav
+tap/restore.mp3 = pluck_001.wav
+tap/menu.mp3 = click_001.wav
+tap/select.mp3 = click_003.wav
+tap/alert.mp3 = bong_001.wav

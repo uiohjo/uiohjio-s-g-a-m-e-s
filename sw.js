@@ -18,7 +18,7 @@
  */
 'use strict';
 
-var VERSION = 'v11';
+var VERSION = 'v12';
 var CACHE = 'byog-offline-' + VERSION;
 var PREFIX = 'byog-offline-';
 
@@ -58,6 +58,7 @@ var PRECACHE = [
   'js/byog-os-notify.js',
   'js/byog-os-themes.js',
   'js/byog-os-quick.js',
+  'js/byog-os-studio.js',
   'js/byog-os.js',
   'js/byog-os-files-ops.js',
   'js/byog-os-files-ui.js',
@@ -74,6 +75,7 @@ var PRECACHE = [
   'css/byog-os-notify.css',
   'css/byog-os-themes.css',
   'css/byog-os-quick.css',
+  'css/byog-os-studio.css',
   'css/byog-os-win10.css',
   'js/byog-os-win10.js',
   'js/byog-wallpapers.js',
@@ -103,7 +105,14 @@ var PRECACHE = [
   'img/icons/wheelchair_symbol.svg',
   'img/icons/browser.svg',
   'sfx/boot.mp3', 'sfx/welcome.mp3', 'sfx/open.mp3', 'sfx/close.mp3', 'sfx/min.mp3',
-  'sfx/restore.mp3', 'sfx/menu.mp3', 'sfx/select.mp3', 'sfx/alert.mp3'
+  'sfx/restore.mp3', 'sfx/menu.mp3', 'sfx/select.mp3', 'sfx/alert.mp3',
+  'sfx/glass/boot.mp3', 'sfx/glass/welcome.mp3', 'sfx/glass/open.mp3', 'sfx/glass/close.mp3',
+  'sfx/glass/min.mp3', 'sfx/glass/restore.mp3', 'sfx/glass/menu.mp3', 'sfx/glass/select.mp3',
+  'sfx/glass/alert.mp3', 'sfx/tap/boot.mp3', 'sfx/tap/welcome.mp3', 'sfx/tap/open.mp3',
+  'sfx/tap/close.mp3', 'sfx/tap/min.mp3', 'sfx/tap/restore.mp3', 'sfx/tap/menu.mp3',
+  'sfx/tap/select.mp3', 'sfx/tap/alert.mp3', 'img/icons/glossy/file_folder.svg', 'img/icons/glossy/framed_picture.svg',
+  'img/icons/glossy/gear.svg', 'img/icons/glossy/headphone.svg', 'img/icons/glossy/information.svg', 'img/icons/glossy/laptop.svg',
+  'img/icons/glossy/memo.svg', 'img/icons/glossy/page_facing_up.svg', 'img/icons/glossy/video_game.svg'
 ];
 // If the network has not answered within this time and a cached copy exists,
 // the cached copy is used (a stalled connection should not hang the page).
