@@ -1,0 +1,87 @@
+/* Uiohjo OS — Calendar and screen capture (Milestone 7, js/byog-os-calendar.js and js/byog-os-capture.js) */
+
+/* ---------- month grid, shared by the flyout, the app and the widget ---------- */
+body.byog-os button.byog-os-cal-day { position: relative; min-width: 0; margin: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+body.byog-os button.byog-os-cal-day:hover { background: rgba(var(--os-ink), .1); }
+body.byog-os button.byog-os-cal-day.is-selected { box-shadow: inset 0 0 0 2px var(--os-accent-ink); }
+body.byog-os button.byog-os-cal-day.is-today { background: var(--os-accent); color: var(--os-on-accent); font-weight: 700; }
+body.byog-os .byog-os-cal-dots { position: absolute; left: 0; right: 0; bottom: 2px; display: flex; justify-content: center; gap: 2px; height: 4px; }
+body.byog-os .byog-os-cal-dots i { width: 4px; height: 4px; border-radius: 50%; background: var(--cal); }
+body.byog-os .is-today .byog-os-cal-dots i { background: currentColor; }
+body.byog-os .byog-os-cal { width: min(330px, calc(100vw - 16px)); max-height: calc(100vh - var(--dock-t, 0px) - var(--dock-b, 40px) - 24px); }
+body.byog-os .byog-os-cal-foot { display: flex; justify-content: space-between; margin-top: 8px; }
+body.byog-os .byog-os-cal-sel { display: block; margin: 8px 0 4px; padding-top: 8px; border-top: 1px solid rgba(var(--os-ink), .14); font-size: .86rem; }
+
+/* ---------- list of a day's events ---------- */
+body.byog-os .byog-os-cal-item { display: block; width: 100%; box-sizing: border-box; margin: 0 0 4px; padding: 7px 10px; border: 0; border-left: 4px solid var(--cal); border-radius: 0; background: rgba(var(--os-ink), .07); color: inherit; font: inherit; font-size: .86rem; text-align: left; cursor: pointer; }
+body.byog-os .byog-os-cal-item:hover { background: rgba(var(--os-ink), .13); }
+body.byog-os .byog-os-cal-item > * { display: block; overflow-wrap: anywhere; }
+body.byog-os .byog-os-cal-item > span { margin-top: 1px; font-size: .78rem; color: var(--os-muted); }
+body.byog-os .byog-os-cal-none { margin: 4px 0; font-size: .84rem; color: var(--os-muted); }
+
+/* ---------- the app ---------- */
+body.byog-os .byog-os-calapp { display: flex; flex-direction: column; min-height: 0; }
+body.byog-os .byog-os-calapp-title { margin: 0 0 0 8px; font-size: 1.15rem; font-weight: 600; }
+body.byog-os .byog-os-calapp .byog-os-toolbar .byog-os-btn { width: auto; min-height: 34px; padding: 0 14px; }
+body.byog-os .byog-os-calapp-row { flex: 1; min-height: 0; display: flex; }
+body.byog-os .byog-os-calapp-side { flex: 0 0 200px; box-sizing: border-box; padding: 12px; overflow-y: auto; border-right: 1px solid rgba(var(--os-ink), .1); }
+body.byog-os .byog-os-calapp h3 { margin: 0 0 8px; font-size: .92rem; font-weight: 600; }
+body.byog-os .byog-os-calapp-side > .byog-os-btn { display: block; width: 100%; min-height: 34px; margin: 0 0 6px; }
+body.byog-os .byog-os-calapp-list { margin-bottom: 14px; }
+body.byog-os .byog-os-calapp-cal { display: flex; align-items: center; gap: 4px; font-size: .86rem; }
+body.byog-os .byog-os-calapp-cal label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
+body.byog-os .byog-os-calapp-cal label span { overflow-wrap: anywhere; min-width: 0; }
+body.byog-os .byog-os-calapp-cal input { accent-color: var(--os-accent); }
+body.byog-os .byog-os-calapp-cal i { flex: 0 0 12px; height: 12px; background: var(--cal); }
+body.byog-os .byog-os-calapp-note { margin: 10px 0 0; font-size: .76rem; line-height: 1.4; color: var(--os-muted); }
+body.byog-os .byog-os-calapp-main { flex: 1; min-width: 0; display: flex; }
+body.byog-os .byog-os-calapp-day { flex: 0 0 220px; box-sizing: border-box; padding: 12px; overflow-y: auto; border-left: 1px solid rgba(var(--os-ink), .1); }
+body.byog-os .byog-os-cal-grid.is-big { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; margin: 0; padding: 6px; grid-template-rows: auto; grid-template-columns: repeat(7, minmax(0, 1fr)); grid-auto-rows: minmax(64px, 1fr); }
+body.byog-os .is-big > button.byog-os-cal-day { display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 4px; overflow: hidden; background: rgba(var(--os-ink), .04); text-align: left; }
+body.byog-os .is-big > button.byog-os-cal-day:hover { background: rgba(var(--os-ink), .1); }
+body.byog-os .is-big > button.byog-os-cal-day.is-today { color: inherit; font-weight: 400; }
+body.byog-os .is-big .byog-os-cal-num { align-self: flex-start; min-width: 22px; padding: 1px 0; text-align: center; font-size: .8rem; }
+body.byog-os .is-big .is-today .byog-os-cal-num { background: var(--os-accent); color: var(--os-on-accent); font-weight: 700; }
+body.byog-os .is-big .byog-os-cal-dots { display: none; }
+body.byog-os .byog-os-cal-chip { flex: 0 0 auto; padding: 1px 4px; border-left: 3px solid var(--cal); background: rgba(var(--os-ink), .1); font-size: .72rem; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.byog-os .byog-os-cal-chip.is-more { border-left: 0; background: none; color: var(--os-muted); }
+
+body.byog-os .byog-os-calapp.is-narrow .byog-os-calapp-main { flex-direction: column; }
+body.byog-os .byog-os-calapp.is-narrow .byog-os-calapp-day { flex: 0 1 34%; min-height: 110px; border-left: 0; border-top: 1px solid rgba(var(--os-ink), .1); }
+body.byog-os .byog-os-calapp.is-phone { overflow-y: auto; }
+body.byog-os .byog-os-calapp.is-phone .byog-os-calapp-row { flex: 0 0 auto; flex-direction: column-reverse; }
+body.byog-os .byog-os-calapp.is-phone .byog-os-calapp-side { flex: 0 0 auto; border-right: 0; border-top: 1px solid rgba(var(--os-ink), .1); }
+body.byog-os .byog-os-calapp.is-phone .byog-os-calapp-day { flex: 0 0 auto; }
+body.byog-os .byog-os-calapp.is-phone .is-big { grid-auto-rows: 46px; overflow: visible; }
+body.byog-os .byog-os-calapp.is-phone .is-big > :first-child ~ .byog-os-cal-day { align-items: center; }
+body.byog-os .byog-os-calapp.is-phone .is-big .byog-os-cal-num { align-self: center; }
+body.byog-os .byog-os-calapp.is-phone .byog-os-cal-chip { display: none; }
+body.byog-os .byog-os-calapp.is-phone .byog-os-cal-dots { display: flex; bottom: 5px; }
+body.byog-os .byog-os-calapp.is-phone .is-today .byog-os-cal-dots i { background: var(--cal); }
+
+body.byog-os .byog-os-calform label { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: .84rem; }
+body.byog-os .byog-os-calform label[hidden], body.byog-os .byog-os-calform input[hidden] { display: none; }
+body.byog-os .byog-os-calform label > span { flex: 1 0 100%; color: var(--os-muted); }
+body.byog-os .byog-os-calform label.is-check { flex-direction: row-reverse; justify-content: flex-end; min-height: 28px; }
+body.byog-os .byog-os-calform label.is-check > span { flex: 0 1 auto; color: inherit; }
+body.byog-os .byog-os-calform :is(input, select, textarea) { color-scheme: var(--os-scheme); accent-color: var(--os-accent); }
+body.byog-os .byog-os-calform label > input.byog-os-input { flex: 1 1 110px; width: auto; min-width: 0; }
+body.byog-os .byog-os-calform option { background: var(--os-bg); color: var(--os-text); }
+body.byog-os .byog-os-calform .byog-os-dlg-actions { position: sticky; bottom: -18px; margin: 4px -18px -18px; padding: 10px 18px 18px; background: var(--os-panel-strong); }
+body.byog-os .byog-os-calform textarea { height: 64px; padding: 8px 10px; resize: vertical; }
+body.byog-os .byog-os-calform .byog-os-calform-err { color: var(--os-danger); }
+body.byog-os .byog-os-calform-err:empty { display: none; }
+body.byog-os .byog-os-dlg-card p { white-space: pre-line; overflow-wrap: anywhere; }
+
+/* ---------- screen capture ---------- */
+body.byog-os .byog-w10-qa-tile[data-qa="shot"] .byog-w10-qa-ic { background-image: url(../img/icons/camera.svg); }
+body.byog-os .byog-w10-qa-tile[data-qa="record"] .byog-w10-qa-ic { background-image: url(../img/icons/red_circle.svg); }
+.byog-os-rec { position: fixed; z-index: 95; top: calc(var(--dock-t, 0px) + 8px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 14px; background: #1f1f1f; color: #fff; border: 1px solid rgba(255,255,255,.3); box-shadow: 0 6px 20px rgba(0,0,0,.45); font-size: .86rem; }
+.byog-os-rec-dot { width: 10px; height: 10px; border-radius: 50%; background: #ff4b4b; }
+.byog-os-rec-time { font-variant-numeric: tabular-nums; }
+.byog-os-rec .byog-os-btn { width: auto; min-height: 32px; padding: 0 12px; }
+
+/* ---------- videos in Photos and Files ---------- */
+body.byog-os .byog-os-photos-video { max-width: 100%; max-height: 100%; }
+body.byog-os .byog-os-photo .byog-os-svg { display: grid; place-items: center; width: 100%; height: 110px; }
+body.byog-os .byog-os-photo .byog-os-svg svg { width: 44px; height: 44px; }

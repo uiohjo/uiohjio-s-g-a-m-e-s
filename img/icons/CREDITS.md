@@ -15,9 +15,9 @@ No AI-generated images are used. Do not draw new symbols by hand: copy them from
 
 The `glossy/` folder holds the "Color" style of the same Fluent Emoji icons, under the same license.
 
-From Fluent Emoji: alarm_clock, artist_palette, bell_with_slash, bust_in_silhouette, computer_disk, crescent_moon,
+From Fluent Emoji: alarm_clock, artist_palette, bell_with_slash, bust_in_silhouette, calendar, camera, computer_disk, crescent_moon,
 desktop_computer, file_folder, framed_picture, gear, headphone, inbox_tray, information, laptop, memo,
-page_facing_up, speaker_high_volume, star, sun, video_game, wheelchair_symbol.
+page_facing_up, red_circle, speaker_high_volume, star, sun, video_game, wheelchair_symbol.
 
 ---
 

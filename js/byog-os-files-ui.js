@@ -92,6 +92,12 @@
       img.src = node.data;
       img.alt = H.base(node.path);
       stage.appendChild(img);
+    } else if (H.FS.isVideo(node) && node.data) {
+      var vid = H.el('video', 'byog-os-preview-img');
+      vid.controls = true; vid.playsInline = true;
+      vid.setAttribute('data-title', H.base(node.path));
+      vid.src = node.data;
+      stage.appendChild(vid);
     } else if (isAudioNode(node, H.ext) && node.data) {
       var aud = H.el('audio', 'byog-os-preview-audio');
       aud.controls = true;

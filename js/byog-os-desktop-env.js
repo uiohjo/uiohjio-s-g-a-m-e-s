@@ -763,19 +763,7 @@
         body.appendChild(tEl);
         body.appendChild(dEl);
       } else if (w.type === 'calendar') {
-        var today = new Date();
-        var calHead = h('div', 'byog-os-w-cal-month', today.toLocaleDateString([], { month: 'long', year: 'numeric' }));
-        var grid = h('div', 'byog-os-w-cal-grid');
-        ['S', 'M', 'T', 'W', 'T', 'F', 'S'].forEach(function (d) { grid.appendChild(h('span', 'byog-os-w-cal-dow', d)); });
-        var first = new Date(today.getFullYear(), today.getMonth(), 1).getDay();
-        var days = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
-        for (var i = 0; i < first; i++) grid.appendChild(h('span', 'byog-os-w-cal-empty', ''));
-        for (var d = 1; d <= days; d++) {
-          var cell = h('span', 'byog-os-w-cal-day' + (d === today.getDate() ? ' is-today' : ''), String(d));
-          grid.appendChild(cell);
-        }
-        body.appendChild(calHead);
-        body.appendChild(grid);
+        OS.calendar.widget(body); // month and today's events, kept up to date there
       } else if (w.type === 'sticky') {
         var ta = h('textarea', 'byog-os-w-sticky-text');
         ta.setAttribute('aria-label', 'Sticky note text');

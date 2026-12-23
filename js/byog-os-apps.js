@@ -54,6 +54,7 @@
   function ext(p) { var b = base(p), i = b.lastIndexOf('.'); return i > 0 ? b.slice(i + 1).toLowerCase() : ''; }
   var TEXT_EXT = { txt: 1, md: 1, json: 1, csv: 1, log: 1, css: 1, js: 1, xml: 1, svgtxt: 1, ini: 1, cfg: 1, html: 1, htm: 1 };
   var IMG_EXT = { png: 1, jpg: 1, jpeg: 1, gif: 1, webp: 1, svg: 1, bmp: 1, avif: 1 };
+  function isVideo(n) { return !!n && n.type === 'file' && (/^video\//.test(n.mime || '') || (/^(mp4|m4v|mov|ogv)$/.test(ext(n.path)) && !/^audio\//.test(n.mime || ''))); }
   function kind(n) {
     if (!n) return '';
     if (n.type === 'dir') return 'dir';
@@ -519,6 +520,7 @@
   };
   FS.uniqueName = uniqueName;
   FS.kind = kind;
+  FS.isVideo = isVideo;
   FS.iconFor = function (n) { return nodeIcon(n); };
   FS.openNode = function (p) { var n = fs[p]; if (n) { A = A || window.__byogOSDesk || null; openNode(n); } };
   FS.syncApply = function (puts, dels) {
@@ -710,11 +712,13 @@
     a.href = url; a.download = base(n.path); document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
   }
+  (window.BYOG_OS_KERNEL).appKit = { dialog: dialog, download: download }; // for apps in their own files
   function openNode(n, how) {
     if (!n) return;
     var k = kind(n);
     if (k === 'dir') A.open('files', { path: n.path });
-    else if (k === 'image') A.open('photos', { path: n.path });
+    else if (k === 'image' || isVideo(n)) A.open('photos', { path: n.path });
+    else if (ext(n.path) === 'ics' || n.mime === 'text/calendar') A.open('calendar', { path: n.path });
     else if (k === 'game' && how !== 'edit') playNode(n);
     else if (k === 'text' || k === 'game') A.open('editor', { path: n.path });
     else download(n);
@@ -1511,7 +1515,7 @@
 
   // ======================= Photos =======================
   registerApp({
-    id: 'photos', title: 'Photos', icon: IC.photos, w: 760, h: 520, mimeTypes: ['image/*'], keywords: 'pictures images gallery viewer wallpaper',
+    id: 'photos', title: 'Photos', icon: IC.photos, w: 760, h: 520, mimeTypes: ['image/*', 'video/*'], keywords: 'pictures images gallery viewer wallpaper videos recordings screenshots',
     build: function (app, api) {
       A = api;
       var list = [], cur = -1;
@@ -1526,19 +1530,30 @@
       var view = el('div', 'byog-os-photos-view'); view.hidden = true;
       var big = el('img', 'byog-os-photos-img'); big.alt = '';
       view.appendChild(big);
+      var film = null, filmOf = ''; // the video being shown, and which file it is
+      function dropFilm() { if (film) { film.pause(); URL.revokeObjectURL(film.src); film.remove(); film = null; filmOf = ''; } }
       big.title = 'Click to zoom';
       big.addEventListener('click', function () { var z = !view.classList.contains('is-zoom'); view.classList.toggle('is-zoom', z); big.title = z ? 'Click to fit' : 'Click to zoom'; });
       root.appendChild(tb); root.appendChild(grid); root.appendChild(view);
       app.body.appendChild(root);
-      function collect() { list = FS.all().filter(function (n) { return kind(n) === 'image'; }).sort(function (a, b) { return a.path.localeCompare(b.path); }); }
+      function collect() { list = FS.all().filter(function (n) { return kind(n) === 'image' || isVideo(n); }).sort(function (a, b) { return a.path.localeCompare(b.path); }); }
       function render() {
         collect();
-        var viewing = cur >= 0 && list[cur];
+        var viewing = cur >= 0 && list[cur], video = viewing && isVideo(viewing), mark = video ? viewing.id + '|' + viewing.mtime : '';
+        if (filmOf !== mark) dropFilm(); // another file changing must not restart it
         grid.hidden = !!viewing; view.hidden = !viewing;
         bBack.hidden = bPrev.hidden = bNext.hidden = bWall.hidden = !viewing;
+        if (video) bWall.hidden = true;
+        big.hidden = !!video;
         if (viewing) {
           view.classList.remove('is-zoom');
-          big.src = list[cur].data; big.alt = base(list[cur].path); title.textContent = base(list[cur].path) + ' (' + (cur + 1) + ' of ' + list.length + ')';
+          if (!video) { big.src = list[cur].data; big.alt = base(list[cur].path); }
+          else if (!film) {
+            film = el('video', 'byog-os-photos-video'); film.controls = true; film.playsInline = true;
+            film.setAttribute('data-title', base(viewing.path)); film.setAttribute('aria-label', base(viewing.path));
+            film.src = URL.createObjectURL(toBlob(viewing)); filmOf = mark; view.appendChild(film);
+          }
+          title.textContent = base(list[cur].path) + ' (' + (cur + 1) + ' of ' + list.length + ')';
           return;
         }
         title.textContent = list.length + (list.length === 1 ? ' photo' : ' photos');
@@ -1546,10 +1561,11 @@
         if (!list.length) grid.appendChild(el('p', 'byog-os-empty', 'No pictures yet. Use Import to add some from your device.'));
         list.forEach(function (n, i) {
           var b = button('byog-os-photo', null, base(n.path));
-          var im = el('img'); im.src = n.data; im.alt = ''; im.loading = 'lazy';
+          var im = isVideo(n) ? icon(SYM.video) : el('img');
+          if (!isVideo(n)) { im.src = n.data; im.alt = ''; im.loading = 'lazy'; }
           b.appendChild(im); b.appendChild(el('span', '', base(n.path)));
           b.addEventListener('click', function () { cur = i; render(); });
-          b.addEventListener('contextmenu', function (e) { e.preventDefault(); api.showMenu(e.clientX, e.clientY, [{ label: 'View', fn: function () { cur = i; render(); } }, { label: 'Set as wallpaper', fn: function () { setWallpaper(n); } }, { label: 'Show in Files', fn: function () { api.open('files', { path: parent(n.path) }); } }], base(n.path)); });
+          b.addEventListener('contextmenu', function (e) { e.preventDefault(); api.showMenu(e.clientX, e.clientY, [{ label: 'View', fn: function () { cur = i; render(); } }, isVideo(n) ? null : { label: 'Set as wallpaper', fn: function () { setWallpaper(n); } }, { label: 'Show in Files', fn: function () { api.open('files', { path: parent(n.path) }); } }], base(n.path)); });
           grid.appendChild(b);
         });
       }
@@ -1575,7 +1591,7 @@
       app.onArg = function (arg) {
         FS.ready(function () { collect(); if (arg && arg.path) { cur = list.findIndex(function (n) { return n.path === arg.path; }); render(); root.focus({ preventScroll: true }); } });
       };
-      app.onClose = function () { cur = -1; };
+      app.onClose = function () { cur = -1; dropFilm(); };
       FS.watch(function () { if (app.open) { var p = list[cur] && list[cur].path; collect(); cur = p ? list.findIndex(function (n) { return n.path === p; }) : -1; render(); } });
       FS.ready(render);
     }

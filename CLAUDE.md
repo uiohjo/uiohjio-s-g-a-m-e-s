@@ -5,7 +5,7 @@ Bring-your-own-game site plus a browser desktop. Static HTML/CSS/JS, no framewor
 - Primary branch: `BYOG`. GitHub Pages serves the live site (https://sueur.info/) from it, so **a push to BYOG is a production release**. Work on a feature branch; merge only with the owner's OK.
 - Approved scope: https://uiohjo-os-master-roadmap-and-ntei.pages.grok.bot/ (123 features, M3-M11). Expand a milestone's section to see its spec. It loads its content in an iframe, so use a real browser, not curl.
 - Order of authority: roadmap for future features, source code for what exists, README/DESIGN for intent (both predate M2-M6).
-- Status: M1-M6 shipped (`a8f5b22`). On the feature branch: M7 step 0 (tests, fixes), step 1 (F1-F3 notifications), step 2 (G1, G2, G5 theme engine), step 3 (F4-F7 quick settings) and step 4 (G3, G4, G6-G8 icons, lock screen, startup, sounds, Dock). Next: F8-F9, and G9-G10 last.
+- Status: M1-M6 shipped (`a8f5b22`). On the feature branch: M7 step 0 (tests, fixes), step 1 (F1-F3 notifications), step 2 (G1, G2, G5 theme engine), step 3 (F4-F7 quick settings), step 4 (G3, G4, G6-G8 icons, lock screen, startup, sounds, Dock) and step 5 (F8-F9 capture, calendar). Next: G9-G10.
 
 ## Never break
 
@@ -35,6 +35,8 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 | `OS.notify` (history, app rules, focus modes) | `js/byog-os-notify.js`, `css/byog-os-notify.css` |
 | `OS.quick` (volume, brightness, battery, media, tray panel) | `js/byog-os-quick.js`, `css/byog-os-quick.css` |
 | `OS.studio` (icon packs, pointers, fonts, lock screen, startup), `OS.sounds` (sound sets, own files) | `js/byog-os-studio.js`, `css/byog-os-studio.css` |
+| `OS.capture` (screenshot, recording to `/Pictures`) | `js/byog-os-capture.js` |
+| `OS.calendar` (events, .ics, reminders; month grid shared by the app, flyout and widget) | `js/byog-os-calendar.js`, `css/byog-os-events.css` |
 | `OS.history`, file operations | `js/byog-os-files-ops.js` |
 
 - `js/byog-os.js`: boot, sign-in, shell, `notify()`, flyouts, theme application. `js/byog-os-apps.js`: VFS and built-in apps, including Settings. `js/byog-os-win10.js`: observer-driven overlay (Settings categories, quick actions, lock screen, color icons).
@@ -53,6 +55,8 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 - Sound: play it at `OS.quick.gain()`, or use an `<audio>`/`<video>` in the page with a `data-title`; quick settings then controls it. Spotify state comes from `window.BYOG_SPOTIFY` (`js/script.js`).
 - Colors: tint with `rgba(var(--os-ink), x)`, never white; accent as text is `--os-accent-ink`, text on accent is `--os-on-accent`. A new window-like surface must join the light list in `css/byog-os-themes.css`. Durations are multiplied by `--os-motion-scale`.
 - Dock: it can be on any side, in three styles. Never assume a 40px bar at the bottom: in JS use `OS.launcher.dockInsets()` and `besideDock()`, in CSS `--dock-t/r/b/l` and `--dock-h`. Phones always get the plain bottom bar.
+- Calendars are `.ics` files in `/Documents/Calendars`; only `My calendar.ics` is edited, one VEVENT at a time, so the rest of the file stays as it was. Live feeds are not built: most block cross-site reads, so they need a Worker change and the owner's approval.
+- Apps in their own file get dialogs and downloads from `OS.appKit`.
 - Pictures and sounds from Files are stored as `file:<node id>` (`lock.wallpaper`, `sound.custom`), so a rename keeps them.
 - Sizes in rem follow the Accessibility sliders on the desktop; px sizes do not.
 - `js/byog-os-studio.js` names its glossy icons as plain `'img/icons/glossy/x.svg'` strings; `offline/build.py` replaces those. Sound sets live in `sfx/glass` and `sfx/tap`.

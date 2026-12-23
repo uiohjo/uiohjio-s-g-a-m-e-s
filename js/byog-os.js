@@ -510,7 +510,7 @@
     el.style.left = Math.max(8, Math.min(vw() - w - 8, r.right - w + 20)) + 'px';
     el.style.bottom = Math.max(8, vh() - r.top + 14) + 'px';
   }
-  var calEl, calMonth, calTitle, calGrid, calTime, calDate;
+  var calEl, calMonth, calTitle, calGrid, calTime, calDate, calDay, calSel, calAgenda;
   function buildCalendar(anchor) {
     calEl = add(h('div', 'byog-os-flyout byog-os-cal'));
     calEl.id = 'byog-os-calendar';
@@ -529,8 +529,18 @@
     calGrid = h('div', 'byog-os-cal-grid');
     calEl.appendChild(calGrid);
     var today = btn('byog-os-linkbtn', 'Today');
-    today.addEventListener('click', function () { calMonth = null; paintCal(); });
-    calEl.appendChild(today);
+    today.addEventListener('click', function () { calMonth = null; calDay = new Date(); paintCal(); });
+    calSel = h('strong', 'byog-os-cal-sel'); calAgenda = h('div', 'byog-os-cal-agenda');
+    calEl.appendChild(calSel); calEl.appendChild(calAgenda);
+    var foot = h('div', 'byog-os-cal-foot'), fresh = btn('byog-os-linkbtn', 'New event');
+    var openCal = function (arg) { hideFlyouts(); openApp('calendar', arg); };
+    calAgenda.addEventListener('click', function (e) { if (e.target.closest('button')) hideFlyouts(); });
+    fresh.addEventListener('click', function () { openCal({ date: OS.calendar.dayKey(calDay), create: true }); });
+    var full = btn('byog-os-linkbtn', 'Open Calendar');
+    full.addEventListener('click', function () { openCal({ date: OS.calendar.dayKey(calDay) }); });
+    [today, fresh, full].forEach(function (b) { foot.appendChild(b); });
+    calEl.appendChild(foot);
+    OS.events.on('calendar:changed', function () { if (!calEl.hidden) paintCal(); });
     prev.addEventListener('click', function () { shiftCal(-1); });
     next.addEventListener('click', function () { shiftCal(1); });
     flyouts.push({ el: calEl, btn: anchor, hide: function () { calEl.hidden = true; anchor.classList.remove('is-active'); } });
@@ -542,16 +552,9 @@
     calTime.textContent = timeText(now);
     calDate.textContent = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
     calTitle.textContent = m.toLocaleDateString([], { month: 'long', year: 'numeric' });
-    calGrid.textContent = '';
-    var base = new Date(2024, 0, 7); // a Sunday
-    for (var i = 0; i < 7; i++) calGrid.appendChild(h('span', 'byog-os-cal-dow', new Date(base.getTime() + i * 864e5).toLocaleDateString([], { weekday: 'narrow' })));
-    var first = new Date(m.getFullYear(), m.getMonth(), 1).getDay(), days = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
-    for (var j = 0; j < first; j++) calGrid.appendChild(h('span', 'byog-os-cal-day is-blank'));
-    for (var d = 1; d <= days; d++) {
-      var c = h('span', 'byog-os-cal-day', String(d));
-      if (m.getFullYear() === now.getFullYear() && m.getMonth() === now.getMonth() && d === now.getDate()) { c.classList.add('is-today'); c.setAttribute('aria-current', 'date'); }
-      calGrid.appendChild(c);
-    }
+    OS.calendar.month(calGrid, { month: m, selected: calDay, onSelect: function (d) { calDay = d; calMonth = new Date(d.getFullYear(), d.getMonth(), 1); paintCal(); } });
+    calSel.textContent = calDay.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+    OS.calendar.agenda(calAgenda, calDay);
   }
 
   var menuEl = null, menuReturn = null;
@@ -1207,7 +1210,7 @@
       hideFlyouts(calEl);
       calEl.hidden = !show;
       clockBtn.classList.toggle('is-active', show);
-      if (show) { calMonth = null; paintCal(); sfx('menu'); placeFlyout(calEl, clockBtn); $('byog-os-cal-prev').focus({ preventScroll: true }); }
+      if (show) { calMonth = null; calDay = new Date(); paintCal(); sfx('menu'); placeFlyout(calEl, clockBtn); $('byog-os-cal-prev').focus({ preventScroll: true }); }
     });
     tick();
     setInterval(tick, 15000);

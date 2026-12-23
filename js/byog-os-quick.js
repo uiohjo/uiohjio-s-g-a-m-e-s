@@ -160,7 +160,9 @@
     { id: 'night', t: 'Night light', on: night, fn: function () { setNight(!night()); } },
     { id: 'dnd', t: 'Do not disturb', on: function () { return !!P.get('dnd', false); }, fn: function () { P.set('dnd', !P.get('dnd', false)); } },
     { id: 'sound', t: 'Sound effects', on: function () { return host.sfxOn(); }, fn: function () { host.setSfx(!host.sfxOn()); } },
-    { id: 'bluetooth', t: 'Bluetooth', has: hasBluetooth, on: function () { return !!bt.dev; }, sub: function () { return bt.text || 'Choose a device'; }, fn: bluetooth }
+    { id: 'bluetooth', t: 'Bluetooth', has: hasBluetooth, on: function () { return !!bt.dev; }, sub: function () { return bt.text || 'Choose a device'; }, fn: bluetooth },
+    { id: 'shot', t: 'Screenshot', action: true, has: function () { return OS.capture.supported(); }, on: function () { return false; }, sub: function () { return 'Save to Pictures'; }, fn: function () { hide(); OS.capture.screenshot(); } },
+    { id: 'record', t: 'Record screen', has: function () { return OS.capture.canRecord(); }, on: function () { return OS.capture.recording(); }, sub: function () { return OS.capture.recording() ? 'Recording' : 'Save to Pictures'; }, fn: function () { hide(); if (OS.capture.recording()) OS.capture.stop(); else OS.capture.record(); } }
   ];
   function line(cls) {
     var r = h('div', 'byog-os-quick-line ' + cls), ic = h('span', 'byog-os-quick-lineic'), tx = h('span');
@@ -242,7 +244,7 @@
     TILES.forEach(function (t) {
       if (!t.el) return;
       var on = t.on();
-      t.el.setAttribute('aria-pressed', String(on));
+      if (!t.action) t.el.setAttribute('aria-pressed', String(on));
       t.subEl.textContent = t.sub && t.sub() || (on ? 'On' : 'Off');
     });
     setGlyph(ui.net.icon, online ? G.online : G.offline);
@@ -295,6 +297,7 @@
     P.watch('display.brightness', applyBrightness);
     ['dnd', 'theme.auto'].forEach(function (k) { P.watch(k, paint); });
     OS.events.on('sound:effects', paint);
+    OS.events.on('capture:changed', paint);
     ['online', 'offline', 'byog:theme'].forEach(function (t) { window.addEventListener(t, paint); });
     if (OS.keys) OS.keys.registerCommand({ id: 'os.quickSettings', title: 'Open Quick Settings', category: 'Navigation', defaultChord: 'Alt+Shift+A', scope: 'global', run: function () { if (isOpen()) hide(); else show(); } });
     applyBrightness();

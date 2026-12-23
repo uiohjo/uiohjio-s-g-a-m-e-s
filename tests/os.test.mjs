@@ -5,6 +5,7 @@
 // Nothing leaves this computer: the accounts API is the real Worker code running in this process on an
 // in-memory database, and every other outside request is blocked.
 import { execFileSync } from 'node:child_process';
+import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -934,6 +935,216 @@ const tests = {
     ok(await page.getAttribute('.byog-os-fitem[data-path$="Welcome.txt"] [data-w10i]', 'data-w10i') === 'f-text', 'a text file looks like a folder');
     await ctx.close();
   },
+  async 'capture: a screenshot and a recording land in Pictures and open in Photos'() {
+    const { ctx, page, errors } = await device();
+    await ctx.addInitScript(() => {
+      window.asked = 0;
+      Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getDisplayMedia: async () => {
+        window.asked++;
+        if (window.refuse) throw new DOMException('no', 'NotAllowedError');
+        const c = document.createElement('canvas'); c.width = 320; c.height = 200;
+        const g = c.getContext('2d'); let n = 0;
+        const draw = () => { g.fillStyle = n++ % 2 ? '#ff0000' : '#fe0000'; g.fillRect(0, 0, 320, 200); };
+        draw(); setInterval(draw, 50);
+        return (window.lastStream = c.captureStream(20));
+      } } });
+    });
+    await desktop(page);
+    const pics = () => page.evaluate(() => window.__byogOSFS.list('/Pictures').map((n) => ({ p: n.path, m: n.mime, d: n.data.length, head: n.data.slice(0, 30) })).filter((n) => !/svg$/.test(n.p)));
+    await page.click('#byog-os-quick-btn');
+    await page.click('#byog-os-quick [data-qa="shot"]');
+    ok(await page.isHidden('#byog-os-quick'), 'the panel would be in the picture');
+    await page.waitForFunction(() => window.BYOG_OS_KERNEL.notify.list().some((n) => n.title === 'Screenshot saved'));
+    const shot = (await pics())[0];
+    ok(/^\/Pictures\/Screenshot \d{4}-\d\d-\d\d \d{6}\.png$/.test(shot.p) && shot.m === 'image/png', JSON.stringify(shot));
+    const px = await page.evaluate(async (p) => { const i = new Image(); i.src = window.__byogOSFS.get(p).data; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return [i.width, i.height, g.getImageData(50, 50, 1, 1).data[0] > 200, window.lastStream.getTracks().every((t) => t.readyState === 'ended')].join(); }, shot.p);
+    ok(px === '320,200,true,true', 'wrong picture, or the screen is still shared: ' + px);
+
+    await page.keyboard.press('Alt+Shift+V');
+    await page.waitForSelector('#byog-os-rec');
+    await page.waitForTimeout(1600);
+    ok(/00:0[1-3]/.test(await page.textContent('.byog-os-rec-time')), 'the clock does not run');
+    await page.click('#byog-os-rec button');
+    await page.waitForFunction(() => window.BYOG_OS_KERNEL.notify.list().some((n) => n.title === 'Recording saved'));
+    ok(!await page.$('#byog-os-rec') && !await page.evaluate(() => window.BYOG_OS_KERNEL.capture.recording()), 'still recording');
+    const film = (await pics()).find((n) => /Recording/.test(n.p));
+    ok(film && /^video\/(webm|mp4)$/.test(film.m) && film.d > 1000, JSON.stringify(film));
+    await page.evaluate((p) => window.BYOG_OS_KERNEL.registry.open('photos', { path: p }), film.p);
+    await page.waitForFunction(() => { const v = document.querySelector('.byog-os-photos-video'); return v && v.readyState >= 1 && v.videoWidth === 320; });
+    ok(await page.isHidden('#byog-os-photos-wall'), 'a video cannot be a wallpaper');
+    await page.evaluate(() => window.__byogOSFS.write('/Documents/x.txt', 'x'));
+    ok(await page.evaluate(() => document.querySelectorAll('.byog-os-photos-video').length) === 1, 'the video was replaced by an unrelated change');
+
+    await page.evaluate(() => { window.refuse = true; });
+    await page.keyboard.press('Alt+Shift+S');
+    await page.waitForFunction(() => window.BYOG_OS_KERNEL.notify.list().some((n) => n.title === 'Nothing was captured'));
+    ok((await pics()).length === 2 && await page.evaluate(() => window.asked) === 3, 'a refusal must save nothing');
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
+  async 'capture: hidden and explained where the browser cannot do it'() {
+    for (const partly of [false, true]) {
+      const { ctx, page, errors } = await device();
+      await ctx.addInitScript((partly) => {
+        Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: partly ? { getDisplayMedia() {} } : undefined });
+        delete window.MediaRecorder;
+      }, partly);
+      await desktop(page);
+      await page.click('#byog-os-quick-btn');
+      ok(!!await page.$('#byog-os-quick [data-qa="shot"]') === partly && !await page.$('#byog-os-quick [data-qa="record"]'), 'wrong tiles');
+      await page.keyboard.press('Alt+Shift+V');
+      await page.waitForFunction(() => window.BYOG_OS_KERNEL.notify.list().some((n) => /isn.t available/.test(n.title)));
+      ok(!errors.length, errors.join('; '));
+      await ctx.close();
+    }
+  },
+  async 'calendar: make, change and delete events, and they stay'() {
+    const { ctx, page, errors } = await device({ ...DESKTOP, timezoneId: 'America/New_York' });
+    await desktop(page);
+    await page.click('#byog-os-clock-btn');
+    const before = await page.evaluate(() => document.querySelector('#byog-os-calendar [aria-pressed="true"]').dataset.date);
+    await page.focus('#byog-os-calendar [aria-pressed="true"]');
+    await page.keyboard.press('ArrowDown');
+    const after = await page.evaluate(() => [document.activeElement.dataset.date, document.querySelector('#byog-os-calendar [aria-pressed="true"]').dataset.date]);
+    ok(after[0] === after[1] && (new Date(after[0]) - new Date(before)) / 864e5 === 7, 'arrow keys: ' + before + ' to ' + after);
+    await page.click('#byog-os-calendar >> text=New event');
+    ok(await page.isHidden('#byog-os-calendar'), 'the flyout covers the app');
+    const F = (n) => '#byog-os-calform-' + n;
+    ok(await page.inputValue(F('start')) === after[0], 'the form starts on another day');
+    await page.fill(F('title'), 'Lunch; with, Zoë \\ 🎉 ' + 'long '.repeat(20));
+    await page.fill(F('start'), '2027-03-10'); await page.fill(F('starttime'), '12:00');
+    ok(await page.inputValue(F('end')) === '2027-03-10', 'the end did not follow the start');
+    await page.fill(F('endtime'), '11:00');
+    await page.click('.byog-os-calform [type="submit"]');
+    ok(/before the start/.test(await page.textContent('.byog-os-calform-err')), 'a backwards event was accepted');
+    await page.fill(F('endtime'), '13:00');
+    await page.selectOption(F('repeat'), 'weekly');
+    await page.fill(F('notes'), 'Line one\nLine two');
+    await page.click('.byog-os-calform [type="submit"]');
+    await page.waitForSelector('.byog-os-calform', { state: 'detached' });
+    const list = () => page.evaluate(() => window.BYOG_OS_KERNEL.calendar.events(new Date(2027, 2, 1), new Date(2027, 3, 1)).map((e) => e.start.getDate() + ' ' + e.start.getHours()).join());
+    ok(await list() === '10 12,17 12,24 12,31 12', 'noon must stay noon when the clocks change: ' + await list());
+    // Something another program wrote into the same file must survive.
+    await page.evaluate(() => { const FS = window.__byogOSFS, p = '/Documents/Calendars/My calendar.ics'; return FS.write(p, FS.get(p).data.replace('END:VCALENDAR', 'BEGIN:VEVENT\r\nUID:other\r\nDTSTART:20270305T170000Z\r\nX-KEEP:me\r\nSUMMARY:Other\r\nEND:VEVENT\r\nEND:VCALENDAR')); });
+    await page.reload({ waitUntil: 'domcontentloaded' }); await ready(page);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('calendar', { date: '2027-03-17' }));
+    await page.click('.byog-os-calapp .byog-os-cal-item');
+    ok(await page.inputValue(F('title')) === 'Lunch; with, Zoë \\ 🎉 ' + 'long '.repeat(20).trim() && await page.inputValue(F('notes')) === 'Line one\nLine two' && await page.inputValue(F('repeat')) === 'weekly', 'the text changed: ' + await page.inputValue(F('title')));
+    await page.click('.byog-os-calform >> text=Delete');
+    await page.click('.byog-os-dlg [data-choice="one"]');
+    await page.waitForSelector('.byog-os-calform', { state: 'detached' });
+    ok(await list() === '5 12,10 12,24 12,31 12', 'one date: ' + await list());
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('calendar', { date: '2027-03-24' }));
+    await page.click('.byog-os-calapp .byog-os-cal-item');
+    await page.fill(F('starttime'), '15:00');
+    await page.click('.byog-os-calform [type="submit"]');
+    await page.waitForSelector('.byog-os-calform', { state: 'detached' });
+    ok(await list() === '5 12,10 15,24 15,31 15', 'the skipped date came back: ' + await list());
+    const data = await page.evaluate(() => window.__byogOSFS.get('/Documents/Calendars/My calendar.ics').data);
+    ok(/X-KEEP:me/.test(data) && data.split('\r\n').every((l) => Buffer.byteLength(l) <= 75), 'file: ' + data);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('calendar', { date: '2027-03-24' }));
+    await page.click('.byog-os-calapp .byog-os-cal-item');
+    await page.click('.byog-os-calform >> text=Delete');
+    await page.click('.byog-os-dlg [data-choice="all"]');
+    await page.waitForSelector('.byog-os-calform', { state: 'detached' });
+    ok(await list() === '5 12', 'all: ' + await list());
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
+  async 'calendar: imports other calendars, read-only'() {
+    const { ctx, page, errors } = await device({ ...DESKTOP, timezoneId: 'Europe/Berlin' });
+    await desktop(page);
+    const ics = ['BEGIN:VCALENDAR', 'X-WR-CALNAME:Work/Team', 'BEGIN:VTIMEZONE', 'TZID:Pacific Standard Time', 'BEGIN:STANDARD', 'DTSTART:16010101T020000', 'RRULE:FREQ=YEARLY;BYDAY=1SU;BYMONTH=11', 'END:STANDARD', 'END:VTIMEZONE',
+      'BEGIN:VEVENT', 'UID:s', 'DTSTART;TZID=Pacific Standard Time:20270104T080000', 'DTEND;TZID=Pacific Standard Time:20270104T090000', 'RRULE:FREQ=DAILY;COUNT=5', 'EXDATE;TZID=Pacific Standard Time:20270105T080000', 'SUMMARY:Stand', ' up\\, daily', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:s', 'RECURRENCE-ID;TZID=Pacific Standard Time:20270106T080000', 'DTSTART;TZID=Pacific Standard Time:20270106T100000', 'DURATION:PT15M', 'SUMMARY:Moved', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:s', 'RECURRENCE-ID;TZID=Pacific Standard Time:20270107T080000', 'DTSTART;TZID=Pacific Standard Time:20270107T080000', 'STATUS:CANCELLED', 'END:VEVENT',
+      'BEGIN:VEVENT', 'UID:h', 'DTSTART;VALUE=DATE:20270110', 'DTEND;VALUE=DATE:20270112', 'SUMMARY:<img src=x onerror=window.hacked=1>', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+    const file = (t) => ({ name: 'team.ics', mimeType: 'text/calendar', buffer: Buffer.from(t) });
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('calendar', { date: '2027-01-10' }));
+    await page.setInputFiles('#byog-os-calapp-file', file(ics));
+    await page.waitForFunction(() => window.__byogOSFS.exists('/Documents/Calendars/Work Team.ics'));
+    const list = () => page.evaluate(() => window.BYOG_OS_KERNEL.calendar.events(new Date(2027, 0, 1), new Date(2027, 1, 1)).filter((e) => !e.allDay).map((e) => e.title + ' ' + e.start.getDate() + '/' + e.start.getHours()).join('; '));
+    ok(await list() === 'Standup, daily 4/17; Moved 6/19; Standup, daily 8/17', await list());
+    const days = await page.evaluate(() => [...document.querySelectorAll('.byog-os-calapp .byog-os-cal-day')].filter((c) => /<img/.test(c.textContent)).map((c) => c.dataset.date).join());
+    ok(days === '2027-01-10,2027-01-11', 'all-day event on ' + days);
+    await page.click('.byog-os-calapp .byog-os-cal-item');
+    ok(!await page.$('.byog-os-calform') && /read-only/.test(await page.textContent('.byog-os-dlg')) && !await page.evaluate(() => window.hacked), 'an imported event can be edited, or ran code');
+    await page.click('.byog-os-dlg [data-choice="ok"]');
+    await page.setInputFiles('#byog-os-calapp-file', file(ics.replace('SUMMARY:Stand', 'SUMMARY:Sit')));
+    await page.click('.byog-os-dlg [data-choice="replace"]');
+    await page.waitForFunction(() => /Situp/.test(window.BYOG_OS_KERNEL.calendar.events(new Date(2027, 0, 1), new Date(2027, 1, 1)).map((e) => e.title).join()));
+    ok(await page.evaluate(() => window.__byogOSFS.list('/Documents/Calendars').length) === 1, 'replace made a second calendar');
+    await page.setInputFiles('#byog-os-calapp-file', file('hello'));
+    ok(/calendar file/.test(await page.textContent('.byog-os-dlg')), 'no message for a wrong file');
+    await page.click('.byog-os-dlg [data-choice="ok"]');
+    await page.uncheck('.byog-os-calapp-cal:nth-child(2) input');
+    ok(await list() === '', 'switched off, but still shown');
+    // From a link: works where the site allows it, and explains itself where it does not.
+    await page.route('https://feeds.example/**', (r) => r.request().url().includes('open') ? r.fulfill({ headers: { 'Access-Control-Allow-Origin': '*' }, body: ics.replace('Work/Team', 'Feed') }) : r.abort());
+    for (const [u, want] of [['webcal://feeds.example/open.ics', ''], ['https://feeds.example/blocked.ics', 'Download the .ics file'], ['nonsense', 'full link']]) {
+      await page.click('.byog-os-calapp-side >> text=From a link');
+      await page.fill('.byog-os-dlg input', u); await page.click('.byog-os-dlg [data-choice="ok"]');
+      if (!want) await page.waitForFunction(() => window.__byogOSFS.exists('/Documents/Calendars/Feed.ics'));
+      else { await page.waitForFunction((w) => { const d = document.querySelector('.byog-os-dlg'); return d && d.textContent.includes(w); }, want); await page.click('.byog-os-dlg [data-choice="ok"]'); }
+    }
+    ok(!await page.evaluate(() => JSON.stringify(localStorage).includes('feeds.example')), 'the link was kept');
+    // Opening one from Files offers the same import.
+    await page.evaluate((t) => window.__byogOSFS.write('/Documents/other.ics', t).then(() => window.__byogOSFS.openNode('/Documents/other.ics')), ics.replace('Work/Team', 'Other'));
+    await page.waitForFunction(() => window.__byogOSFS.exists('/Documents/Calendars/Other.ics'));
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
+  async 'calendar: a reminder shows once, and the widget keeps up'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.desktop.addWidget('calendar'));
+    const add = (title, mins, remind) => page.evaluate(([title, mins, remind]) => { const s = new Date(Date.now() + mins * 6e4); return window.BYOG_OS_KERNEL.calendar.save({ title, start: s, end: new Date(+s + 36e5), repeat: '', remind, place: '', notes: '' }); }, [title, mins, remind]);
+    await add('Soon', 5, 10); await add('Later', 300, 10); await add('Quiet', 5, null); await add('Over', -120, 0);
+    const second = await ctx.newPage(); await desktop(second);
+    await second.evaluate(() => window.BYOG_OS_KERNEL.calendar.remind());
+    await page.evaluate(() => window.BYOG_OS_KERNEL.calendar.remind());
+    const got = await page.evaluate(() => window.BYOG_OS_KERNEL.notify.list({ appId: 'calendar' }).map((n) => n.title + ' ' + n.priority).join());
+    ok(got === 'Soon high', 'reminders: ' + got);
+    if (new Date(Date.now() + 3e5).getDate() === new Date().getDate()) ok(/Soon/.test(await page.textContent('.byog-os-widget-card--calendar')), 'the widget is out of date');
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
+  async 'calendar: follows the account to another device'() {
+    const api = makeApi(), A = await device(DESKTOP, api), B = await device(DESKTOP, api);
+    for (const [d, p] of [[A, '/signup'], [B, '/login']]) {
+      await d.page.goto(SITE + '/?classic', { waitUntil: 'domcontentloaded' });
+      await d.page.evaluate(async ([api, p]) => { await fetch(api + p, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'caltest', password: 'a long password' }) }); }, [API, p]);
+      await desktop(d.page);
+      await d.page.waitForFunction(() => window.__byogOSSync && /Last synced/.test(window.__byogOSSync.status()));
+    }
+    const now = (d) => d.page.evaluate(() => window.__byogOSSync.now());
+    const names = (d) => d.page.evaluate(() => window.BYOG_OS_KERNEL.calendar.events(new Date(2027, 0, 1), new Date(2027, 1, 1)).map((e) => e.title).join());
+    const add = (d, title) => d.page.evaluate((title) => window.BYOG_OS_KERNEL.calendar.save({ title, start: new Date(2027, 0, 5, 9), end: new Date(2027, 0, 5, 10), repeat: '', remind: null, place: '', notes: '' }), title);
+    await add(A, 'From A'); await now(A); await now(B);
+    await B.page.waitForFunction(() => window.BYOG_OS_KERNEL.calendar.events(new Date(2027, 0, 1), new Date(2027, 1, 1)).length === 1, null, { timeout: 15000 });
+    await add(B, 'From B'); await now(B); await now(A);
+    await A.page.waitForFunction(() => window.BYOG_OS_KERNEL.calendar.events(new Date(2027, 0, 1), new Date(2027, 1, 1)).length === 2, null, { timeout: 15000 });
+    ok(await names(A) === 'From A,From B' && await names(B) === 'From A,From B', await names(A) + ' / ' + await names(B));
+    ok(!A.errors.length && !B.errors.length, A.errors.concat(B.errors).join('; '));
+    await A.ctx.close(); await B.ctx.close();
+  },
+  async 'phone: the calendar fits, and the desktop has it offline'() {
+    const { ctx, page, errors } = await device(devices['iPhone 13']);
+    await desktop(page, OFFLINE);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('calendar'));
+    await page.waitForSelector('.byog-os-calapp.is-phone');
+    const fits = (s) => page.evaluate((s) => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return r.width > 0 && r.left >= 0 && r.right <= innerWidth + 1 && e.scrollWidth <= e.clientWidth + 1; }, s);
+    ok(await fits('.byog-os-calapp') && await fits('.byog-os-calapp .is-big'), 'the month does not fit');
+    await page.tap('#byog-os-calapp-new');
+    ok(await fits('.byog-os-calform'), 'the form does not fit');
+    const save = await page.evaluate(() => { const r = document.querySelector('.byog-os-calform [type="submit"]').getBoundingClientRect(); return r.bottom <= document.getElementById('byog-os-dock').getBoundingClientRect().top; });
+    ok(save, 'Save is out of view');
+    await page.fill('#byog-os-calform-title', 'Offline');
+    await page.tap('.byog-os-calform [type="submit"]');
+    await page.waitForFunction(() => /Offline/.test(document.querySelector('.byog-os-calapp-day').textContent));
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
   async 'theme: every window and panel is readable in every theme'() {
     const { ctx, page } = await device();
     await desktop(page);
@@ -966,8 +1177,11 @@ const tests = {
         }
       }
       const apps = OS.registry.list().map((d) => d.id).filter((id) => id !== 'portal' && id !== 'music');
+      const day = (h) => { const d = new Date(); d.setHours(h, 0, 0, 0); return d; };
+      for (const t of ['One', 'Two', 'Three', 'Four']) await OS.calendar.save({ title: t, start: day(9), end: day(10), repeat: 'daily', remind: null, place: 'Here', notes: '' });
       apps.forEach((id) => OS.registry.open(id));
       await wait(700);
+      document.getElementById('byog-os-calapp-new').click();
       for (const accent of ['', '#ffe100', '#1a0a4a']) for (const mode of ['dark', 'light']) {
         OS.themes.setMode(mode); OS.prefs.set('theme.accent', accent); OS.prefs.set('theme.window', accent ? 'accent' : '');
         await wait(60);
