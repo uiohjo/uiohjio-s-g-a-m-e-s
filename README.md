@@ -13,12 +13,12 @@ A bring-your-own-game (BYOG) site with a full desktop built into the browser. Yo
 - **Classic site:** the original single-page site if you'd rather skip the desktop.
 - **Game shortcuts and saves:** pin games to the desktop, resume recent games, and back up your saves.
 - **Accounts and sync:** sign in to sync settings, icons, files and shortcuts across devices. Large files are stored in the cloud, with up to 1 GB per account.
-- **Music:** built-in background music plus Spotify controls.
+- **Music:** Spotify controls.
 - **Extras:** gamepad and touch support, theater mode, themes, accessibility options and a guide.
 
 ## Offline version
 
-[Download the offline version](https://sueur.info/offline/uiohjio-games-offline.html) (about 48 MB), or use **Settings › Storage › Download offline version** on the site. It's one HTML file that has the whole site in it, including the music, video, fonts, icons and sounds, and it works with no internet. Sign-in, sync and Spotify need a connection, so they're off in that version.
+[Download the offline version](https://sueur.info/offline/uiohjio-games-offline.html) (about 21 MB), or use **Settings › Storage › Download offline version** on the site. It's one HTML file that has the whole site in it, including the video, fonts, icons and sounds, and it works with no internet. Sign-in, sync and Spotify need a connection, so they're off in that version.
 
 ## Repo layout
 
@@ -26,7 +26,7 @@ A bring-your-own-game (BYOG) site with a full desktop built into the browser. Yo
 | --- | --- |
 | `index.html` | The site |
 | `js/`, `css/` | Site scripts and styles (`byog-os*` is the desktop) |
-| `img/`, `sfx/`, `audio/`, `video/` | Icons, wallpaper, sounds, music and video |
+| `img/`, `sfx/`, `video/` | Icons, wallpaper, sounds and video |
 | `offline/` | The single-file offline build |
 | `worker/` | Cloudflare Worker for the accounts backend |
 | `callback/` | Spotify sign-in callback |

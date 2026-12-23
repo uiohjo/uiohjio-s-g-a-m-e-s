@@ -826,7 +826,6 @@ button:active,
 
 /* Header buttons */
 #spotify-connect,
-#ambient-toggle,
 #sp-panel-open,
 #open-blank {
   transition:
@@ -836,13 +835,11 @@ button:active,
     border-color .18s ease;
 }
 #spotify-connect:hover,
-#ambient-toggle:hover,
 #open-blank:hover {
   transform: translateY(-2px);
   box-shadow: 0 6px 20px rgba(0,0,0,.3);
 }
 #spotify-connect:active,
-#ambient-toggle:active,
 #sp-panel-open:active,
 #open-blank:active {
   transform: translateY(0) scale(.97) !important;
@@ -1684,7 +1681,7 @@ header[role="banner"] > div[style*="margin-top"] {
 }
 #spotify-connect:active { transform: scale(.96) !important; }
 
-#ugs-doc, #ambient-toggle, #open-blank {
+#ugs-doc, #open-blank {
   font-family: 'Poppins', sans-serif;
   font-size: .82rem;
   font-weight: 600;
@@ -1697,7 +1694,7 @@ header[role="banner"] > div[style*="margin-top"] {
   box-shadow: 0 4px 16px rgba(0,0,0,.2), inset 0 1px 0 rgba(255,255,255,.08);
   transition: transform .18s ease, box-shadow .18s ease, background .18s ease;
 }
-#ugs-doc:hover, #ambient-toggle:hover, #open-blank:hover {
+#ugs-doc:hover, #open-blank:hover {
   transform: translateY(-2px);
   background: rgba(255,255,255,.13);
   box-shadow: 0 8px 24px rgba(0,0,0,.3), inset 0 1px 0 rgba(255,255,255,.1);
@@ -2399,7 +2396,7 @@ main[role="main"] { margin-top: clamp(22px, 4vh, 38px); }
 }
 
 /* One tactile control language for the existing header and overlays. */
-#spotify-connect, #ugs-doc, #ambient-toggle, #sp-panel-open,
+#spotify-connect, #ugs-doc, #sp-panel-open,
 #sp-panel-close, #toast-controls button, #music-exit, .music-btn,
 .sp-play-btn, .sp-reauth-btn {
   border-radius: var(--control-radius);
@@ -2412,7 +2409,7 @@ main[role="main"] { margin-top: clamp(22px, 4vh, 38px); }
 }
 #spotify-connect:hover { box-shadow: 0 7px 18px rgba(210,160,45,.22), 0 1px 0 rgba(255,255,255,.48) inset; }
 #spotify-connect:disabled { cursor: default; filter: saturate(.68); }
-#ugs-doc, #ambient-toggle {
+#ugs-doc {
   background: rgba(255,255,255,.07);
   border-color: rgba(255,255,255,.13);
   box-shadow: 0 1px 0 rgba(255,255,255,.07) inset;
@@ -3078,8 +3075,7 @@ html.byog-light header {
 }
 html.byog-light .title { color: #14172a; text-shadow: none; }
 html.byog-light .subtle { color: #4b5063; }
-html.byog-light #ugs-doc,
-html.byog-light #ambient-toggle {
+html.byog-light #ugs-doc {
   color: #1f2333;
   background: rgba(20,24,40,.05);
   border-color: rgba(20,24,40,.16);
@@ -3158,13 +3154,12 @@ html.byog-light .game-load-error { color: #a3201f; }
 html.byog-light .byog-error-hint { color: #3f4458; }
 html.byog-light .byog-skip-link { color: #ffffff; }
 html.byog-light :focus-visible { outline-color: #3b4bb8; }
-/* the header's button strip (Connect Spotify, Link to UGS Doc, Site Music, Spotify) */
+/* the header's button strip (Connect Spotify, Link to UGS Doc, Spotify) */
 html.byog-light header[role="banner"] > div[style*="margin-top"] {
   background: rgba(255,255,255,.6);
   border-color: rgba(20,24,40,.1);
 }
-html.byog-light #ugs-doc,
-html.byog-light #ambient-toggle { background: rgba(20,24,40,.06); }
+html.byog-light #ugs-doc { background: rgba(20,24,40,.06); }
 /* Spotify panel, Music Mode and the music toast keep their original look in the light theme */
 html.byog-light #sp-panel,
 html.byog-light #music-overlay,

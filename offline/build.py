@@ -68,9 +68,6 @@ def js_rep(m):
         js = js.replace('img/icons/laptop.svg', data_uri('img/icons/laptop.svg'))
     if src == 'js/byog-offline.js':
         js = "/* offline build: service worker not used from file:// */\n"
-    if src == 'js/script.js':
-        for t in sorted(os.listdir(os.path.join(REPO,'audio'))):
-            if t.endswith('.mp3'): js = js.replace('"audio/'+t.strip()+'"', '"'+data_uri('audio/'+t)+'"')
     if src == 'js/byog-wallpapers.js':
         # Picker thumbnails are paths built in JS; embed each one as a data URI.
         for t in sorted(os.listdir(os.path.join(REPO, 'img', 'wallpapers'))):

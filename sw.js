@@ -18,7 +18,7 @@
  */
 'use strict';
 
-var VERSION = 'v10';
+var VERSION = 'v11';
 var CACHE = 'byog-offline-' + VERSION;
 var PREFIX = 'byog-offline-';
 
@@ -105,9 +105,6 @@ var PRECACHE = [
   'sfx/boot.mp3', 'sfx/welcome.mp3', 'sfx/open.mp3', 'sfx/close.mp3', 'sfx/min.mp3',
   'sfx/restore.mp3', 'sfx/menu.mp3', 'sfx/select.mp3', 'sfx/alert.mp3'
 ];
-// Audio (audio/*.mp3) is deliberately NOT precached: it is ~29 MB. A track is
-// cached by the fetch handler below only when the page actually requests it.
-
 // If the network has not answered within this time and a cached copy exists,
 // the cached copy is used (a stalled connection should not hang the page).
 var NETWORK_TIMEOUT_MS = 4000;

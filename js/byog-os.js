@@ -101,7 +101,7 @@
 
   // ----- Sound effects: short CC0 interface sounds by Kenney (kenney.nl), shipped in sfx/ (see
   // sfx/CREDITS.txt). Quiet, never before the visitor has interacted with the page, and separate
-  // from Site Music and Spotify (own AudioContext; nothing here touches the site's audio or Spotify). -----
+  // from Spotify (own AudioContext). -----
   var sfxOn = (function () { try { return localStorage.getItem(SFX_KEY) !== 'off'; } catch (e) { return true; } })();
   var SOUNDS = ['boot', 'welcome', 'open', 'close', 'min', 'restore', 'menu', 'select', 'alert'];
   var actx = null, sfxBus = null, sfxBuf = {}, sfxData = {}, sfxDec = {};

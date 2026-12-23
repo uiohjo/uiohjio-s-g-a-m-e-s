@@ -48,7 +48,6 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 - New app icons need a `[data-w10i="<app id>"]` rule in `css/byog-os-win10.css`, or they render blank.
 - Send notifications with `OS.notify.push({ appId, title, body, priority, actions })`. History is device-only on purpose; rules and focus modes sync.
 - Sound: play it at `OS.quick.gain()`, or use an `<audio>`/`<video>` in the page with a `data-title`; quick settings then controls it. Spotify state comes from `window.BYOG_SPOTIFY` (`js/script.js`).
-- Site Music (`ambient` in `js/script.js`, `audio/`) is retired but not removed yet. Build nothing on it.
 - Colors: tint with `rgba(var(--os-ink), x)`, never white; accent as text is `--os-accent-ink`, text on accent is `--os-on-accent`. A new window-like surface must join the light list in `css/byog-os-themes.css`. Durations are multiplied by `--os-motion-scale`.
 - CSS `display` rules can override `[hidden]`. Check on screen, especially on phones.
 

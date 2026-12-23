@@ -18,151 +18,6 @@ let timer;
 let hideAfterHoverTimer = null;
 let bgFlip = false;
 
-/* =========================================
-   Ambient site music (fallback when no Spotify)
-   ========================================= */
-const AMBIENT_TRACKS = [
-  // TODO: replace with your files/paths
-  "audio/Wii_U_Menu_Music_-_Mii Maker_(Part 2).mp3",
-  "audio/03_-_System_Music_-_First_Time_Setup_(TV).mp3",
-   "audio/Transfer_Menu.mp3", 
-   "audio/eShop_Menu_(Track 1).mp3",
-   "audio/WiiU_Chat_Lobby_(TV).mp3",
-   "audio/eShop_Menu_(Track 6).mp3",
-   "audio/Registration_Method_(Gamepad).mp3"
-];
-const AMBIENT_PREF_KEY = "ambient_pref"; // "on" | "off"
-const AMBIENT_VOL_KEY  = "ambient_vol";  // "0.0".."1.0"
-
-const ambient = {
-  audio: null,
-  idx: 0,
-  fadeTimer: null,
-  ui: null,
-  isEnabled: true,     // default: ON (user can toggle)
-  isVisible: false,    // button visible only when Spotify is NOT connected
-  volume: 0.35,
-
-  ensureUIButton() {
-    // try to find existing button; if not, create one next to spotify button
-    let btn = document.getElementById('ambient-toggle');
-    if (!btn) {
-      const sibling = document.getElementById('spotify-connect');
-      btn = document.createElement('button');
-      btn.id = 'ambient-toggle';
-      btn.hidden = true;
-      btn.textContent = "🔈 Site Music";
-      // place right after the spotify button if we can
-      sibling?.parentNode?.insertBefore(btn, sibling.nextSibling);
-    }
-    return btn;
-  },
-
-  init(){
-    this.ui = this.ensureUIButton();
-    if (!this.ui) return;
-
-    // restore prefs
-    const pref = localStorage.getItem(AMBIENT_PREF_KEY);
-    if (pref) this.isEnabled = pref === "on";
-    const v = parseFloat(localStorage.getItem(AMBIENT_VOL_KEY) || "0.35");
-    if (!Number.isNaN(v)) this.volume = Math.min(1, Math.max(0, v));
-
-    // prepare audio element
-    this.audio = new Audio();
-    this.audio.preload = "auto";
-    this.audio.loop = false;
-    this.audio.volume = 0;
-    this.audio.addEventListener("ended", () => this.next());
-    this.pickSource();
-
-    // UI wiring
-    this.ui.addEventListener("click", () => {
-      if (!this.isEnabled) {
-        this.isEnabled = true;
-        localStorage.setItem(AMBIENT_PREF_KEY, "on");
-        this.playWithGesture();
-      } else {
-        this.isEnabled = false;
-        localStorage.setItem(AMBIENT_PREF_KEY, "off");
-        this.fadeOut(220);
-      }
-      this.updateUI();
-    });
-
-    // first-gesture bootstrap (for autoplay policies)
-    const oneTimeStart = () => {
-      if (this.isVisible && this.isEnabled && this.audio?.paused) {
-        this.playWithGesture();
-      }
-      window.removeEventListener("pointerdown", oneTimeStart, {capture:true});
-      window.removeEventListener("keydown", oneTimeStart, {capture:true});
-    };
-    window.addEventListener("pointerdown", oneTimeStart, {capture:true, once:true});
-    window.addEventListener("keydown", oneTimeStart, {capture:true, once:true});
-
-    this.updateUI();
-  },
-
-  setVisible(show){
-    this.isVisible = !!show;
-    if (!this.ui) return;
-    this.ui.hidden = !show;
-    if (!show) {
-      this.fadeOut(200);
-    } else {
-      this.updateUI();
-    }
-  },
-
-  updateUI(){
-    if (!this.ui) return;
-    this.ui.setAttribute("aria-pressed", String(this.isEnabled));
-    this.ui.textContent = this.isEnabled ? "🔊 Site Music" : "🔈 Site Music";
-  },
-
-  pickSource(){
-    if (!AMBIENT_TRACKS.length || !this.audio) return;
-    if (this.idx >= AMBIENT_TRACKS.length) this.idx = 0;
-    this.audio.src = AMBIENT_TRACKS[this.idx];
-  },
-
-  next(){
-    this.idx = (this.idx + 1) % AMBIENT_TRACKS.length;
-    this.pickSource();
-    if (this.isEnabled) this.safePlay();
-  },
-
-  async playWithGesture(){
-    await this.safePlay();
-    this.fadeTo(this.volume, 250);
-  },
-
-  async safePlay(){
-    try { await this.audio.play(); } catch { /* blocked until next gesture */ }
-  },
-
-  fadeTo(target, ms=250){
-    if (!this.audio) return;
-    clearInterval(this.fadeTimer);
-    const start = this.audio.volume;
-    const delta = target - start;
-    const steps = Math.max(1, Math.round(ms / 16));
-    let i = 0;
-    this.fadeTimer = setInterval(() => {
-      i++;
-      const v = start + (delta * (i/steps));
-      this.audio.volume = Math.min(1, Math.max(0, v));
-      if (i >= steps) clearInterval(this.fadeTimer);
-    }, 16);
-  },
-
-  fadeOut(ms=200){
-    this.fadeTo(0, ms);
-    setTimeout(() => { try { this.audio.pause(); } catch {} }, ms + 20);
-  }
-};
-
 /* ===== Idle / Screensaver handles ===== */
 const idleOverlay = el('idle-overlay');
 const idleArt     = el('idle-art');
@@ -466,9 +321,6 @@ const SCOPES = [
 
 const connectBtn = el("spotify-connect");
 connectBtn?.addEventListener("click", async () => {
-  // hide ambient immediately (polish)
-  ambient.setVisible(false);
-
   const verifier  = base64url(crypto.getRandomValues(new Uint8Array(64)));
   const challenge = await pkceChallenge(verifier);
   sessionStorage.setItem("pkce_verifier", verifier);
@@ -498,13 +350,7 @@ async function pkceChallenge(verifier) {
 async function initSpotifyOnLoad() {
   const token = await getAccessToken();
 
-  // show/hide ambient based on connection state
-  if (!token) {
-    ambient.setVisible(true);
-    return; // nothing else to do (no Spotify yet)
-  } else {
-    ambient.setVisible(false);
-  }
+  if (!token) return; // nothing to do (no Spotify yet)
 
   const btn = el('spotify-connect');
   if (btn) {
@@ -595,8 +441,6 @@ function spinNameOnce(target, finalText) {
    DOM Ready
 -------------------------------- */
 window.addEventListener('DOMContentLoaded', () => {
-  ambient.init();          // 🌊 init ambient music toggle
-
   initSpotifyOnLoad();
   const isGold = Math.floor(Math.random() * 50) === 0;
   setGoldState(isGold);

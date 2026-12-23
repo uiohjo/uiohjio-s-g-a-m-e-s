@@ -62,7 +62,7 @@ The desktop is built in `js/byog-os.js` and `css/byog-os.css`. The Windows 10 la
 - **Front end:** static `index.html`, `css/` and `js/`, hosted on GitHub Pages from this repo's BYOG branch, with `sueur.info` in front of it.
 - **Accounts backend:** a Cloudflare Worker at `api.sueur.info` (source in `worker/`) with a D1 database for accounts and desktop items and an R2 bucket for large files. Sessions last 30 days. Only the site's own domains may call it.
 - **Sync rules:** up to 2,000 items and 200 shortcuts per account, and 1 GB in total. Big items go to R2 automatically.
-- **Music:** local background tracks in `audio/`, plus Spotify through its official sign-in (`callback/`).
+- **Music:** Spotify through its official sign-in (`callback/`).
 - **Offline build:** `offline/build.py` turns the whole site into one HTML file, `offline/uiohjio-games-offline.html`. It inlines every script and stylesheet, embeds the images, sounds, music, video and fonts, and turns off the service worker and network-only features (sign-in, sync and Spotify). The download link in Settings › Storage hides itself when you're already in the offline file.
 
 ## 6. Ideas considered and turned down

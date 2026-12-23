@@ -398,7 +398,8 @@ const tests = {
     ok(await page.evaluate(() => window.BYOG_OS_KERNEL.notify.list().length) === 2, 'one tab overwrote the other');
     await page.hover('.byog-os-ntoast');
     await page.waitForTimeout(5500);
-    ok(await page.locator('.byog-os-ntoast').count() === 1, 'vanished while being read');
+    const left = await page.evaluate(() => JSON.stringify([[...document.querySelectorAll('.byog-os-ntoast')].map((t) => t.textContent), [...document.querySelectorAll(':hover')].pop()?.className, document.querySelector('.byog-os-ntoasts').getBoundingClientRect()]));
+    ok(await page.locator('.byog-os-ntoast').count() === 1, 'vanished while being read: ' + left);
     await page.mouse.move(300, 300);
     await page.waitForSelector('.byog-os-ntoast', { state: 'detached', timeout: 7000 });
     await ctx.close();
