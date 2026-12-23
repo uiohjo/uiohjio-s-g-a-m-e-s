@@ -94,7 +94,7 @@
       if (!navigator.clipboard) { say('Copying needs a secure connection.'); return; }
       navigator.clipboard.writeText(text).catch(function () { say('Your browser did not allow copying.', [['Copy', function () { notice.hidden = true; copy(text); }]]); });
     }
-    function outside(url) { window.open(url, '_blank', 'noopener,noreferrer'); }
+    function outside(url) { OS.security.openOutside(url); }
 
     // ===================== Tabs =====================
     function by(id) { return tabs.filter(function (t) { return t.id === id; })[0]; }
@@ -390,6 +390,9 @@
       drawFiles();
     }
     function keep(file, d) {
+      OS.security.vet([file]).then(function (ok) { if (ok.length) keepIt(file, d); else { d.where = 'Not kept'; drawFiles(); } });
+    }
+    function keepIt(file, d) {
       function toDevice(why) { var u = URL.createObjectURL(file), a = h('a'); a.href = u; a.download = file.name; a.click(); setTimeout(function () { URL.revokeObjectURL(u); }, 10000); d.where = why; drawFiles(); }
       if (!mayUseFiles()) { toDevice('Sent to your device'); return; }
       var F = window.__byogOSFS; Promise.all([K.readFile(file), folder()]).then(function (r) { return F.create(F.uniqueName('/Downloads', file.name), r[0], file.type); }).then(function (n) { d.path = n.path; d.where = 'Saved in Downloads'; drawFiles(); }, function (e) { toDevice((e && e.message || 'Files could not keep it.') + ' It went to your device instead.'); });

@@ -667,7 +667,7 @@
       if (opts.text) card.appendChild(el('p', '', opts.text));
       var inp = null;
       if (opts.value !== undefined) {
-        inp = el('input', 'byog-os-input'); inp.type = 'text'; inp.value = opts.value; inp.setAttribute('aria-label', opts.title);
+        inp = el('input', 'byog-os-input'); inp.type = opts.type || 'text'; if (opts.type) inp.autocomplete = 'off'; inp.value = opts.value; inp.setAttribute('aria-label', opts.title);
         card.appendChild(inp);
       }
       if (opts.check) {
@@ -713,6 +713,9 @@
     return new Blob([n.data || ''], { type: n.mime || 'text/plain' });
   }
   function download(n) {
+    window.BYOG_OS_KERNEL.security.mayDownload(n).then(function (ok) { if (ok) saveOut(n); });
+  }
+  function saveOut(n) {
     var url = URL.createObjectURL(toBlob(n)), a = el('a');
     a.href = url; a.download = base(n.path); document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
@@ -769,6 +772,9 @@
     else download(n);
   }
   function playNode(n) {
+    window.BYOG_OS_KERNEL.security.mayRun(n).then(function (ok) { if (ok) startNode(n); });
+  }
+  function startNode(n) {
     var f = new File([toBlob(n)], base(n.path), { type: 'text/html' });
     if (!A.playFile(f)) A.notify('Couldn\u2019t start the game', 'Open it from Game Portal with Load Game instead.', IC.game);
   }
@@ -1388,8 +1394,8 @@
       bExitSearch.addEventListener('click', function () { exitSearch(); grid.focus(); });
 
       imp.addEventListener('change', function () {
-        var files = Array.prototype.slice.call(imp.files || []), dir = cwd, done = 0;
-        files.forEach(function (f) {
+        var dir = cwd, done = 0;
+        window.BYOG_OS_KERNEL.security.vet(imp.files).then(function (files) { files.forEach(function (f) {
           if (f.size > MAX_FILE) { fail(app, new Error(f.name + ' is too big (the limit is 64 MB).')); return; }
           readFile(f).then(function (data) {
             FS.create(uniqueName(dir, f.name), data, f.type || undefined).then(function () {
@@ -1397,7 +1403,7 @@
               if (done === 1) api.notify('Imported', f.name + ' was added to ' + (dir === '/' ? 'Home' : base(dir)) + '.', IC.files);
             }).catch(function (e) { fail(app, e); });
           }).catch(function (e) { fail(app, e); });
-        });
+        }); });
         imp.value = '';
       });
 
@@ -1642,10 +1648,10 @@
       bWall.addEventListener('click', function () { if (list[cur]) setWallpaper(list[cur]); });
       bImp.addEventListener('click', function () { imp.click(); });
       imp.addEventListener('change', function () {
-        Array.prototype.slice.call(imp.files || []).forEach(function (f) {
+        window.BYOG_OS_KERNEL.security.vet(imp.files).then(function (files) { files.forEach(function (f) {
           if (f.size > MAX_FILE) { fail(app, new Error(f.name + ' is too big (the limit is 64 MB).')); return; }
           readFile(f).then(function (d) { return FS.create(uniqueName('/Pictures', f.name), d, f.type); }).catch(function (e) { fail(app, e); });
-        });
+        }); });
         imp.value = '';
       });
       root.tabIndex = -1;

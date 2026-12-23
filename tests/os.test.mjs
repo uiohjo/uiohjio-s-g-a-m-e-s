@@ -116,6 +116,109 @@ async function addFile(page, name, text, answer = 'yes') {
 const openApp = (page, id) => page.evaluate((x) => window.BYOG_OS_KERNEL.registry.open(x), id);
 
 const tests = {
+  async 'passcode: it covers everything, survives a reload, slows guessing, and turns off only with the code'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    const S = (f) => page.evaluate(f), PC = '#byog-os-passcode-in', DLG = '.byog-os-dlg ', locked = () => S(() => window.BYOG_OS_KERNEL.security.isLocked());
+    const answer = async (v) => { await page.fill(DLG + 'input', v); await page.click(DLG + '[data-choice="ok"]'); };
+    const type = async (v) => { await page.fill(PC, v); await page.keyboard.press('Enter'); };
+    await S(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Passcode'));
+    await page.click('#byog-os-set-passcode'); ok(await page.getAttribute(DLG + 'input', 'type') === 'password', 'the passcode is readable while typing');
+    await answer('123'); await page.click(DLG + 'button'); ok(!(await S(() => window.BYOG_OS_KERNEL.security.hasPasscode())), 'three characters were enough');
+    await page.click('#byog-os-set-passcode'); await answer('2468x'); await page.waitForSelector(DLG + 'h3:has-text("again")'); await answer('2468x');
+    await page.waitForSelector('#byog-os-set-locknow:visible');
+    ok(await S(() => window.BYOG_OS_KERNEL.prefs.get('power.sleep')) === 10, 'the idle lock was not switched on');
+    ok(!(await S(() => JSON.stringify(localStorage))).includes('2468x'), 'the passcode is stored readably');
+    // A reload keeps the desktop; a tab that comes back later asks
+    await page.reload(); await ready(page); ok(!(await locked()), 'a reload asked for the passcode');
+    await S(() => window.BYOG_OS_KERNEL.registry.open('settings')); const other = await ctx.newPage(); await other.goto(SITE + '/'); await other.evaluate(() => sessionStorage.setItem('byog-os-session', 'desktop')); await other.reload(); await other.waitForSelector(PC); await other.close();
+    await S(() => window.BYOG_OS_KERNEL.power.check(Date.now() + 11 * 60000)); // idle
+    ok(await locked(), 'the quiet time did not lock'); await page.keyboard.press('Space'); await page.waitForFunction((q) => document.activeElement === document.querySelector(q), PC);
+    const seen = await S(() => { window.__byogOSDesk.notify('Secret', 'toast'); document.body.appendChild(document.createElement('button')).textContent = 'late'; return new Promise((r) => setTimeout(() => r([...document.querySelectorAll('body *')].filter((e) => !e.closest('#byog-os-passcode, #byog-os-w10-lock') && !/^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(e.tagName) && getComputedStyle(e).visibility !== 'hidden').length), 300)); });
+    ok(seen === 0, seen + ' things can be seen behind the lock');
+    ok(await S(() => [...document.body.children].every((c) => c.inert || /^(SCRIPT|STYLE|LINK)$/.test(c.tagName) || /^byog-os-(passcode|w10-lock)$/.test(c.id))), 'something behind the lock can still be used');
+    const wins = await S(() => window.BYOG_OS_KERNEL.wm.listWindows().length); await page.keyboard.press('Alt+E'); await page.waitForTimeout(200); ok(await S(() => window.BYOG_OS_KERNEL.wm.listWindows().length) === wins, 'a shortcut worked behind the lock');
+    // Wrong codes: a wait that a reload does not end
+    for (let i = 0; i < 5; i++) { await type('nope'); await page.waitForFunction(() => !/Checking/.test(document.querySelector('.byog-os-passcode-msg').textContent) && !document.querySelector('#byog-os-passcode-in').value); }
+    await page.waitForFunction(() => /Wait \d+ seconds/.test(document.querySelector('.byog-os-passcode-msg').textContent)); ok(await page.isDisabled(PC), 'guessing goes on');
+    await page.reload(); await page.waitForSelector(PC); ok(await page.isDisabled(PC), 'a reload ended the wait');
+    await S(() => { const t = JSON.parse(localStorage['byog-os-passcode-tries']); t.until = 0; localStorage['byog-os-passcode-tries'] = JSON.stringify(t); }); await page.waitForSelector(PC + ':enabled');
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+    await type('2468x'); await page.waitForSelector('#byog-os-passcode', { state: 'detached' });
+    ok(await S(() => ![...document.body.children].some((c) => c.inert) && !document.body.classList.contains('byog-os-locked')), 'the desktop stayed blocked');
+    // Off needs the code
+    await S(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Passcode')); await page.click('#byog-os-set-passcode-off'); await answer('wrong'); await page.waitForSelector(DLG + 'p:has-text("wrong")'); await page.click(DLG + 'button');
+    await page.click('#byog-os-set-passcode-off'); await answer('2468x'); await page.waitForSelector('#byog-os-set-passcode-off', { state: 'hidden' });
+    await S(() => window.BYOG_OS_KERNEL.power.sleep()); ok(!(await locked()), 'it locks without a passcode');
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
+  async 'passcode: Start locks every tab, and a forgotten one needs the account password or an erase'() {
+    const { ctx, page, errors } = await device(DESKTOP, makeApi());
+    await desktop(page);
+    const PC = '#byog-os-passcode-in', D = '.byog-os-passcode-dlg ';
+    ok(await page.evaluate(() => window.BYOGAccounts.request('/signup', 'POST', { username: 'keeper', password: 'account pass 1' }).then((r) => r.ok)), 'no account');
+    const seed = () => page.evaluate(async () => { // the hash of "1111", made outside the site's code
+      const e = new TextEncoder(), salt = new Uint8Array(16).fill(7), k = await crypto.subtle.importKey('raw', e.encode('1111'), 'PBKDF2', false, ['deriveBits']), b = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 1000 }, k, 256);
+      localStorage['byog-os-passcode'] = JSON.stringify({ v: 1, salt: '07'.repeat(16), rounds: 1000, hash: [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('') });
+    });
+    await page.reload(); await ready(page); await page.waitForFunction(() => window.BYOGAccounts.user()); await seed();
+    const two = await ctx.newPage(); await two.goto(SITE + '/'); await two.evaluate(() => sessionStorage.setItem('byog-os-session', 'desktop')); await two.reload(); await two.fill(PC, '1111'); await two.keyboard.press('Enter'); await two.waitForSelector('#byog-os-passcode', { state: 'detached' });
+    await page.bringToFront(); await page.click('#byog-os-start-btn'); await page.click('#byog-os-start [data-start-action="lock"]');
+    await two.waitForSelector(PC, { state: 'attached' }); await two.close();
+    await page.waitForTimeout(100); await page.keyboard.press('Enter'); await page.waitForSelector('#byog-os-w10-lock', { state: 'hidden' });
+    const lost = async (what) => { await page.click('.byog-os-passcode-lost'); await page.click(D + '[data-choice="' + what + '"]'); await page.waitForSelector(D + 'input'); };
+    await lost('account'); await page.fill(D + 'input', 'not it'); await page.keyboard.press('Enter'); await page.waitForSelector('.byog-os-passcode-msg:has-text("Wrong")');
+    await lost('account'); await page.fill(D + 'input', 'account pass 1'); await page.keyboard.press('Enter'); await page.waitForSelector('#byog-os-passcode', { state: 'detached' });
+    ok(await page.evaluate(() => !window.BYOG_OS_KERNEL.security.hasPasscode()), 'the forgotten passcode is still set');
+    await seed(); await page.evaluate(() => window.BYOG_OS_KERNEL.security.lock());
+    await lost('erase'); await page.fill(D + 'input', 'no'); await page.keyboard.press('Enter'); await page.waitForSelector('.byog-os-passcode-msg:has-text("Nothing was erased")');
+    await lost('erase'); await page.fill(D + 'input', 'erase'); await Promise.all([page.waitForNavigation(), page.keyboard.press('Enter')]);
+    ok(await page.evaluate(() => !localStorage['byog-os-passcode']), 'the passcode outlived the erase');
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
+  async 'safe opening: a web page from Files asks before its code runs, and the plain view runs and loads nothing'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    const out = []; page.on('requestfailed', (r) => { if (/evil/.test(r.url()) && r.failure().errorText !== 'csp') out.push(r.url() + ' ' + r.failure().errorText); }); // 'csp': stopped before it was sent
+    page.on('dialog', (d) => { out.push('dialog'); d.dismiss(); });
+    const html = (n) => '<h1>Hello ' + n + '</h1><script>document.title="ran";document.body.dataset.ran=1;alert(1)</script><img src="https://evil.example/x.png" onerror="alert(2)"><a id="l" href="https://evil.example/go" target="_self">link</a><meta http-equiv="refresh" content="0;url=https://evil.example/r"><iframe src="https://evil.example/f"></iframe><style>@import "https://evil.example/c";h1{color:red;background:url(https://evil.example/b)}</style><svg width="60" height="20"><a xlink:href="https://evil.example/s"><text y="15">svg</text></a></svg>';
+    const write = (n) => page.evaluate((d) => window.__byogOSFS.write('/Documents/page.html', d, 'text/html'), html(n)), open = () => page.evaluate(() => window.__byogOSFS.openNode('/Documents/page.html'));
+    const portal = () => page.evaluate(() => window.BYOG_OS_KERNEL.wm.listWindows({ open: true }).some((w) => (w.appId || w.id) === 'portal')), pick = (x) => page.click('#byog-os-ask [data-choice="' + x + '"]');
+    await page.evaluate(() => window.__byogOSDesk.close('portal', true));
+    await write(1); await open(); await page.waitForSelector('#byog-os-ask'); ok(!(await portal()), 'it ran before the answer'); await pick('cancel'); await page.waitForTimeout(200); ok(!(await portal()), 'Cancel ran it');
+    await open(); await pick('view'); const f = page.frameLocator('.byog-os-safeview iframe'); await f.locator('h1:has-text("Hello 1")').waitFor();
+    ok(await page.getAttribute('.byog-os-safeview iframe', 'sandbox') === '', 'the plain view has a loose frame'); await f.locator('#l').click(); await f.locator('svg text').click(); await page.waitForTimeout(400);
+    ok(await f.locator('body').getAttribute('data-ran') === null && await f.locator('h1').isVisible(), 'its code ran or it left');
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT }); await pick('cancel'); ok(!(await portal()), 'the plain view started it');
+    // The preview in Files runs nothing either
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('files', { path: '/Documents' })); await page.click('.byog-os-fitem[data-path="/Documents/page.html"]'); await page.keyboard.press('Space'); await page.frameLocator('.byog-os-preview-frame').first().locator('h1').waitFor();
+    ok(await page.evaluate(() => [...document.querySelectorAll('.byog-os-preview-frame')].every((x) => x.getAttribute('sandbox') === '')), 'the preview allows code'); await page.waitForTimeout(300); ok(!out.length, 'something got out: ' + out); await page.keyboard.press('Escape');
+    // Play once, then no question until the file changes
+    await open(); await pick('yes'); await page.waitForFunction(() => window.BYOG_OS_KERNEL.wm.listWindows({ open: true }).some((w) => (w.appId || w.id) === 'portal'));
+    ok(await page.getAttribute('#game-iframe', 'sandbox') === 'allow-scripts allow-pointer-lock allow-popups', 'the game frame changed');
+    await open(); await page.waitForTimeout(300); ok(!(await page.$('#byog-os-ask')), 'it asked twice'); await write(2); await open(); await page.waitForSelector('#byog-os-ask'); await pick('cancel');
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
+  async 'safe opening: suspicious files warn on the way in and out, ordinary ones do not, and links ask per site'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    const why = (n, d, m, s) => page.evaluate((a) => window.BYOG_OS_KERNEL.security.inspect(...a).length, [n, d, m, s]);
+    for (const a of [['setup.exe', 'x'], ['photo.jpg.exe', 'x'], ['photo.jpg.html', '<p>'], ['report.pdf      .svg', '<svg/>'], ['cod\u202egpj.txt', 'x'], ['a.png', 'data:image/png;base64,' + Buffer.from('MZ' + '\0'.repeat(80)).toString('base64'), 'image/png'], ['a.pdf', '<!DOCTYPE html><p>', 'application/pdf'], ['a.svg', '<svg onload="x()"/>', 'image/svg+xml'], ['big.zip', '', '', 4e7]]) ok(await why(...a) > 0, a[0] + ' was not noticed');
+    for (const a of [['game.html', '<script>1</script>', 'text/html'], ['v1.2.html', '<p>'], ['notes.txt', 'MZ is a word'], ['archive.tar.gz', 'x'], ['a.svg', '<svg><path/></svg>', 'image/svg+xml'], ['\u{1F468}\u200d\u{1F469}.png', 'x'], ['app.js', 'let a'], ['my file (2).pdf', '%PDF']]) ok(await why(...a) === 0, a[0] + ' must not warn');
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('files', { path: '/Documents' }));
+    const input = page.locator('.byog-os-files input[type=file]').first(), give = () => input.setInputFiles([{ name: 'fine.txt', mimeType: 'text/plain', buffer: Buffer.from('ok') }, { name: 'song.mp3.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('MZ') }]);
+    const names = () => page.evaluate(() => window.__byogOSFS.list('/Documents').map((n) => n.path.split('/').pop()));
+    await give(); await page.click('#byog-os-ask [data-choice="no"]'); await page.waitForFunction(() => window.__byogOSFS.get('/Documents/fine.txt')); ok(!(await names()).includes('song.mp3.exe'), 'it came in anyway');
+    await give(); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT }); await page.click('#byog-os-ask [data-choice="yes"]'); await page.waitForFunction(() => window.__byogOSFS.get('/Documents/song.mp3.exe'));
+    const got = []; page.on('download', (d) => got.push(d.suggestedFilename())); const dl = () => page.evaluate(() => window.__byogOSFS.openNode('/Documents/song.mp3.exe'));
+    await dl(); await page.click('#byog-os-ask [data-choice="no"]'); await page.waitForTimeout(200); ok(!got.length, 'it left without an answer'); await dl(); await page.click('#byog-os-ask [data-choice="yes"]'); await page.waitForTimeout(400); ok(got[0] === 'song.mp3.exe', 'the download did not start');
+    await page.evaluate(() => { window.opened = []; window.open = (u) => { window.opened.push(u); return null; }; });
+    const go = (u) => page.evaluate((x) => { window.BYOG_OS_KERNEL.security.openOutside(x); }, u), opened = () => page.evaluate(() => window.opened);
+    await go('javascript:alert(1)'); await go('https://a.example/1'); await page.click('#byog-os-ask [data-choice="cancel"]'); ok(!(await opened()).length, 'a link opened without a yes');
+    await go('https://a.example/1'); await page.check('#byog-os-ask input'); await page.click('#byog-os-ask [data-choice="yes"]'); await go('https://a.example/2'); await page.waitForTimeout(100); ok((await opened()).length === 2, 'the site was not remembered');
+    await go('https://b.example/'); await page.click('#byog-os-ask [data-choice="cancel"]');
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
   async 'boot screen reaches the desktop without script errors'() {
     const { ctx, page, errors } = await device();
     await page.goto(SITE + '/', { waitUntil: 'domcontentloaded' });
@@ -1577,6 +1680,7 @@ const tests = {
     const { ctx, page, errors } = await device();
     await desktop(page);
     await page.evaluate(async () => { const FS = window.__byogOSFS; await FS.write('/Documents/a.html', '<p>a</p>', 'text/html'); await FS.write('/Documents/b.htm', '<p>b</p>', 'text/html'); });
+    await page.evaluate(() => window.BYOG_OS_KERNEL.prefs.set('security.askHtml', false)); // asking has its own test
     const open = (p) => page.evaluate((x) => { const D = window.__byogOSDesk; D.close('editor', true); D.close('portal', true); return new Promise((r) => setTimeout(() => { window.__byogOSFS.openNode(x); setTimeout(() => r(window.BYOG_OS_KERNEL.wm.listWindows({ open: true }).map((w) => w.id).filter((i) => i === 'editor' || i === 'portal').join()), 300); }, 400)); }, p);
     ok(await open('/Documents/a.html') === 'portal', 'a game must open in Game Portal at first');
     await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'find:Open games and web pages with'));

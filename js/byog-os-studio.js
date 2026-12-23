@@ -136,8 +136,11 @@
   function applyLock() {
     var F = files();
     var paint = function () {
-      var el = document.getElementById('byog-os-w10-lock'), pic = lockPicture();
-      if (el) el.style.background = pic ? 'linear-gradient(180deg, transparent 55%, rgba(0,0,0,.35)), ' + pic : '';
+      var pic = lockPicture();
+      ['byog-os-w10-lock', 'byog-os-passcode'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.style.background = pic ? 'linear-gradient(180deg, transparent 55%, rgba(0,0,0,.35)), ' + pic : '';
+      });
     };
     paint();
     if (F) F.ready(paint); // a picture from Files arrives once Files has loaded

@@ -70,7 +70,8 @@
       { t: 'Power and sleep', items: [
         { key: 'power.sleep', id: 'sleep', select: true, label: 'Show the lock screen after a quiet time (this device)', keywords: 'idle timeout screen saver lock', options: [['0', 'Never'], ['1', '1 minute'], ['5', '5 minutes'], ['10', '10 minutes'], ['15', '15 minutes'], ['30', '30 minutes'], ['60', '1 hour'], ['240', '4 hours']],
           get: function () { return String(P.get('power.sleep')); }, set: function (v) { P.set('power.sleep', +v); } },
-        { note: 'It never starts during a game, a video, music or a recording. Any key or click brings the desktop back. It has no password, so it does not protect this device.' },
+        { note: 'It never starts during a game, a video, music or a recording. Any key or click brings the desktop back, unless you set a passcode.' },
+        { link: 'Set a passcode', to: 'Passcode' },
         { key: 'power.awake', id: 'awake', label: 'Keep the screen on while the desktop is open (this device)', keywords: 'wake lock dim', when: function () { return OS.power.canStayAwake(); } },
         { button: 'Sleep now', keywords: 'lock screen', run: function () { OS.power.sleep(); } }
       ] },
@@ -164,7 +165,14 @@
         { link: 'Pointer size and larger click targets', to: 'Mouse and touch', keywords: 'mouse cursor' }
       ] }
     ] },
-    { id: 'privacy', t: 'Privacy', d: 'App permissions, clear activity', secs: [
+    { id: 'privacy', t: 'Privacy', d: 'Passcode, app permissions, clear activity', secs: [
+      { t: 'Passcode', keywords: 'lock password pin security sign in', items: [{ build: function (box, ctx) { OS.security.passcodeUI(box, ctx); }, finds: [['Set or change the passcode', '#byog-os-set-passcode', 'lock password pin security']] }] },
+      { t: 'Opening files and links', keywords: 'security safe virus warning', items: [
+        { key: 'security.askHtml', id: 'askhtml', label: 'Ask before a web page or game from Files runs (this device)', keywords: 'html safe' },
+        { key: 'security.askLinks', id: 'asklinks', label: 'Ask before a link opens outside Uiohjo OS (this device)', keywords: 'external new tab' },
+        { note: 'Files you import or download are also checked for risky types and misleading names. This is not a virus scanner.' },
+        { button: 'Ask again about everything I allowed', id: 'forget-allowed', keywords: 'reset trusted files sites', run: function () { OS.security.forgetAllowed(); say('Allowed files and sites cleared', 'You will be asked again.'); } }
+      ] },
       { t: 'App permissions', keywords: 'grants access revoke allow block capabilities', items: [
         { note: 'What each program may use on this device. A program that needs something you turn off says so when you open it. For notifications, see System.' },
         { build: function (box, ctx) { OS.grants.settingsUI(box, ctx); }, finds: [['Which programs may use your files', '[data-grant="files:files"]', 'permission access documents'], ['Which programs may use the internet', '[data-grant="browser:web"]', 'permission access network']] }

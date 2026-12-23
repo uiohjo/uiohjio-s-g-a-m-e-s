@@ -331,6 +331,7 @@
     loginDate.textContent = d.toLocaleDateString(OS.time.locale(), { weekday: 'long', month: 'long', day: 'numeric' });
   }
   function showLogin() {
+    if (OS && OS.security) OS.security.relock();
     phase = 'login';
     ss(SESSION_KEY, null);
     if (startEl && !startEl.hidden) { startEl.hidden = true; }
@@ -1040,6 +1041,7 @@
   };  window.__byogOSDesk = api; // read by the desktop look script (js/byog-os-win10.js); games can't reach it (sandboxed iframe)
 
   function enterDesktop(resumed) {
+    if (OS && OS.security) OS.security.guard();
     restorePanel();
     waitingForSignIn = false;
     if (loginEl) loginEl.hidden = true;
@@ -1309,7 +1311,8 @@
     });
     item(ICON.tasks, 'Task view', function () { openTaskView(); }, false, 'windows switch open alt').setAttribute('data-start-action', 'taskview');
     item(ICON.user, 'Account', openAccount, false, 'sign in login user profile').setAttribute('data-start-action', 'account');
-    item(ICON.lock, 'Back to sign-in screen', function () { showLogin(); }).setAttribute('data-start-action', 'signin');
+    item(ICON.lock, 'Lock', function () { OS.power.sleep(); }, false, 'passcode sleep').setAttribute('data-start-action', 'lock');
+    item(ICON.user, 'Back to sign-in screen', function () { showLogin(); }).setAttribute('data-start-action', 'signin');
     item(ICON.page, 'Classic site (no desktop)', goClassic).setAttribute('data-start-action', 'classic');
     var sndItem = item(sfxOn ? ICON.sound : ICON.mute, '', function () { setSfx(!sfxOn); }, true);
     sndItem.setAttribute('data-start-action', 'sfx');
@@ -1320,7 +1323,7 @@
       sndItem.lastChild.textContent = 'Sound effects: ' + (sfxOn ? 'On' : 'Off');
     });
     sfxButtons[sfxButtons.length - 1]();
-    item(ICON.power, 'Restart', function () { ss(SESSION_KEY, null); location.reload(); }, false, 'reboot reload').setAttribute('data-start-action', 'restart');
+    item(ICON.power, 'Restart', function () { ss(SESSION_KEY, null); if (OS && OS.security) OS.security.relock(); location.reload(); }, false, 'reboot reload').setAttribute('data-start-action', 'restart');
     startEl.appendChild(sNone);
     var sm = startEl.querySelectorAll('.byog-os-start-item');
     sm[sm.length - 2].setAttribute('data-k', 'audio sound mute volume');

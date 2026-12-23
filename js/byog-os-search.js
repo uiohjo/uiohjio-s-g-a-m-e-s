@@ -600,11 +600,11 @@
       offline: offline,
       action: function () {
         if (OS.registry && OS.registry.get('browser')) OS.registry.open('browser', url);
-        else window.open(url, '_blank', 'noopener,noreferrer');
+        else OS.security.openOutside(url);
       },
       quickActions: [
         { label: 'Open in Browser', fn: function () { if (OS.registry) OS.registry.open('browser', url); } },
-        { label: 'Open External Tab', fn: function () { window.open(url, '_blank', 'noopener,noreferrer'); } }
+        { label: 'Open External Tab', fn: function () { OS.security.openOutside(url); } }
       ]
     }];
   }, { group: 'Web', priority: 90 });

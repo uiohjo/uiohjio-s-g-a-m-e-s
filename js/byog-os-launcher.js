@@ -430,7 +430,7 @@
     close();
     if (sc.kind === 'url') {
       if (OS.registry && OS.registry.get('browser')) OS.registry.open('browser', sc.target);
-      else window.open(sc.target, '_blank', 'noopener,noreferrer');
+      else OS.security.openOutside(sc.target);
     } else if (sc.kind === 'file') {
       if (window.__byogOSFS && window.__byogOSFS.openNode) window.__byogOSFS.openNode(sc.target);
     } else if (sc.kind === 'command') {

@@ -5,7 +5,7 @@ Bring-your-own-game site plus a browser desktop. Static HTML/CSS/JS, no framewor
 - Primary branch: `BYOG`. GitHub Pages serves the live site (https://sueur.info/) from it, so **a push to BYOG is a production release**. Work on a feature branch; merge only with the owner's OK.
 - Approved scope: https://uiohjo-os-master-roadmap-and-ntei.pages.grok.bot/ (123 features, M3-M11). Expand a milestone's section to see its spec. It loads its content in an iframe, so use a real browser, not curl.
 - Order of authority: roadmap for future features, source code for what exists, README/DESIGN for intent (both predate M2-M6).
-- Status: M1-M8 and M8.5 (outside the roadmap: Browser as an actual browser) shipped. The browser server runs on the owner's own machine. Next is M9 (security, sync), not started.
+- Status: M1-M8 and M8.5 (outside the roadmap: Browser as an actual browser) shipped. The browser server runs on the owner's own machine. M9 (security, sync) is in progress on the development branch: step 1 (K3, K7, K8) done; then K1, K2, K6, K9, K10; then K4, K11, K12; last K5 and K13, which need Worker and D1 changes and the owner's approval.
 
 ## Never break
 
@@ -42,6 +42,7 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 | `OS.library` (App Library, favorites, repair, reset, history), `OS.grants` (what each program may use) | `js/byog-os-library.js` |
 | `OS.webapps` (web apps in a closed frame, their broker, updates, marketplace) | `js/byog-os-appstore.js`, `apps/` |
 | Browser app (tabs, server connection, simple iframe view) | `js/byog-os-browser.js`, `browser-server/` |
+| `OS.security` (passcode lock, questions before files and links open, suspicious files) | `js/byog-os-security.js`, `css/byog-os-security.css` |
 | `OS.time` (region, first weekday, second clock), `OS.power` (sleep, keep awake), `OS.version`, `OS.startup`, `OS.tasks` (in-page background jobs) | `js/byog-os-system.js` |
 | `OS.care` (storage use and cleanup, health check, report, restore points, reset) | `js/byog-os-care.js` |
 | `OS.history`, file operations | `js/byog-os-files-ops.js` |
@@ -74,6 +75,8 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 - Marketplace: edit `apps/src/<id>/`, raise `version`, run `python3 apps/build.py`, add a new package to `sw.js`. The format is in `apps/README.md`. A test fails when a package does not match its source.
 - Repair builds a program's window again, so `build()` must cope with running twice.
 - Opening a file: `openNode` in `js/byog-os-apps.js` follows `mime.defaults` through `OS.registry.chosenFor(type, ext)`. Offer only programs whose `mimeTypes` cover the type; another one could overwrite the file.
+- Passcode: a hash in `byog-os-passcode`, on this device only. Never make it a preference (restore points and sync would carry it). Locking hides and blocks every child of `body`; only `#byog-os-passcode` and `#byog-os-w10-lock` stay. It covers the screen and encrypts nothing.
+- Files coming in go through `OS.security.vet(files)`, HTML that runs through `mayRun(node)`, new browser tabs through `openOutside(url)`. Show an HTML file with `OS.security.frame()`; never give a preview `allow-scripts`.
 - A repeating job in the page registers with `OS.tasks.add()` and checks `OS.tasks.on(id)`.
 - Wiping local data while signed in syncs as "deleted" and empties the account too. `OS.care.resetDevice()` signs out and cuts sync off first. An open game writes its save on page close, so stop it before clearing saves.
 - A new IndexedDB database must be added to `DBS` in `js/byog-os-care.js`, or erase and the storage overview miss it. Never open a database just to look: that creates it empty and breaks its owner.
