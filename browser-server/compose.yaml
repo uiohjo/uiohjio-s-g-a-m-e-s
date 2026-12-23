@@ -1,0 +1,36 @@
+# See README.md. Start with one of:
+#   docker compose --profile web up -d      a server with its own address (ports 80 and 443 open)
+#   docker compose --profile tunnel up -d   a computer at home, through a Cloudflare Tunnel (no open ports)
+services:
+  browser:
+    build: .
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL: https://${DOMAIN:?Put DOMAIN=browser.your-address in the file .env}
+      ORIGINS: ${ORIGINS:-https://sueur.info,https://www.sueur.info}
+      MAX_PEOPLE: ${MAX_PEOPLE:-3}
+      IDLE_MINUTES: ${IDLE_MINUTES:-5}
+    volumes: [data:/data]
+    # Chromium locks each page into its own sandbox. Docker's standard filter blocks the calls it needs for that, so the filter
+    # is off here and Chromium's own, stricter one does the work. The program runs without root and without any extra rights.
+    security_opt: ["seccomp=unconfined", "no-new-privileges:true"]
+    cap_drop: [ALL]
+    mem_limit: ${MEMORY:-4g}
+    pids_limit: 1500
+  caddy:
+    image: caddy:2
+    profiles: [web]
+    restart: unless-stopped
+    command: caddy reverse-proxy --from ${DOMAIN} --to browser:8790
+    ports: ["80:80", "443:443"]
+    volumes: [caddy:/data]
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    profiles: [tunnel]
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+volumes:
+  data:
+  caddy:

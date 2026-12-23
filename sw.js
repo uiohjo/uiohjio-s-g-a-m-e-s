@@ -18,7 +18,7 @@
  */
 'use strict';
 
-var VERSION = 'v19';
+var VERSION = 'v20';
 var CACHE = 'byog-offline-' + VERSION;
 var PREFIX = 'byog-offline-';
 
