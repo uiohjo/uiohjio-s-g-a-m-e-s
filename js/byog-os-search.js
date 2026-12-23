@@ -1031,7 +1031,8 @@
       { id: 'search', title: 'Global Search & History', section: 'Search', keywords: 'search engine history clear duckduckgo google bing' },
       { id: 'sound', title: 'Sound Effects', section: 'Sound', keywords: 'audio sfx mute volume' },
       { id: 'clock', title: 'Clock Format', section: 'Clock', keywords: '24-hour time date' },
-      { id: 'notifications', title: 'Notifications & Do Not Disturb', section: 'Notifications', keywords: 'alerts dnd silent' },
+      { id: 'notifications', title: 'Notifications & Do Not Disturb', section: 'Notifications', keywords: 'alerts dnd silent quiet block priority apps' },
+      { id: 'focus', title: 'Focus Modes & Quiet Hours', section: 'Focus modes', keywords: 'dnd do not disturb schedule gaming allow' },
       { id: 'accessibility', title: 'Accessibility', section: 'Accessibility', keywords: 'high contrast scale text reduced motion pointer targets' },
       { id: 'shortcuts', title: 'Keyboard Shortcuts', section: 'Keyboard shortcuts', keywords: 'hotkeys keybindings rebind chords' },
       { id: 'storage', title: 'Storage & Backup', section: 'Storage', keywords: 'backup export import reset clear' }

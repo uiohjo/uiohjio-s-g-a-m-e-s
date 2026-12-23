@@ -1820,6 +1820,12 @@
       var test = button('byog-os-btn byog-os-btn--ghost', 'Send a test notification');
       test.addEventListener('click', function () { api.notify('Test notification', 'Notifications show here and in the bell menu.', IC.settings); });
       s4.appendChild(test);
+      var sFocus = section('Focus modes');
+      if (window.BYOG_OS_KERNEL && window.BYOG_OS_KERNEL.notify) {
+        var ruleBox = el('div', 'byog-os-nrules'), focusBox = el('div');
+        s4.appendChild(ruleBox); sFocus.appendChild(focusBox);
+        window.BYOG_OS_KERNEL.notify.settingsUI(ruleBox, focusBox);
+      }
       var s5 = section('Desktop');
       var arr = button('byog-os-btn byog-os-btn--ghost', 'Arrange desktop icons');
       arr.addEventListener('click', function () { api.resetIcons(); if (window.BYOG_OS_KERNEL && window.BYOG_OS_KERNEL.desktop) window.BYOG_OS_KERNEL.desktop.arrangeIcons('name'); });

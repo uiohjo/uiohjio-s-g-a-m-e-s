@@ -40,6 +40,7 @@ function makeApi() {
 // One context is one device. `api` is shared by the devices of one test; without it the API is unreachable.
 async function device(options = DESKTOP, api = null) {
   const ctx = await browser.newContext(options);
+  ctx.setDefaultTimeout(10000);
   let cookie = '';
   const errors = [];
   await ctx.route((u) => /^https?:/.test(u.protocol) && u.origin !== SITE, async (route) => {
@@ -59,7 +60,7 @@ async function device(options = DESKTOP, api = null) {
   page.on('pageerror', (e) => errors.push(e.message));
   return { ctx, page, errors };
 }
-const ready = (page) => page.waitForFunction(() => document.body.classList.contains('byog-os-desk') && window.BYOG_OS_KERNEL.launcher && document.querySelector('.byog-os-svg[data-w10i]'));
+const ready = (page) => page.waitForFunction(() => document.body.classList.contains('byog-os-desk') && window.BYOG_OS_KERNEL.launcher.getBadge && document.getElementById('byog-os-bell') && document.querySelector('.byog-os-svg[data-w10i]'));
 // Opens the desktop as a resumed session, so boot and sign-in are skipped. `seed` fills localStorage first.
 async function desktop(page, url = SITE + '/', seed = {}) {
   await page.goto(url, { waitUntil: 'domcontentloaded' });
@@ -233,7 +234,7 @@ const tests = {
   async 'search: every settings result opens its own section'() {
     const { ctx, page } = await device();
     await desktop(page);
-    for (const name of ['Notifications', 'Appearance', 'Desktop', 'Dock & Launcher', 'Search', 'Sound', 'Clock', 'Accessibility', 'Keyboard shortcuts', 'Storage']) {
+    for (const name of ['Notifications', 'Appearance', 'Desktop', 'Dock & Launcher', 'Search', 'Sound', 'Clock', 'Accessibility', 'Keyboard shortcuts', 'Storage', 'Focus modes']) {
       await page.evaluate((n) => window.BYOG_OS_KERNEL.registry.open('settings', n), name);
       await page.waitForFunction((n) => {
         const h = [...document.querySelectorAll('.byog-w10-set .byog-os-set-sec h3')].find((x) => x.textContent === n);
@@ -242,6 +243,202 @@ const tests = {
         return r.top >= w.top - 1 && r.bottom <= w.bottom + 1;
       }, name, { timeout: 4000 }).catch(() => { throw new Error('"' + name + '" is not in view'); });
     }
+    await ctx.close();
+  },
+
+  async 'notify: history survives a reload, and dismiss and clear work'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    await page.evaluate(() => {
+      const N = window.BYOG_OS_KERNEL.notify;
+      N.push({ appId: 'photos', title: 'One', body: '<b>not html</b>', actions: [{ label: 'Open calculator', open: 'calculator' }, { label: 'Gone later', run() {} }] });
+      N.push({ appId: 'files', title: 'Two' }); N.push({ appId: 'files', title: 'Three', priority: 'high' });
+    });
+    ok(await page.locator('.byog-os-ntoast').count() === 3, 'pop-ups did not show');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await ready(page);
+    ok(await page.textContent('#byog-os-bell .byog-os-badge') === '3', 'unread count was lost');
+    await page.click('#byog-os-bell');
+    const titles = await page.locator('.byog-os-note strong').evaluateAll((a) => a.map((x) => x.firstChild.data));
+    ok(titles.join() === 'Three,Two,One', 'order is ' + titles);
+    ok(await page.locator('.byog-os-note b').count() === 0, 'text was read as HTML');
+    ok(await page.locator('.byog-os-note-action').count() === 1, 'a saved action is missing, or a dead one is offered');
+    await page.click('.byog-os-note >> nth=0 >> .byog-os-note-x');
+    ok(await page.locator('.byog-os-note').count() === 2, 'dismiss one');
+    ok(await page.evaluate(() => document.getElementById('byog-os-notes').contains(document.activeElement)), 'keyboard focus was lost after dismiss');
+    await page.click('[aria-label="Clear all from Files"]');
+    ok(await page.locator('.byog-os-note').count() === 1, 'clear one app');
+    await page.click('.byog-os-note-action');
+    ok(await page.isVisible('.byog-os-win.is-focused >> text=Calculator'), 'action did not open its app');
+    await page.evaluate(() => window.BYOG_OS_KERNEL.notify.push({ title: 'Last' }));
+    await page.click('#byog-os-bell');
+    await page.click('#byog-os-notes-clear');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await ready(page);
+    ok(await page.evaluate(() => window.BYOG_OS_KERNEL.notify.list().length) === 0, 'cleared history came back');
+    ok(!errors.length, 'script errors: ' + errors.join(' | '));
+    await ctx.close();
+  },
+  async 'notify: existing messages name the right app'() {
+    const { ctx, page } = await device();
+    await desktop(page);
+    const got = await page.evaluate(async () => {
+      const OS = window.BYOG_OS_KERNEL, D = window.__byogOSDesk;
+      OS.registry.list().forEach((d) => D.notify(d.id, '', d.icon));
+      D.notify('files', '', D.ICON.files); D.notify('portal', '', D.ICON.pad);
+      window.BYOGDesktop.sync.notify('sync', '');
+      return OS.notify.list().filter((n) => n.title !== n.appId).map((n) => n.title + ' -> ' + n.appId);
+    });
+    ok(!got.length, got.join(', '));
+    await ctx.close();
+  },
+  async 'notify: app rules allow, quiet, block and prioritize'() {
+    const { ctx, page } = await device();
+    await desktop(page);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Notifications'));
+    await page.selectOption('.byog-os-nrule[data-app="files"] select', 'quiet');
+    await page.selectOption('.byog-os-nrule[data-app="photos"] select', 'block');
+    await page.check('.byog-os-nrule[data-app="music"] input');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await ready(page);
+    const r = await page.evaluate(() => {
+      const N = window.BYOG_OS_KERNEL.notify, pops = () => document.querySelectorAll('.byog-os-ntoast').length, out = {};
+      N.push({ appId: 'files', title: 'q' }); out.quiet = [pops(), N.list().length];
+      out.block = [N.push({ appId: 'photos', title: 'b' }), N.list().length];
+      N.push({ appId: 'music', title: 'p' }); out.high = [pops(), N.list()[0].priority];
+      return JSON.stringify(out);
+    });
+    ok(r === '{"quiet":[0,1],"block":[null,1],"high":[1,"high"]}', r);
+    await ctx.close();
+  },
+  async 'notify: do not disturb and focus modes hold pop-ups back'() {
+    const { ctx, page } = await device();
+    await desktop(page);
+    const pops = (o) => page.evaluate((o) => { document.querySelectorAll('.byog-os-ntoast').forEach((t) => t._drop()); window.BYOG_OS_KERNEL.notify.push(o); return document.querySelectorAll('.byog-os-ntoast').length; }, o);
+    await page.click('#byog-os-bell');
+    await page.check('#byog-os-dnd');
+    await page.click('#byog-os-bell');
+    ok(await pops({ appId: 'portal', title: 'x', priority: 'high' }) === 0, 'do not disturb let one through');
+    ok(/Do not disturb is on/.test(await page.getAttribute('#byog-os-bell', 'aria-label')), 'bell does not say so');
+    await page.click('#byog-os-bell');
+    await page.selectOption('#byog-os-focus', 'gaming');
+    ok(!(await page.isChecked('#byog-os-dnd')), 'picking a focus mode should replace do not disturb');
+    await page.click('#byog-os-bell');
+    ok(await pops({ appId: 'files', title: 'x' }) === 0, 'focus let another app through');
+    ok(await pops({ appId: 'portal', title: 'x' }) === 1, 'focus held back an allowed app');
+    ok(await pops({ appId: 'files', title: 'x', priority: 'high' }) === 1, 'focus held back a priority one');
+    await page.click('#byog-os-bell');
+    await page.selectOption('#byog-os-focus', '');
+    await page.click('#byog-os-bell');
+    ok(await pops({ appId: 'files', title: 'x' }) === 1, 'off still holds pop-ups back');
+    ok(await page.evaluate(() => window.BYOG_OS_KERNEL.notify.list().length) === 5, 'held back ones must stay in history');
+    await ctx.close();
+  },
+  async 'notify: schedules cross midnight, respect days and can be ended early'() {
+    const { ctx, page } = await device();
+    await desktop(page);
+    const r = await page.evaluate(() => {
+      const N = window.BYOG_OS_KERNEL.notify, at = (d, h, m) => { const s = N.state(new Date(2026, 5, d, h, m).getTime()); return s.profile ? s.profile.id : s.mode; };
+      N.profiles().forEach((p) => N.removeProfile(p.id));
+      N.saveProfile({ id: 'night', name: 'Night', schedule: { on: true, start: '22:00', end: '07:00', days: [1] } }); // starts Mondays; 1 June 2026 is one
+      const out = [at(1, 21, 59), at(1, 22, 0), at(2, 6, 59), at(2, 7, 0), at(2, 23, 0), at(1, 3, 0)];
+      const now = new Date(), t = (x) => new Date(now.getTime() + x * 6e4).toTimeString().slice(0, 5);
+      N.saveProfile({ id: 'now', name: 'Now', schedule: { on: true, start: t(-5), end: t(30) } });
+      out.push(N.state().mode); N.setFocus(''); out.push(N.state().mode);
+      out.push(N.state(now.getTime() + 864e5).mode);
+      return out.join();
+    });
+    ok(r === 'off,night,night,off,off,off,focus,off,focus', r);
+    await ctx.close();
+  },
+  async 'notify: focus modes can be added, edited and deleted in Settings'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Focus modes'));
+    await page.click('#byog-os-focus-add');
+    await page.keyboard.type('Homework');
+    const d = page.locator('details.byog-os-nfocus[open]');
+    await d.getByLabel('Files', { exact: true }).check();
+    await d.getByLabel('Turn on by schedule').check();
+    await d.getByLabel('From').fill('15:30');
+    const p = await page.evaluate(() => window.BYOG_OS_KERNEL.notify.profiles().pop());
+    ok(p.name === 'Homework' && p.allow.join() === 'files' && p.schedule.on && p.schedule.start === '15:30', JSON.stringify(p));
+    await d.getByRole('button', { name: /^Delete/ }).click();
+    ok(await page.evaluate(() => window.BYOG_OS_KERNEL.notify.profiles().length) === 2, 'not deleted');
+    ok(!errors.length, 'script errors: ' + errors.join(' | '));
+    await ctx.close();
+  },
+  async 'notify: dock badges follow unread counts and clear when the app is used'() {
+    const { ctx, page } = await device();
+    await desktop(page);
+    const badge = (id) => page.evaluate((i) => window.BYOG_OS_KERNEL.launcher.getBadge(i), id);
+    const push = (id) => page.evaluate((i) => window.BYOG_OS_KERNEL.notify.push({ appId: i, title: 'x' }), id);
+    await push('files'); await push('files'); await push('photos');
+    ok(await badge('files') === 2 && await page.isVisible('#byog-os-dock-files .byog-os-dock-badge'), 'badge did not show');
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await ready(page);
+    ok(await badge('files') === 2, 'badge was lost on reload');
+    await page.click('#byog-os-dock-files');
+    ok(await badge('files') === 0 && await badge('photos') === 1, 'opening Files should clear only its badge');
+    await push('files');
+    ok(await badge('files') === 0, 'the app in front should not get a badge');
+    await page.click('#byog-os-bell');
+    ok(await badge('photos') === 0 && !(await page.isVisible('.byog-os-badge')), 'reading them should clear every badge');
+    await ctx.close();
+  },
+  async 'notify: pop-ups wait while in use, then leave; two tabs share one history'() {
+    const { ctx, page } = await device();
+    await desktop(page);
+    const other = await ctx.newPage();
+    await desktop(other);
+    await other.evaluate(() => window.BYOG_OS_KERNEL.notify.push({ title: 'from the other tab' }));
+    await page.waitForFunction(() => window.BYOG_OS_KERNEL.notify.unread() === 1);
+    await page.bringToFront();
+    await page.evaluate(() => window.BYOG_OS_KERNEL.notify.push({ title: 'here' }));
+    ok(await page.evaluate(() => window.BYOG_OS_KERNEL.notify.list().length) === 2, 'one tab overwrote the other');
+    await page.hover('.byog-os-ntoast');
+    await page.waitForTimeout(5500);
+    ok(await page.locator('.byog-os-ntoast').count() === 1, 'vanished while being read');
+    await page.mouse.move(300, 300);
+    await page.waitForSelector('.byog-os-ntoast', { state: 'detached', timeout: 7000 });
+    await ctx.close();
+  },
+  async 'notify: rules sync to the account but history does not'() {
+    const { ctx, page } = await device();
+    await desktop(page);
+    const s = await page.evaluate(() => {
+      const OS = window.BYOG_OS_KERNEL;
+      OS.notify.push({ title: 'private-title' }); OS.notify.setRule('files', { mode: 'quiet' });
+      return JSON.stringify(OS.prefs.exportSynced());
+    });
+    ok(s.includes('"quiet"') && !s.includes('private-title'), s);
+    await ctx.close();
+  },
+  async 'notify: text is readable in dark, light and high contrast'() {
+    const { ctx, page } = await device();
+    await desktop(page);
+    const bad = [];
+    for (const mode of ['dark', 'light', 'dark hc', 'light hc']) {
+      bad.push(...await page.evaluate((mode) => {
+        document.documentElement.classList.toggle('byog-light', mode.startsWith('light'));
+        document.body.classList.toggle('byog-a11y-hc', mode.endsWith('hc'));
+        const N = window.BYOG_OS_KERNEL.notify;
+        const rgb = (c) => { const m = c.match(/[\d.]+/g).map(Number); return m.length < 4 ? [...m, 1] : m; };
+        const lum = (c) => { const [r, g, b] = c.map((v) => (v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+        const out = [];
+        const audit = (root) => root.querySelectorAll('.byog-os-note-text span, .byog-os-note-text strong, .byog-os-note-time, .byog-os-note-app, .byog-os-ntoast-text > *').forEach((e) => {
+          const bg = rgb(getComputedStyle(root).backgroundColor), fg = rgb(getComputedStyle(e).color);
+          const mix = [0, 1, 2].map((i) => fg[i] * fg[3] + bg[i] * (1 - fg[3])), a = lum(mix), b = lum(bg.slice(0, 3));
+          const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+          if (ratio < 4.5) out.push(mode + ' ' + (e.className || e.tagName) + ' ' + ratio.toFixed(1));
+        });
+        N.push({ appId: 'files', title: 'T', body: 'B', priority: 'high' });
+        document.querySelectorAll('.byog-os-ntoast').forEach(audit);
+        N.show(); audit(document.getElementById('byog-os-notes')); N.hide(); N.clear();
+        return out;
+      }, mode));
+    }
+    ok(!bad.length, bad.join(', '));
     await ctx.close();
   },
 };

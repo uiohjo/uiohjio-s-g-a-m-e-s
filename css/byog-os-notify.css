@@ -1,0 +1,51 @@
+/* Uiohjo OS — Notification center, pop-ups and their settings (Milestone 7, js/byog-os-notify.js).
+   Scoped to body.byog-os so the classic site is unaffected. */
+body.byog-os .byog-os-notes-links { display: flex; gap: 12px; }
+body.byog-os .byog-os-notes .byog-os-linkbtn[disabled] { opacity: .45; cursor: default; }
+body.byog-os .byog-os-notes-focus { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: .88rem; }
+body.byog-os .byog-os-notes-focus select { width: auto; max-width: 60%; margin: 0; }
+body.byog-os .byog-os-notes-focusnote { margin: 4px 0 0; font-size: .78rem; color: var(--os-muted); }
+body.byog-os .byog-os-notes-focusnote[hidden] { display: none; }
+
+body.byog-os .byog-os-note-group { display: flex; flex-direction: column; gap: 4px; margin-bottom: 8px; }
+body.byog-os .byog-os-note-head { display: flex; align-items: center; justify-content: space-between; }
+body.byog-os .byog-os-note-app { padding: 2px 0; border: 0; background: none; color: var(--os-muted); font: inherit; font-size: .78rem; text-align: left; }
+body.byog-os button.byog-os-note-app { cursor: pointer; }
+body.byog-os button.byog-os-note-app:hover { text-decoration: underline; }
+body.byog-os .byog-os-note.is-high, body.byog-os .byog-os-ntoast.is-high { box-shadow: inset 3px 0 0 var(--os-accent); }
+body.byog-os .byog-os-note-x { flex: 0 0 auto; width: 28px; height: 28px; margin: -4px -4px 0 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 1.1rem; line-height: 1; opacity: .7; cursor: pointer; }
+body.byog-os .byog-os-note-x:hover, body.byog-os .byog-os-note-x:focus-visible { opacity: 1; background: rgba(127,127,127,.25); }
+body.byog-os .byog-os-note-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+body.byog-os .byog-os-note-action { min-height: 28px; padding: 3px 12px; border: 0; background: rgba(127,127,127,.3); color: inherit; font: inherit; font-size: .8rem; cursor: pointer; }
+body.byog-os .byog-os-note-action:hover { background: rgba(127,127,127,.5); }
+
+/* A pop-up holds real buttons, so the frame itself is not one. */
+body.byog-os .byog-os-ntoast { flex-wrap: wrap; cursor: default; }
+body.byog-os .byog-os-ntoast-main { display: flex; flex: 1 1 0; gap: 10px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+body.byog-os .byog-os-ntoast-text { min-width: 0; overflow-wrap: anywhere; }
+body.byog-os .byog-os-ntoast-app { font-size: .72rem; color: var(--os-muted); }
+body.byog-os .byog-os-ntoast .byog-os-note-actions { flex: 1 0 100%; margin: 4px 0 0 28px; }
+
+body.byog-os .byog-os-nrule { display: flex; align-items: center; gap: 10px; padding: 4px 0; font-size: .88rem; }
+body.byog-os .byog-os-nrule > .byog-os-svg { flex: 0 0 20px; width: 20px; height: 20px; }
+body.byog-os .byog-os-nrule > .byog-os-svg svg { width: 18px; height: 18px; }
+body.byog-os .byog-os-nrule-name { flex: 1; min-width: 0; }
+body.byog-os .byog-os-nrule select { width: auto; margin: 0; }
+body.byog-os .byog-os-nrule .byog-os-check { margin: 0; }
+body.byog-os .byog-os-nfocus { margin: 6px 0; padding: 8px 10px; border: 1px solid rgba(127,127,127,.3); }
+body.byog-os .byog-os-nfocus summary { font-size: .9rem; cursor: pointer; }
+body.byog-os .byog-os-nfield { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: .88rem; }
+body.byog-os .byog-os-nfield input { width: auto; min-width: 0; margin: 0; }
+body.byog-os .byog-os-nsched { display: flex; flex-wrap: wrap; gap: 0 18px; }
+body.byog-os .byog-os-nsched[hidden] { display: none; }
+body.byog-os .byog-os-napps { flex: 1 0 100%; display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); margin: 8px 0; padding: 6px 10px; border: 1px solid rgba(127,127,127,.25); }
+body.byog-os .byog-os-napps legend { padding: 0 4px; font-size: .8rem; color: var(--os-muted); }
+@media (max-width: 760px) {
+  body.byog-os .byog-os-note-x { width: 36px; height: 36px; margin-top: -8px; }
+  body.byog-os .byog-os-note-action { min-height: 36px; }
+}
+body.byog-os .byog-a11y-select option { background: #fff; color: #111; } /* native lists open on white in some browsers */
+/* The panel and pop-ups follow the light theme, so their quieter text must too (--os-muted is for dark surfaces). */
+body.byog-os:not(.byog-a11y-hc) .byog-os-notes, body.byog-os:not(.byog-a11y-hc) .byog-os-ntoast { --os-muted: var(--w10-muted); }
+body.byog-os.byog-a11y-hc .byog-os-ntoast { background: #000; color: #fff; border: 2px solid #fff; }
+body.byog-os .byog-os-nfield input { color-scheme: dark; } /* Settings is always dark: keeps the time picker's icon visible */

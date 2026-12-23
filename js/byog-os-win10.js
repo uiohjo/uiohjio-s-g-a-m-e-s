@@ -361,7 +361,7 @@
 
   // ---------- Settings: home grid of categories, each with a left nav and a back arrow ----------
   var CATS = [
-    { id: 'system', t: 'System', d: 'Sound, notifications, desktop, shortcuts', secs: ['Sound', 'Notifications', 'Desktop', 'Keyboard shortcuts'] },
+    { id: 'system', t: 'System', d: 'Sound, notifications, desktop, shortcuts', secs: ['Sound', 'Notifications', 'Focus modes', 'Desktop', 'Keyboard shortcuts'] },
     { id: 'personalization', t: 'Personalization', d: 'Theme, colours, background', secs: ['Appearance'] },
     { id: 'accessibility', t: 'Accessibility', d: 'High contrast, scaling, motion, pointer', secs: ['Accessibility'] },
     { id: 'accounts', t: 'Accounts', d: 'Your account, back up settings', secs: ['Your account', 'Back up desktop settings'] },

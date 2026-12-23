@@ -437,6 +437,7 @@
     });
   }
   function appList() { return ORDER.map(function (id) { return apps[id]; }).filter(Boolean); }
+  if (OS && OS.registry && OS.registry.get('files')) { ICON.files = OS.registry.get('files').icon; ICON.settings = OS.registry.get('settings').icon; }
   ICON.bell = '<path d="M12 3a6 6 0 0 0-6 6v3.6L4.3 15.5A1 1 0 0 0 5.2 17h13.6a1 1 0 0 0 .9-1.5L18 12.6V9a6 6 0 0 0-6-6zm-2.5 15a2.5 2.5 0 0 0 5 0z"/>';
   ICON.tasks = '<rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/>';
   ICON.search = '<circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>';
@@ -503,82 +504,16 @@
     else { docEl.classList.toggle('byog-light', !!on); try { localStorage.setItem('byog-theme', on ? 'light' : 'dark'); } catch (e) {} }
   }
 
-  // ----- Notifications: desktop events only (no push service, nothing leaves the browser) -----
-  var notes = [], unread = 0, bellBtn, noteEl, noteList, toastWrap;
-  function notify(title, text, icon) {
-    var n = { title: String(title), text: text ? String(text) : '', time: new Date(), icon: icon || ICON.bell };
-    notes.unshift(n); if (notes.length > 50) notes.pop();
-    if (noteEl && !noteEl.hidden) renderNotes(); else { unread++; paintBell(); }
-    if (getSet('dnd', false) || phase !== 'desktop' || !toastWrap) return;
-    var t = btn('byog-os-ntoast');
-    t.appendChild(svg(n.icon));
-    var tx = h('span', 'byog-os-ntoast-text');
-    tx.appendChild(h('strong', '', n.title));
-    if (n.text) tx.appendChild(h('span', '', n.text));
-    t.appendChild(tx);
-    t.addEventListener('click', function () { t.remove(); showNotes(true); });
-    toastWrap.appendChild(t);
-    while (toastWrap.children.length > 3) toastWrap.removeChild(toastWrap.firstChild);
-    setTimeout(function () { t.classList.add('is-out'); setTimeout(function () { t.remove(); }, calm() ? 0 : 300); }, 4500);
-  }
-  function paintBell() {
-    if (!bellBtn) return;
-    var badge = bellBtn.querySelector('.byog-os-badge');
-    badge.textContent = unread > 9 ? '9+' : String(unread);
-    badge.hidden = !unread;
-    bellBtn.setAttribute('aria-label', 'Notifications' + (unread ? ', ' + unread + ' new' : ''));
+  // ----- Notifications: js/byog-os-notify.js keeps the history, rules, pop-ups and the center. This is the short form
+  // the desktop and programs use; which app it came from follows from its icon unless `from` names it. -----
+  var bellBtn;
+  function notify(title, text, icon, from) {
+    if (!OS || !OS.notify) return;
+    var appId = from;
+    if (!appId && icon) OS.registry.list().some(function (d) { if (d.icon === icon) appId = d.id; return !!appId; });
+    OS.notify.push({ appId: appId || 'desktop', title: title, body: text });
   }
   function timeText(d) { return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit', hour12: !getSet('clock24', false) }); }
-  function renderNotes() {
-    if (!noteList) return;
-    noteList.textContent = '';
-    if (!notes.length) noteList.appendChild(h('p', 'byog-os-notes-empty', 'No notifications.'));
-    notes.forEach(function (n) {
-      var row = h('div', 'byog-os-note');
-      row.appendChild(svg(n.icon));
-      var tx = h('div', 'byog-os-note-text');
-      tx.appendChild(h('strong', '', n.title));
-      if (n.text) tx.appendChild(h('span', '', n.text));
-      row.appendChild(tx);
-      row.appendChild(h('time', 'byog-os-note-time', timeText(n.time)));
-      noteList.appendChild(row);
-    });
-  }
-  function buildNotes() {
-    toastWrap = add(h('div', 'byog-os-ntoasts'));
-    toastWrap.setAttribute('aria-live', 'polite');
-    noteEl = add(h('div', 'byog-os-flyout byog-os-notes'));
-    noteEl.id = 'byog-os-notes';
-    noteEl.hidden = true;
-    noteEl.setAttribute('role', 'dialog');
-    noteEl.setAttribute('aria-label', 'Notifications');
-    var head = h('div', 'byog-os-flyout-head');
-    head.appendChild(h('strong', '', 'Notifications'));
-    var clear = btn('byog-os-linkbtn', 'Clear all');
-    clear.id = 'byog-os-notes-clear';
-    clear.addEventListener('click', function () { notes = []; renderNotes(); });
-    head.appendChild(clear);
-    noteEl.appendChild(head);
-    var dnd = h('label', 'byog-os-check');
-    var dndIn = h('input'); dndIn.type = 'checkbox'; dndIn.id = 'byog-os-dnd';
-    dnd.appendChild(dndIn); dnd.appendChild(h('span', '', 'Do not disturb (no pop-ups)'));
-    dndIn.addEventListener('change', function () { setSet('dnd', dndIn.checked); });
-    setWatchers.push(function () { dndIn.checked = !!getSet('dnd', false); });
-    dndIn.checked = !!getSet('dnd', false);
-    noteEl.appendChild(dnd);
-    noteList = h('div', 'byog-os-notes-list');
-    noteEl.appendChild(noteList);
-    flyouts.push({ el: noteEl, btn: bellBtn, hide: function () { noteEl.hidden = true; bellBtn.classList.remove('is-active'); } });
-  }
-  function showNotes(show) {
-    if (show === noteEl.hidden) {
-      hideFlyouts(noteEl);
-      noteEl.hidden = !show;
-      bellBtn.classList.toggle('is-active', show);
-      if (show) { unread = 0; paintBell(); renderNotes(); sfx('menu'); placeFlyout(noteEl, bellBtn); noteEl.querySelector('button').focus({ preventScroll: true }); }
-    }
-  }
-
   // ----- Flyouts (notifications, calendar), pop-up menus and task view -----
   var flyouts = [];
   function hideFlyouts(except) { flyouts.forEach(function (f) { if (f.el !== except && !f.el.hidden) f.hide(); }); }
@@ -1271,7 +1206,6 @@
     bellBtn.appendChild(svg(ICON.bell));
     var badge = h('span', 'byog-os-badge'); badge.hidden = true;
     bellBtn.appendChild(badge);
-    bellBtn.addEventListener('click', function () { showNotes(noteEl.hidden); });
     dockEl.appendChild(bellBtn);
     dockEl.appendChild(snd);
     dockEl.appendChild(chipEl);
@@ -1280,7 +1214,10 @@
     clockBtn.id = 'byog-os-clock-btn';
     clockBtn.appendChild(clockEl);
     dockEl.appendChild(clockBtn);
-    buildNotes();
+    if (OS && OS.notify) OS.notify.mount({
+      add: add, bell: bellBtn, flyouts: flyouts, hideFlyouts: hideFlyouts, placeFlyout: placeFlyout,
+      sfx: sfx, calm: calm, timeText: timeText, active: function () { return phase === 'desktop'; }
+    });
     buildCalendar(clockBtn);
     clockBtn.addEventListener('click', function () {
       var show = calEl.hidden;
@@ -1478,7 +1415,7 @@
       });
     }
     if (OS && OS.desktop) {
-      OS.desktop.init({ layoutIcons: layoutIcons, showMenu: showMenu, notify: function (t, m) { notify(t, m, ICON.settings); } });
+      OS.desktop.init({ layoutIcons: layoutIcons, showMenu: showMenu, notify: function (t, m) { notify(t, m, null, 'desktop'); } });
     }
     if (OS && OS.launcher) {
       OS.launcher.init({ showMenu: showMenu, toggleStart: toggleStart });
@@ -2100,7 +2037,7 @@
       setSfx: function (on) { if (sfxOn !== !!on) setSfx(!!on); },
       setSiteLight: function (on) { setSiteLight(!!on); },
       applyIcons: function (pos) { lsSet(ICONPOS_KEY, pos && typeof pos === 'object' ? pos : null); layoutIcons(); },
-      notify: function (title, text) { try { notify(title, text, ICON.settings); } catch (e) {} }
+      notify: function (title, text) { try { notify(title, text, null, 'sync'); } catch (e) {} }
     })
   });
 })();
