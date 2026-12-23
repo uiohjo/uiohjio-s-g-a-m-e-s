@@ -38,8 +38,8 @@ await new Promise((r) => server.listen(0, '127.0.0.1', r));
 const SITE = 'http://127.0.0.1:' + server.address().port;
 const browser = await chromium.launch();
 
-function makeApi() {
-  return { DB: makeD1(':memory:'), ALLOWED_ORIGINS: SITE, SESSION_DAYS: '30', DESKTOP_FILES: makeR2() };
+function makeApi(o) { // { devices: false }: the server before signed-in devices and recovery codes
+  return { DB: makeD1(':memory:', o), ALLOWED_ORIGINS: SITE, SESSION_DAYS: '30', DESKTOP_FILES: makeR2() };
 }
 // One context is one device. `api` is shared by the devices of one test; without it the API is unreachable.
 async function device(options = DESKTOP, api = null) {
@@ -50,7 +50,7 @@ async function device(options = DESKTOP, api = null) {
   await ctx.route((u) => /^https?:/.test(u.protocol) && u.origin !== SITE, async (route) => {
     const q = route.request();
     if (!api || !q.url().startsWith(API)) return route.abort();
-    const headers = new Headers({ Origin: SITE, 'CF-Connecting-IP': '127.0.0.1' });
+    const headers = new Headers({ Origin: SITE, 'CF-Connecting-IP': '127.0.0.1', 'User-Agent': q.headers()['user-agent'] || '' });
     if (q.headers()['content-type']) headers.set('Content-Type', q.headers()['content-type']);
     if (cookie) headers.set('Cookie', cookie);
     const out = await worker.fetch(new Request(q.url(), { method: q.method(), headers, body: q.postData() || undefined }), api);
@@ -2487,6 +2487,91 @@ const tests = {
     await who('/signup', 'dave'); assert.equal(await page.$('#byog-os-ask'), null); assert.ok(await has('/Documents/c.txt'));
     assert.deepEqual(a.errors, []);
     await a.ctx.close();
+  },
+  async 'accounts: signed-in devices are listed, and one can be signed out from another'() {
+    const api = makeApi(), a = await device(DESKTOP, api), b = await device(devices['iPhone 13'], api), join = (page, path) => page.evaluate((path) => window.BYOGAccounts.request(path, 'POST', { username: 'erin', password: 'password-1' }).then((r) => { if (!r.ok) throw new Error(r.data.error); }), path);
+    await desktop(a.page); await join(a.page, '/signup'); await desktop(a.page);
+    await desktop(b.page); await join(b.page, '/login'); await desktop(b.page);
+    await b.page.waitForFunction(() => /Last synced/.test(window.__byogOSSync.status()));
+    await b.page.evaluate(() => window.__byogOSFS.create('/Documents/phone.txt', 'p', 'text/plain'));
+    const L = '#byog-os-win-settings .byog-safe-device';
+    await a.page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Signed-in devices'));
+    await a.page.waitForFunction((s) => document.querySelectorAll(s).length === 2, L);
+    const t = await a.page.locator(L).allTextContents();
+    assert.match(t[0], /Chrome on \w+This device/); assert.match(t[1], /Safari on iPhoneLast used today/);
+    if (process.env.SHOT) await a.page.screenshot({ path: process.env.SHOT + '-devices.png' });
+    await a.page.click(L + ' button');
+    await a.page.waitForFunction((s) => document.querySelectorAll(s).length === 1, L);
+    assert.match(await a.page.textContent('#byog-os-win-settings .byog-safe [role=status]'), /Safari on iPhone was signed out/);
+    // The phone finds out at its next contact, keeps its files and is told why.
+    await b.page.evaluate(() => window.__byogOSSync.now().catch(() => {}));
+    await b.page.waitForFunction(() => !window.BYOGAccounts.user() && window.BYOG_OS_KERNEL.notify.list().some((n) => n.title === 'You were signed out'));
+    assert.ok(await b.page.evaluate(() => window.__byogOSFS.exists('/Documents/phone.txt')));
+    assert.ok(await a.page.evaluate(() => window.BYOGAccounts.user()), 'this device stays signed in');
+    await b.page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Signed-in devices'));
+    await b.page.waitForSelector('#byog-os-win-settings .byog-safe:has-text("Sign in to use this.")');
+    if (process.env.SHOT) await b.page.screenshot({ path: process.env.SHOT + '-ended.png' });
+    assert.deepEqual([a.errors, b.errors], [[], []]);
+    await a.ctx.close(); await b.ctx.close();
+  },
+  async 'accounts: a recovery code sets a new password, on the page and on the desktop'() {
+    const api = makeApi(), a = await device({ ...devices['iPhone 13'] }, api), page = a.page;
+    // A new account on the classic page goes straight to its codes.
+    await page.goto(SITE + '/?classic'); await page.click('#byog-account-btn');
+    assert.ok(await page.isVisible('.byog-account-forgot'));
+    await page.click('text=New here?'); assert.ok(!(await page.isVisible('.byog-account-forgot')));
+    await page.fill('.byog-account-form input[name=username]', 'Finn'); await page.fill('.byog-account-form input[name=password]', 'password-1'); await page.click('.byog-account-submit');
+    const C = '.byog-account-sub ';
+    await page.fill(C + 'input', 'not the one'); await page.click(C + 'button[type=submit]'); await page.waitForSelector(C + '[role=alert]:has-text("Password is wrong")');
+    await page.fill(C + 'input', 'password-1'); await page.click(C + 'button[type=submit]');
+    await page.waitForSelector(C + '.byog-safe-codes li');
+    const codes = await page.locator(C + '.byog-safe-codes li').allTextContents(); assert.equal(codes.length, 10);
+    if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '-codes.png' });
+    const [file] = await Promise.all([page.waitForEvent('download'), page.click(C + 'button:text("Save as a file")')]);
+    const saved = fs.readFileSync(await file.path(), 'utf8'); assert.ok(codes.every((c) => saved.includes(c)) && saved.includes('Finn'));
+    assert.ok(!(await page.evaluate((c) => JSON.stringify(localStorage).includes(c), codes[0])), 'codes are not stored');
+    await page.click(C + 'button:text("I saved them")'); await page.waitForSelector(C + ':text("You have 10 of 10 codes left")');
+    // Another device, on the desktop's sign-in screen, without the password.
+    const b = await device(DESKTOP, api), p2 = b.page;
+    await p2.goto(SITE + '/?classic'); await p2.click('#byog-account-btn'); await p2.fill('.byog-account-form input[name=username]', 'finn'); await p2.click('.byog-account-forgot');
+    const R = '.byog-account-recoverform ';
+    assert.equal(await p2.inputValue(R + 'input[autocomplete=username]'), 'finn');
+    await p2.fill(R + 'input[autocomplete=off]', 'AAAA-AAAA-AAAA-AAAA'); await p2.fill(R + 'input[type=password]', 'password-2'); await p2.keyboard.press('Enter');
+    await p2.waitForSelector(R + '[role=alert]:has-text("match")');
+    if (process.env.SHOT) await p2.screenshot({ path: process.env.SHOT + '-recover.png' });
+    await p2.fill(R + 'input[autocomplete=off]', codes[3].toLowerCase().replace(/-/g, ' ')); await p2.keyboard.press('Enter');
+    await p2.waitForFunction(() => window.BYOGAccounts.user() && window.BYOGAccounts.user().username === 'Finn');
+    assert.ok(!(await p2.isVisible(R)));
+    await page.evaluate(() => window.BYOGAccounts.request('/recovery')); await page.waitForFunction(() => !window.BYOGAccounts.user()); // the first device was signed out
+    assert.match(await page.textContent('.byog-account-form [role=alert]'), /signed out/);
+    // Settings on the desktop: nine left, and new codes replace them.
+    await desktop(p2); await p2.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Recovery codes'));
+    const D = '#byog-os-win-settings .byog-safe-form ';
+    await p2.waitForSelector(D + ':text("You have 9 of 10 codes left")');
+    await p2.fill(D + 'input', 'password-2'); await p2.keyboard.press('Enter'); await p2.waitForSelector('#byog-os-win-settings .byog-safe-codes li');
+    await p2.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'page:system')); await p2.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Recovery codes'));
+    assert.equal(await p2.locator('#byog-os-win-settings .byog-safe-codes li').count(), 10, 'still there until the person is done');
+    if (process.env.SHOT) await p2.screenshot({ path: process.env.SHOT + '-codes2.png' });
+    assert.ok(!(await p2.evaluate((u) => window.BYOGAccounts.request('/recover', 'POST', { username: 'finn', code: u, newPassword: 'password-3' }).then((r) => r.ok), codes[4])), 'the old set is gone');
+    assert.deepEqual([a.errors, b.errors], [[], []]);
+    await a.ctx.close(); await b.ctx.close();
+  },
+  async 'accounts: a server without devices and codes shows no controls for them, and the reminder comes once'() {
+    const old = await device(DESKTOP, makeApi({ devices: false })), api = makeApi(), now = await device(DESKTOP, api);
+    const signup = (page) => page.evaluate(() => window.BYOGAccounts.request('/signup', 'POST', { username: 'gail', password: 'password-1' }).then((r) => r.ok));
+    const count = (page) => page.evaluate(() => window.BYOG_OS_KERNEL.notify.list().filter((n) => n.title === 'Make recovery codes').length);
+    await desktop(old.page); await signup(old.page); await desktop(old.page);
+    await old.page.click('#byog-os-account-chip'); await old.page.waitForSelector('.byog-account-signout');
+    for (const s of ['.byog-account-devices', '.byog-account-codes', '.byog-account-forgot']) assert.ok(!(await old.page.isVisible(s)), s);
+    await old.page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Recovery codes'));
+    await old.page.waitForSelector('#byog-os-win-settings .byog-safe:has-text("offer this yet")');
+    await desktop(now.page); await signup(now.page); await desktop(now.page);
+    await now.page.waitForFunction(() => window.BYOG_OS_KERNEL.notify.list().some((n) => n.title === 'Make recovery codes'), null, { timeout: 16000 });
+    await now.page.click('.byog-os-note-actions button:has-text("Open Settings"), button:has-text("Open Settings")'); await now.page.waitForSelector('#byog-os-win-settings .byog-safe-form');
+    await desktop(now.page); await now.page.waitForTimeout(13500);
+    assert.equal(await count(now.page), 0, 'not again'); assert.equal(await count(old.page), 0);
+    assert.deepEqual([old.errors, now.errors], [[], []]);
+    await old.ctx.close(); await now.ctx.close();
   },
 };
 

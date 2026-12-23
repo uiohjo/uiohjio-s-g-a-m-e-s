@@ -5,7 +5,7 @@ Bring-your-own-game site plus a browser desktop. Static HTML/CSS/JS, no framewor
 - Primary branch: `BYOG`. GitHub Pages serves the live site (https://sueur.info/) from it, so **a push to BYOG is a production release**. Work on a feature branch; merge only with the owner's OK.
 - Approved scope: https://uiohjo-os-master-roadmap-and-ntei.pages.grok.bot/ (123 features, M3-M11). Expand a milestone's section to see its spec. It loads its content in an iframe, so use a real browser, not curl.
 - Order of authority: roadmap for future features, source code for what exists, README/DESIGN for intent (both predate M2-M6).
-- Status: M1-M8 and M8.5 (outside the roadmap: Browser as an actual browser) shipped. The browser server runs on the owner's own machine. M9 (security, sync) is in progress on the development branch: steps 1 to 3 (K1-K4, K6-K12) done; last K5 and K13, which need Worker and D1 changes and the owner's approval.
+- Status: M1-M8 and M8.5 (outside the roadmap: Browser as an actual browser) shipped. The browser server runs on the owner's own machine. M9 (security, sync): steps 1 to 3 (K1-K4, K6-K12) are live; step 4 (K5, K13) is built on the development branch. Its new tables and Worker are not live until the owner approves (order: `worker/README.md`).
 
 ## Never break
 
@@ -45,6 +45,7 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 | `OS.privacy` (dashboard, what is recorded, clearing) | `js/byog-os-privacy.js` |
 | `OS.security` (passcode lock, permission checks, folder limits, questions before files and links open, suspicious files) | `js/byog-os-security.js`, `css/byog-os-security.css` |
 | `OS.vault` (encryption, the Vault program for `.vault` files) | `js/byog-os-vault.js` |
+| `BYOGAccountSafety` (signed-in devices, recovery codes; account panel and Settings) | `js/byog-account-safety.js` |
 | `OS.backup` (`.byog-backup`: make, read, restore) | `js/byog-os-backup.js`, `js/byog-zip.js` |
 | `OS.time` (region, first weekday, second clock), `OS.power` (sleep, keep awake), `OS.version`, `OS.startup`, `OS.tasks` (in-page background jobs) | `js/byog-os-system.js` |
 | `OS.care` (storage use and cleanup, health check, report, restore points, reset) | `js/byog-os-care.js` |
@@ -83,6 +84,8 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 - Passcode: a hash in `byog-os-passcode`, on this device only. Never make it a preference (restore points and sync would carry it). Locking hides and blocks every child of `body`; only `#byog-os-passcode` and `#byog-os-w10-lock` stay. It covers the screen and encrypts nothing.
 - Files coming in go through `OS.security.vet(files)`, HTML that runs through `mayRun(node)`, new browser tabs through `openOutside(url)`. Show an HTML file with `OS.security.frame()`; never give a preview `allow-scripts`.
 - A repeating job in the page registers with `OS.tasks.add()` and checks `OS.tasks.on(id)`.
+- Account server: `/me` lists `features`; show a newer control only when its feature is there, because the site and the Worker go live separately. New tables go in their own additive `worker/schema-*.sql`, and the Worker must work without them (`hasDevices`).
+- Recovery codes: the server keeps hashes only, the site shows a set once. Never store, sync, log or back them up. A 401 "You are not signed in." on any account request signs the page out (`ended()` in `js/byog-accounts.js`).
 - Encryption: always through `OS.vault.seal()`/`open()`. Never store, sync or log a passphrase, a key or decrypted content; the header layout and the format of `.vault` files must keep opening old ones.
 - Backup: new storage of something people made also belongs in `make()`, `read()` and `restore()` in `js/byog-os-backup.js`. A backup can come from anyone: `read()` checks every value, and permissions, `security.*`, sign-ins and the browser server's code never go in or come out.
 - Sync belongs to one account at a time (`byog-os-sync-owner`). When the owner changes, everything remembered about the new account here is dropped, and the previous account's items are held (`rev: -1`), never uploaded. Removing them is always the person's choice (`askMove`, `OS.care.leave`).
@@ -108,7 +111,7 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 
 ## Tests
 
-- Worker: `cd worker/dev && node test.mjs && node test-account-features.mjs && node test-desktop-sync.mjs`
+- Worker: `cd worker/dev && node test.mjs && node test-account-features.mjs && node test-desktop-sync.mjs && node test-devices-recovery.mjs`
 - Browser: `node tests/os.test.mjs [name filter] [part/parts]` (`'' 1/3`, `'' 2/3`, `'' 3/3` side by side are quickest; four at once overload a 4-core machine and timing tests then fail) (needs Playwright + Chromium; runs the real Worker in-process, no network). Rebuild the offline file first, or its tests fail. Add a test with every feature.
 - Browser server: `cd browser-server && node test.mjs [name filter]` (`NO_SANDBOX=1` only when root, `CHROME=/path`). The site suite also runs it for the "Browser" tests.
 - Setting `sessionStorage['byog-os-session'] = 'desktop'` before load skips boot and sign-in.

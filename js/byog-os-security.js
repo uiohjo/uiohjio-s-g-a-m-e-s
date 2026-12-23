@@ -194,6 +194,26 @@
     return ask(host, o).then(function (x) { host.remove(); if (was && was.isConnected) was.focus({ preventScroll: true }); return x; });
   }
 
+  // ===================== K5, K13: the account =====================
+  var TOLD = 'byog-os-recovery-told', remind = 0;
+  function accountIs(d) {
+    var name = d.user && d.user.username, S = window.BYOGAccountSafety;
+    clearTimeout(remind);
+    if (d.ended && document.body.classList.contains('byog-os-desk')) OS.notify.push({ appId: 'settings', priority: 'high', title: 'You were signed out', body: 'Your account was signed out here, for example from another device. Files stay in this browser, but no longer sync.' });
+    if (!name || !S || !S.has('recovery')) return;
+    remind = setTimeout(function () { // once per account and state on this device
+      window.BYOGAccounts.request('/recovery').then(function (r) {
+        var u = user(), state = name + (r.data.total ? ':few' : ':none');
+        if (!r.ok || u !== name || r.data.left > 2 || localStorage.getItem(TOLD) === state || !document.body.classList.contains('byog-os-desk')) return;
+        localStorage.setItem(TOLD, state);
+        OS.notify.push({ appId: 'settings', title: r.data.total ? 'Few recovery codes left' : 'Make recovery codes', body: 'They let you back into your account if you forget your password.',
+          actions: [{ label: 'Open Settings', open: 'settings', args: 'Recovery codes' }] });
+      }).catch(function () {});
+    }, 12000);
+  }
+  window.addEventListener('byog:account', function (e) { accountIs(e.detail || {}); });
+  if (user()) accountIs({ user: { username: user() } }); // it was known before this file ran
+
   // ===================== K8: suspicious files =====================
   var PROGRAM = /\.(exe|msi|msix|appx|com|scr|pif|cpl|bat|cmd|ps1|psm1|vbs|vbe|jse|wsf|wsh|hta|msc|reg|inf|lnk|url|scf|jar|app|dmg|pkg|command|deb|rpm|appimage|run|apk|ipa|iso|img|vhdx?|chm|docm|xlsm|pptm|dotm|xltm|xlam)$/i;
   var DOUBLE = /\.(pdf|docx?|xlsx?|pptx?|txt|rtf|csv|jpe?g|png|gif|webp|mp3|mp4|mov|zip)\s*\.([a-z0-9]{2,8})$/i;
