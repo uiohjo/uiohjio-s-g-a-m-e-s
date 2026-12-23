@@ -36,7 +36,7 @@
     photos: { shelf: 'Media', tags: ['pictures', 'video'], description: 'Shows pictures and videos from your files, and sets wallpapers.', capabilities: ['files'], uses: [STORE] },
     terminal: { shelf: 'Tools', tags: ['commands', 'files'], description: 'Works with files and programs by typing commands.', capabilities: ['files'], uses: [STORE], data: { prefs: ['terminal.'] } },
     calculator: { shelf: 'Tools', tags: ['math'], description: 'Adds, subtracts, multiplies and divides.' },
-    browser: { shelf: 'Tools', tags: ['web', 'internet'], description: 'Opens web pages that allow being shown in a frame.', capabilities: ['web'], online: true, data: { storage: ['byog-os-browser-bookmarks-v1', 'byog-os-browser-history-v1'], note: 'its bookmarks and history' } },
+    browser: { shelf: 'Tools', tags: ['web', 'internet', 'files'], description: 'Opens web pages in tabs, with search, bookmarks and history. With a browser server of your own it opens every site.', capabilities: ['web', 'files'], online: true, data: { prefs: ['browser.'], storage: ['byog-os-browser-bookmarks-v1', 'byog-os-browser-history-v1', 'byog-os-browser-server-v1'], note: 'its bookmarks, its history and the connection to your browser server' } },
     calendar: { shelf: 'Work', tags: ['events', 'reminders', 'files'], description: 'Events and reminders, kept as calendar files in your Documents.', capabilities: ['files', 'web'], required: ['files'], uses: [STORE], data: { prefs: ['calendar.'], storage: ['byog-os-calendar-reminded'] } },
     settings: { shelf: 'System', tags: ['settings'], description: 'Every setting of the desktop and its programs.' },
     library: { shelf: 'System', tags: ['programs', 'permissions'], description: 'All programs in one place: what they do, what they may use, and how to fix them.' },
@@ -77,7 +77,7 @@
   }
   // Covers a window whose program needs something that is switched off. Returns true while it is covered.
   function wall(win, arg) {
-    var id = win.appId || win.id, no = caps(id).filter(function (c) { return CAPS[c].deny && !web(id) && !(c === 'web' && id === 'calendar') && !check(id, c); }), body = win.body;
+    var id = win.appId || win.id, no = caps(id).filter(function (c) { return CAPS[c].deny && !web(id) && !(c === 'web' && id === 'calendar') && !(c === 'files' && id === 'browser') && !check(id, c); }), body = win.body;
     var cover = body && body.querySelector(':scope > .byog-os-nogrant');
     if (!body) return false;
     if (arg !== undefined) win._held = arg;

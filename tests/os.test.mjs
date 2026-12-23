@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -76,6 +77,20 @@ async function desktop(page, url = SITE + '/', seed = {}) {
 }
 const layerHidden = (page) => page.evaluate(() => document.getElementById('byog-os-wall-layer').hidden);
 const deskImage = (page) => page.evaluate(() => getComputedStyle(document.querySelector('.byog-os-desktop')).backgroundImage);
+// A browser server with its own small website, for the Browser tests. The site refuses to be framed, as most do.
+async function browserServer(html) {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'uiohjo-bs-'));
+  if (!process.env.CHROME) process.env.CHROME = chromium.executablePath().replace(/chromium_headless_shell-(\d+).*/, 'chromium-$1/chrome-linux64/chrome');
+  if (process.getuid && process.getuid() === 0) process.env.NO_SANDBOX = '1';
+  const { start } = await import('../browser-server/src/server.mjs'), { addKey } = await import('../browser-server/src/keys.mjs');
+  const web = http.createServer((q, r) => {
+    if (q.url === '/file') { r.writeHead(200, { 'content-type': 'text/plain', 'content-disposition': 'attachment; filename="hello.txt"' }).end('hi there'); return; }
+    r.writeHead(200, { 'content-type': 'text/html', 'x-frame-options': 'DENY' }).end(html(q.url));
+  });
+  await new Promise((r) => web.listen(0, '127.0.0.1', r)); const at = '127.0.0.1:' + web.address().port;
+  const srv = await start({ port: 0, origins: [SITE], allow: [at], data });
+  return { U: 'http://' + at, srv, code: 'http://127.0.0.1:' + srv.port + '#' + addKey('max', data), async done() { await srv.close().catch(() => {}); web.close(); web.closeAllConnections(); fs.rmSync(data, { recursive: true, force: true }); } };
+}
 function ok(cond, what) { if (!cond) throw new Error(what); }
 
 // Web apps (js/byog-os-appstore.js). appFrame() is the app's own page, two frames down.
@@ -2007,6 +2022,78 @@ const tests = {
     ok(await page.evaluate(async () => { const w = window.BYOG_OS_KERNEL.webapps; await w.ready; return !w.has('web-timer') && !w.has('web-converter'); }), 'they are still here');
     ok(!errors.length, errors.join('; '));
     await ctx.close();
+  },
+  async 'Browser: addresses and searches, tabs, bookmarks, history and the simple view'() {
+    const { ctx, page, errors } = await device();
+    await ctx.route('https://good.example/**', (r) => r.fulfill({ contentType: 'text/html', body: '<title>x</title>hello' }));
+    await ctx.route(/https:\/\/(duckduckgo\.com|www\.bing\.com)\//, (r) => r.fulfill({ contentType: 'text/html', body: 'results' }));
+    await desktop(page, SITE + '/', { 'byog-os-browser-bookmarks-v1': '[{"label":"Old one","url":"https://good.example/old"}]' });
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('browser'));
+    const W = '#byog-os-win-browser ', bar = W + '.byog-os-browser-address', src = () => page.evaluate(() => { const f = [...document.querySelectorAll('#byog-os-win-browser iframe')].find((x) => !x.hidden); return f ? f.src : ''; });
+    const tabs = () => page.$$eval(W + '.byog-os-browser-tab', (l) => l.map((x) => x.textContent + (x.classList.contains('is-on') ? '*' : '')).join('|')), type = async (v) => { await page.fill(bar, v); await page.press(bar, 'Enter'); };
+    ok(await page.isVisible(W + '.byog-os-browser-tile:has-text("Old one")'), 'bookmarks from before are gone');
+    for (const [typed, want] of [['good.example/a', 'https://good.example/a'], ['two words', 'https://duckduckgo.com/?q=two%20words'], ['cats', 'https://duckduckgo.com/?q=cats'], ['1.5', 'https://duckduckgo.com/?q=1.5'], ['what is a.b?', 'https://duckduckgo.com/?q=what%20is%20a.b%3F'], ['localhost:1/x', 'http://localhost:1/x'], ['https://good.example/b?c=d#e', 'https://good.example/b?c=d#e']]) { await type(typed); ok(await src() === want, typed + ' went to ' + await src()); }
+    for (const bad of ['javascript:alert(1)', 'file:///etc/passwd', 'data:text/html,x', 'https://me:pw@good.example/']) { await type(bad); ok(await page.isVisible(W + '.byog-os-browser-notice') && await src() === 'https://good.example/b?c=d#e', bad); }
+    ok(await page.getAttribute(W + 'iframe', 'sandbox') === 'allow-scripts allow-forms');
+    await page.click(W + '[aria-label="Back"]'); ok(await src() === 'http://localhost:1/x'); await page.click(W + '[aria-label="Forward"]'); ok(await src() === 'https://good.example/b?c=d#e');
+    await page.click(W + '[aria-label="New tab"]'); await type('good.example/two'); ok(await tabs() === 'good.example|good.example*', await tabs()); ok(await src() === 'https://good.example/two');
+    await page.click(W + '[aria-label="Bookmark this page"]'); await page.fill(W + '.byog-os-dlg input', 'Second'); await page.press(W + '.byog-os-dlg input', 'Enter');
+    ok(await page.isVisible(W + '.byog-os-browser-mark:has-text("Second")')); ok(await page.isVisible(W + '[aria-label="Remove this bookmark"]'));
+    await page.click(W + '.byog-os-browser-tab >> nth=0'); ok(await src() === 'https://good.example/b?c=d#e', 'each tab keeps its page');
+    await page.click(W + '.byog-os-browser-tabclose >> nth=0'); ok(await tabs() === 'good.example*', await tabs());
+    await page.fill(bar, 'seco'); ok(await page.isVisible(W + '.byog-os-browser-hint:has-text("Second")'), 'no suggestion'); await page.press(bar, 'ArrowDown'); await page.press(bar, 'Enter'); ok(await src() === 'https://good.example/two');
+    await page.click(W + '[aria-label="Menu"]'); await page.click('#byog-os-menu >> text=Reopen closed tab'); ok((await tabs()).split('|').length === 2);
+    await page.click(W + '[aria-label="Menu"]'); await page.click('#byog-os-menu >> text="History"'); ok(await page.locator(W + '.byog-os-browser-row').count() >= 8, 'history'); await page.fill(W + '[aria-label="Search history"]', 'cats'); ok(await page.locator(W + '.byog-os-browser-row').count() === 1);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.events.emit('browser:clearHistory')); await page.evaluate(() => { localStorage.removeItem('byog-os-browser-history-v1'); window.BYOG_OS_KERNEL.events.emit('browser:clearHistory'); }); ok(await page.locator(W + '.byog-os-browser-row').count() === 0, 'cleared');
+    await page.evaluate(() => { window.BYOG_OS_KERNEL.prefs.set('browser.search', 'bing'); window.BYOG_OS_KERNEL.registry.open('browser', 'https://good.example/from-search'); }); ok(await src() === 'https://good.example/from-search'); await type('dogs'); ok(await src() === 'https://www.bing.com/search?q=dogs');
+    for (const code of ['nonsense', 'http://browser.example.com#k', 'https://browser.example.com']) { await page.click(W + '[aria-label="Menu"]'); await page.click('#byog-os-menu >> text=Connect a server'); await page.fill(W + '.byog-os-dlg input', code); await page.press(W + '.byog-os-dlg input', 'Enter'); ok(await page.isVisible(W + '.byog-os-browser-notice')); ok(await page.evaluate(() => !localStorage.getItem('byog-os-browser-server-v1')), code); }
+    ok(!errors.length, errors.join(' | ')); await ctx.close();
+  },
+  async 'Browser: a real browser on a server, seen and used from the desktop'() {
+    const { U, srv, code, done } = await browserServer((url) => url === '/two' ? '<title>Page two</title><body style="background:#0a0">' : '<title>Page one</title><body style="margin:0;background:#00f"><a href=/two style="position:absolute;left:0;top:0;width:100px;height:40px">two</a><input id=i oninput="document.title=this.value" style="position:absolute;left:0;top:50px;width:200px;height:30px"><select style="position:absolute;left:0;top:100px;width:200px;height:30px" onchange="document.title=this.value"><option>red<option>green</select><a href=/file style="position:absolute;left:0;top:150px;width:200px;height:30px">file</a><button style="position:absolute;left:0;top:200px;width:200px;height:30px" onclick="document.title=confirm(\'Sure?\')?\'yes\':\'no\'">ask</button><a href=/two target=_blank style="position:absolute;left:0;top:250px;width:100px;height:40px">new</a><input type=file onchange="this.files[0].text().then(t=>document.title=t)" style="position:absolute;left:0;top:300px;width:200px;height:30px">');
+    try {
+      const { ctx, page, errors } = await device(); await desktop(page);
+      await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('browser'));
+      const W = '#byog-os-win-browser ', bar = W + '.byog-os-browser-address', view = W + '.byog-os-browser-canvas';
+      const title = (t) => page.waitForFunction((t) => { const e = document.querySelector('#byog-os-win-browser .byog-os-browser-tab.is-on'); return e && e.textContent === t && !e.querySelector('.byog-os-browser-spin'); }, t), color = (c) => page.waitForFunction((c) => { const v = document.querySelector('#byog-os-win-browser canvas'); if (!v.width || v.hidden) return false; const p = v.getContext('2d').getImageData(v.width / 2 | 0, v.height - 20, 1, 1).data; return c.every((x, i) => Math.abs(x - p[i]) < 12); }, c);
+      const click = (y, button = 'left') => page.click(view, { position: { x: 20, y }, button });
+      const awake = async () => { for (let i = 0; i < 40; i++) { await page.hover(view, { position: { x: 20, y: i % 2 ? 24 : 20 } }); if (await page.isVisible(W + '.byog-os-browser-linkbar')) return; await page.waitForTimeout(150); } throw new Error('the page does not react to the pointer'); }; // Chromium drops clicks until a page is painted
+      await page.click(W + '[aria-label="Menu"]'); await page.click('#byog-os-menu >> text=Connect a server'); await page.fill(W + '.byog-os-dlg input', code); await page.press(W + '.byog-os-dlg input', 'Enter');
+      await page.waitForSelector(W + '>> text=Pages open on your browser server'); await page.fill(bar, U + '/'); await page.press(bar, 'Enter');
+      await title('Page one'); await color([0, 0, 255]); ok(await page.locator(W + 'iframe').count() === 0, 'no iframe is used');
+      await awake(); await click(20); await title('Page two'); await color([0, 170, 0]); ok(await page.inputValue(bar) === U + '/two', 'the address follows a link');
+      await page.click(W + '[aria-label="Back"]'); await title('Page one'); await color([0, 0, 255]); await page.hover(view, { position: { x: 300, y: 300 } }); await awake();
+      await click(65); await page.waitForTimeout(150); await page.keyboard.type('Hello W'); await title('Hello W'); for (const k of ['Backspace', 'Backspace']) await page.keyboard.press(k); await title('Hello');
+      await click(115); await page.click(W + '.byog-os-browser-option:has-text("green")'); await title('green');
+      await click(165); await page.waitForSelector(W + '.byog-os-browser-file:has-text("Saved in Downloads")'); ok(await page.evaluate(() => (window.__byogOSFS.get('/Downloads/hello.txt') || {}).data) === 'hi there', 'the download');
+      await click(215); await page.click(W + '.byog-os-dlg [data-choice="cancel"]'); await title('no');
+      await click(315); await page.click(W + '.byog-os-dlg [data-choice="os"]'); await page.click(W + '.byog-os-webapp-files button:has-text("hello.txt")'); await title('hi there');
+      await click(20, 'right'); await page.click('#byog-os-menu >> text=Open link in new tab'); await title('Page two'); ok(await page.locator(W + '.byog-os-browser-tab').count() === 2);
+      ok(await page.evaluate((u) => JSON.parse(localStorage.getItem('byog-os-browser-history-v1')).some((x) => x.url === u + '/two' && x.title === 'Page two'), U), 'history knows followed links');
+      await color([0, 170, 0]); const w = await page.evaluate(() => document.querySelector('#byog-os-win-browser canvas').width); await page.evaluate(() => { const f = document.getElementById('byog-os-win-browser'); f.style.width = '700px'; }); await page.waitForFunction((w) => { const v = document.querySelector('#byog-os-win-browser canvas').width; return v && v < w - 100; }, w);
+      await page.reload(); await page.waitForFunction(() => window.BYOG_OS_KERNEL && window.BYOG_OS_KERNEL.webapps); await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('browser')); await title('Page two'); ok(await page.locator(W + '.byog-os-browser-tab').count() === 2, 'tabs return after a reload'); await color([0, 170, 0]);
+      const other = await device(); await desktop(other.page, SITE + '/', { 'byog-os-browser-server-v1': JSON.stringify({ url: code.split('#')[0], key: code.split('#')[1] }) }); await other.page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('browser')); await other.page.waitForSelector(W + '.byog-os-browser-tab:has-text("Page two")');
+      await page.waitForSelector(W + '>> text=in another window'); await other.ctx.close(); await page.click(W + '.byog-os-browser-cover >> text=Use it here'); await color([0, 170, 0]);
+      await srv.close(); await page.waitForSelector(W + '>> text=was lost'); await page.click(W + '.byog-os-browser-cover >> text=Open in the simple view'); ok(await page.locator(W + 'iframe').count() === 1, 'the simple view is the way out');
+      ok(!errors.length, errors.join(' | ')); await ctx.close();
+    } finally { await done(); }
+  },
+  async 'Browser on a phone: tap, swipe, on-screen keyboard and light windows'() {
+    const { U, code, done } = await browserServer((url) => url === '/two' ? '<title>Page two</title>' : '<title>Page one</title><meta name=viewport content="width=device-width"><body style="margin:0;height:3000px"><a href=/two style="position:absolute;left:0;top:0;width:100px;height:40px">two</a><input oninput="document.title=this.value" style="position:absolute;left:0;top:60px;width:200px;height:30px"><script>addEventListener("scroll",()=>document.title=scrollY>50?"down":"up")</script>');
+    try {
+      const { ctx, page, errors } = await device(devices['Pixel 7']); await desktop(page, SITE + '/', { 'byog-os-browser-server-v1': JSON.stringify({ url: code.split('#')[0], key: code.split('#')[1] }), 'byog-theme': 'light' });
+      await page.evaluate((u) => window.BYOG_OS_KERNEL.registry.open('browser', u), U + '/');
+      const W = '#byog-os-win-browser ', title = (t) => page.waitForFunction((t) => { const e = document.querySelector('#byog-os-win-browser .byog-os-browser-tab.is-on'); return e && e.textContent === t && !e.querySelector('.byog-os-browser-spin'); }, t);
+      await title('Page one'); await page.waitForFunction(() => document.querySelector('#byog-os-win-browser canvas').width > 100);
+      const box = await page.locator(W + 'canvas').boundingBox(), vw = await page.evaluate(() => innerWidth); ok(box.width === vw && box.height > 300, JSON.stringify(box)); ok(await page.evaluate(() => { const v = document.querySelector('#byog-os-win-browser canvas'); return v.width / v.clientWidth; }) > 1.9, 'the picture is not sharp');
+      ok(await page.evaluate(() => [...document.querySelectorAll('#byog-os-win-browser .byog-os-browser-toolbar > *')].every((e) => { const r = e.getBoundingClientRect(); return !r.width || (r.left >= 0 && r.right <= innerWidth); })), 'the bar does not fit');
+      await page.waitForTimeout(300); await page.touchscreen.tap(box.x + 30, box.y + 75); await page.waitForFunction(() => document.activeElement.className === 'byog-os-browser-typing');
+      const kb = await ctx.newCDPSession(page); await kb.send('Input.insertText', { text: 'cat' }); await title('cat'); await page.keyboard.press('Backspace'); await title('ca');
+      await page.evaluate(() => { const t = document.activeElement; t.value = t.value.slice(0, -1); t.dispatchEvent(new InputEvent('input', { inputType: 'deleteContentBackward' })); }); await title('c');
+      const T = (type, y) => kb.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 200, y }] }); const swipe = [T('touchStart', 600)]; for (let y = 580; y >= 300; y -= 40) swipe.push(T('touchMove', y)); await Promise.all(swipe.concat(T('touchEnd'))); // all at once: a finger that waits is a long press await title('down');
+      await page.click(W + '[aria-label="Menu"]'); await page.waitForSelector('#byog-os-menu >> text=Downloads'); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT }); await page.click('#byog-os-menu >> text="New tab"'); await page.waitForSelector(W + 'h2'); if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT + '2.png' });
+      ok(!errors.length, errors.join(' | ')); await ctx.close();
+    } finally { await done(); }
   },
 };
 

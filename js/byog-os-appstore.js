@@ -343,15 +343,15 @@
   }
   function folder(id) { return apps[id].m.name.replace(/[\\/:*?"<>|]/g, ' ').replace(/^[.\s]+|[.\s]+$/g, '').replace(/\s+/g, ' ') || apps[id].m.id; }
   function dir(p) { var F = window.__byogOSFS, n = F.get(p); if (n) { if (n.type !== 'dir') throw new Error(p + ' is not a folder.'); return Promise.resolve(); } return F.mkdir(p); }
-  function pick(f, types) {
-    var F = window.__byogOSFS;
+  function pick(f, types) { // f: { win, id } for a web app, { win, name } for others
+    var F = window.__byogOSFS, who = f.name || apps[f.id].m.name;
     types = (Array.isArray(types) ? types : []).filter(function (t) { return typeof t === 'string' && /^[a-z0-9]{1,8}$/i.test(t); }).map(function (t) { return t.toLowerCase(); }).slice(0, 20);
     var all = F.all().filter(function (n) { return n.type === 'file' && !F.isTrashed(n.path) && (!types.length || types.indexOf(n.path.split('.').pop().toLowerCase()) !== -1); }).sort(function (a, b) { return (b.mtime || 0) - (a.mtime || 0); });
     return new Promise(function (done) {
       var back = h('div', 'byog-os-dlg'), card = h('div', 'byog-os-dlg-card byog-os-webapp-pick'), find = h('input', 'byog-os-input'), list = h('div', 'byog-os-webapp-files');
       function end(v) { back.remove(); done(v); }
-      card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.setAttribute('aria-label', 'Choose a file for ' + apps[f.id].m.name);
-      card.appendChild(h('h3', '', 'Choose a file for ' + apps[f.id].m.name)); find.type = 'search'; find.placeholder = 'Find a file'; find.setAttribute('aria-label', 'Find a file'); card.appendChild(find); card.appendChild(list);
+      card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'true'); card.setAttribute('aria-label', 'Choose a file for ' + who);
+      card.appendChild(h('h3', '', 'Choose a file for ' + who)); find.type = 'search'; find.placeholder = 'Find a file'; find.setAttribute('aria-label', 'Find a file'); card.appendChild(find); card.appendChild(list);
       function paint() {
         var q = find.value.trim().toLowerCase(), hits = all.filter(function (n) { return n.path.toLowerCase().indexOf(q) !== -1; });
         list.textContent = '';
@@ -493,7 +493,7 @@
   }).catch(function () {});
   OS.webapps = Object.freeze({
     ready: ready, has: has, from: function (id) { return apps[id] ? fromText(apps[id].from) : ''; }, canUpdate: function (id) { return !!apps[id] && apps[id].from.kind !== 'file'; }, folder: function (id) { return FOLDER + '/' + folder(id); },
-    install: install, remove: remove, checkUpdate: checkUpdate, askUpdate: askUpdate, update: update, clearData: clearData, problems: problems, mend: mend, market: market,
+    install: install, remove: remove, checkUpdate: checkUpdate, askUpdate: askUpdate, update: update, clearData: clearData, problems: problems, mend: mend, market: market, pickFile: function (win, name) { return pick({ win: win, name: name }); },
     stop: function () { stopped = true; frames.slice().forEach(function (f) { f.el.remove(); }); frames.length = 0; }
   });
 })();
