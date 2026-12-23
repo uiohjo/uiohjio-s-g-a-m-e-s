@@ -72,10 +72,11 @@
   function pack() { var id = P.get('icons.pack'); return packs.filter(function (p) { return p.id === id; })[0] || packs[0]; }
 
   // ===================== G3: pointers and fonts =====================
-  // Lucide icons (ISC license, see img/icons/CREDITS.md): shape, hot spot, and whether the shape is filled.
+  // Fluent UI System Icons (MIT) for the arrow and hand, Lucide (ISC) for the text cursor: see img/icons/CREDITS.md.
+  // Each has its shape, its hot spot, and whether the shape is filled.
   var SHAPES = {
-    arrow: ['<path d="M13.97 15.76a3 3 0 0 1 1.8-1.8l5.71-2.08a1 1 0 0 0-.1-1.8l-17-7a1 1 0 0 0-1.3 1.3l7 17a1 1 0 0 0 1.86-.04z"/>', '3 3, auto', 1],
-    hand: ['<path d="M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L6 14V4a2 2 0 0 1 4 0v5.5a2 2 0 0 1 4 0 2 2 0 0 1 4 0z"/>', '9 3, pointer', 1],
+    arrow: ['<path d="M7.92 2.3A1.5 1.5 0 0 0 5.5 3.48V20.5a1.5 1.5 0 0 0 2.68.93l4.19-5.3c.31-.4.79-.62 1.3-.62h6.84a1.5 1.5 0 0 0 .93-2.69z"/>', '7 3, auto', 1],
+    hand: ['<path d="M11.5 2A2.5 2.5 0 0 0 9 4.5v6.41l-1.5-.57a4.34 4.34 0 0 0-5.38 2c-.3.55-.03 1.22.51 1.46 5.67 2.45 7.46 4.67 8.2 6.28.52 1.16 1.72 2.1 3.17 1.89l3.45-.54a2.8 2.8 0 0 0 2.25-2.05l1.15-4.63a4.75 4.75 0 0 0-3.87-5.84L14 8.44V4.5A2.5 2.5 0 0 0 11.5 2"/>', '13 3, pointer', 1],
     text: ['<path d="M17 22h-1a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4h1M7 22h1a4 4 0 0 0 4-4M7 2h1a4 4 0 0 1 4 4"/>', '14 14, text', 0]
   };
   function cursor(name, fill, line) {
@@ -102,17 +103,11 @@
     serif: ['Serif', 'Georgia, Cambria, "Noto Serif", "Times New Roman", serif'],
     mono: ['Typewriter', 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace']
   };
-  var mask = ['-webkit-mask', 'mask'].map(function (k) {
-    return k + ': url("data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill-rule="evenodd" d="M4 4h16v12H4zM6 6v8h12V6zM1.5 17.5h21V20h-21z"/></svg>') + '") center / contain no-repeat;';
-  }).join(' ');
   function applyLook() {
     var p = pack(), css = '';
     body.setAttribute('data-os-icons', p.id);
     if (p.lines) {
-      css = 'body.byog-os .byog-os-svg[data-w10i][data-w10i] { background-image: none; }\nbody.byog-os .byog-os-svg[data-w10i][data-w10i] > svg { opacity: 1; }\n' +
-        // The Browser's own icon is a color picture, so it gets a plain laptop outline here.
-        'body.byog-os .byog-os-svg[data-w10i="browser"][data-w10i] { position: relative; }\nbody.byog-os .byog-os-svg[data-w10i="browser"][data-w10i] > svg { visibility: hidden; }\n' +
-        'body.byog-os .byog-os-svg[data-w10i="browser"]::before { content: ""; position: absolute; inset: 8%; background: currentColor; ' + mask + ' }\n';
+      css = 'body.byog-os .byog-os-svg[data-w10i][data-w10i] { background-image: none; }\nbody.byog-os .byog-os-svg[data-w10i][data-w10i] > svg { opacity: 1; }\n';
     } else Object.keys(p.icons || {}).forEach(function (id) {
       css += 'body.byog-os .byog-os-svg[data-w10i="' + id + '"][data-w10i] { background-image: url("' + p.icons[id] + '"); }\n';
     });

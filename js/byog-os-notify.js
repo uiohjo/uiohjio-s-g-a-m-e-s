@@ -26,8 +26,7 @@
   var HISTORY_KEY = 'byog-os-notify-history';
   var MAX_ITEMS = 100, MAX_TOASTS = 3, TOAST_MS = 4500, HIGH_TOAST_MS = 12000;
   var DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  var BELL = '<path d="M12 3a6 6 0 0 0-6 6v3.6L4.3 15.5A1 1 0 0 0 5.2 17h13.6a1 1 0 0 0 .9-1.5L18 12.6V9a6 6 0 0 0-6-6zm-2.5 15a2.5 2.5 0 0 0 5 0z"/>';
-  var BELL_OFF = BELL + '<path d="M4 3l17 18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>';
+  var BELL = OS.icons.bell, BELL_OFF = OS.icons.bellOff;
 
   P.define('notify.apps', { type: 'object', scope: 'accountSynced', default: {} });
   P.define('notify.profiles', { type: 'array', scope: 'accountSynced', default: [

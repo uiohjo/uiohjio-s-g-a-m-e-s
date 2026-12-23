@@ -67,9 +67,9 @@
     return true;
   }
 
-  var GAME_ICON = '<path d="M7 7h10a5 5 0 0 1 5 5v1.5a3.5 3.5 0 0 1-6.3 2.1L14.6 14H9.4l-1.1 1.6A3.5 3.5 0 0 1 2 13.5V12a5 5 0 0 1 5-5z"/>';
+  var GAME_ICON = window.BYOG_OS_KERNEL.icons.game;
   // Windows-style shortcut arrow badge: a small white square with a dark arrow.
-  var ARROW = '<svg class="byog-os-shortcut-arrow" viewBox="0 0 16 16" aria-hidden="true"><rect x=".5" y=".5" width="15" height="15" rx="3" fill="#f4f4f8" stroke="#3a3d4d"/><path d="M4.5 11.5l7-7M7 4.5h4.5V9" fill="none" stroke="#1b1d2a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var ARROW = '<svg class="byog-os-shortcut-arrow" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">' + window.BYOG_OS_KERNEL.icons.arrowOut + '</svg>';
 
   // ---------- Desktop icons ----------
   function makeIcon(s) {

@@ -80,9 +80,7 @@
   var tvSel = 0;
   var showDeskBtn = null;
 
-  var ICON_PIN = '<path d="M15 3l6 6-3 3-1-1-3.5 3.5V19l-2 2-3.5-3.5L3 22l4.5-5L4 13.5l2-2h4.5L14 8l-1-1 2-4z"/>';
-  var ICON_CLOSE = '<path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.4" fill="none" stroke-linecap="round"/>';
-  var ICON_PLUS = '<path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round"/>';
+  var ICON_PIN = OS.icons.pin, ICON_CLOSE = OS.icons.close, ICON_PLUS = OS.icons.plus;
 
   // ===================== Helpers =====================
   function vw() { return host ? host.vw() : (window.innerWidth || document.documentElement.clientWidth); }

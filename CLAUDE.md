@@ -23,6 +23,7 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 | Service | File |
 | --- | --- |
 | `OS.events`, `OS.prefs` | `js/byog-os-prefs.js` |
+| `OS.icons` (interface symbols; loads first) | `js/byog-os-icons.js` |
 | `OS.registry` | `js/byog-os-registry.js` |
 | `OS.keys` | `js/byog-os-keys.js` |
 | `OS.a11y` + tokens | `js/byog-os-a11y.js`, `css/byog-os-tokens.css` |
@@ -44,6 +45,7 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 - Clients from before M7 step 2 drop pref keys they do not know when they push settings; later ones pass them on. Every client drops unknown *enum values*. Add new keys instead of widening existing enums such as `theme`.
 - Light/dark/auto belongs to `js/byog-theme.js` (`window.BYOG_THEME`), shared with the classic page. `sync` sends `localStorage['byog-theme']`, so automatic mode must never write its computed value there.
 - An unset `theme` renders blue; an explicit `'pink'` renders pink. A non-empty `theme.accent` wins over both.
+- Symbols: use `OS.icons` (`js/byog-os-icons.js`), copied from Fluent UI System Icons to keep the Windows look. Never draw or generate one; copy it from that set and list it in `img/icons/CREDITS.md`. A test checks this.
 - Asset paths built at runtime in JS break in the offline file unless `offline/build.py` embeds them.
 - Wallpaper: `desktop.wallpaperMode` draws a layer over the picture. Anything that sets a picture must also set the mode to `preset`.
 - New app icons need a `[data-w10i="<app id>"]` rule in `css/byog-os-win10.css`, or they render blank.

@@ -2,9 +2,16 @@
 
 Most icons in this folder are from **Microsoft Fluent Emoji** (flat style), https://github.com/microsoft/fluentui-emoji.
 `settings_color.svg` is the 32px color "Settings" icon from **Fluent UI System Icons**, https://github.com/microsoft/fluentui-system-icons.
-Both projects are released under the MIT License, reproduced below. The files are unmodified apart from being renamed.
+Both projects are released under the MIT License, reproduced below. Files are unmodified apart from being renamed, except where noted below.
 
-`calculator.svg` and `terminal.svg` were drawn by hand for this site. No logos and no AI-generated images are used.
+From the same Fluent UI System Icons (npm package `@fluentui/svg-icons` 1.1.348), also MIT:
+
+- `calculator.svg` (calculator_24_filled) and `terminal.svg` (window_console_20_filled over square_20_filled), recolored.
+- Every interface symbol in `js/byog-os-icons.js`; the original file name is next to each one.
+- The arrow and hand pointers in `js/byog-os-studio.js` and `css/byog-os-tokens.css` (cursor_24_filled, hand_point_24_filled), recolored.
+- The sample picture `Shapes.svg` (shapes_48_filled), recolored. The sample picture `Sunset.svg` is Fluent Emoji "Sunset", enlarged.
+
+No AI-generated images are used. Do not draw new symbols by hand: copy them from a credited set and list them here.
 
 The `glossy/` folder holds the "Color" style of the same Fluent Emoji icons, under the same license.
 
@@ -40,7 +47,7 @@ page_facing_up, speaker_high_volume, star, sun, video_game, wheelchair_symbol.
 
 # Pointer credits
 
-The pointer sets in `js/byog-os-studio.js` use the paths of three **Lucide** icons (mouse-pointer-2, pointer, text-cursor),
+The text pointer in `js/byog-os-studio.js` uses the paths of the **Lucide** icon text-cursor,
 https://lucide.dev, version 1.95.0, recolored with an outline. License:
 
     ISC License

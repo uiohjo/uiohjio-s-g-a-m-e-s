@@ -396,13 +396,10 @@
   }
 
   // ===================== A3: Unified Shortcuts & Legacy Game Migration =====================
-  var SHORTCUT_ICONS = {
-    url: '<svg class="byog-os-svg" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
-    file: '<svg class="byog-os-svg" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M14 3v4h4" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>',
-    command: '<svg class="byog-os-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M7 9l3 3-3 3M12 15h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    game: '<svg class="byog-os-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="7" width="19" height="11" rx="5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10.5v4M6 12.5h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="16" cy="11.5" r="1" fill="currentColor"/><circle cx="18" cy="13.5" r="1" fill="currentColor"/></svg>',
-    app: '<svg class="byog-os-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="4" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="4" y="13" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><rect x="13" y="13" width="7" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>'
-  };
+  function shortcutIcon(kind) {
+    var name = { file: 'file', command: 'terminal', game: 'game', app: 'app' }[kind] || 'online';
+    return '<svg class="byog-os-svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">' + OS.icons[name] + '</svg>';
+  }
 
   function launchShortcut(sc) {
     if (!sc) return;
@@ -489,7 +486,7 @@
       b.setAttribute('data-shortcut-kind', sc.kind);
       b.setAttribute('role', 'listitem');
       b.setAttribute('aria-label', sc.title);
-      b.innerHTML = (SHORTCUT_ICONS[sc.kind] || SHORTCUT_ICONS.url);
+      b.innerHTML = shortcutIcon(sc.kind);
       b.appendChild(h('span', 'byog-os-icon-label', sc.title));
       b.addEventListener('dblclick', function () { launchShortcut(sc); });
       b.addEventListener('keydown', function (e) {

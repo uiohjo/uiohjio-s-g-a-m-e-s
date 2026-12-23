@@ -22,7 +22,7 @@
     if (glass) glass = glass.cloneNode(true);
     else {
       glass = document.createElement('span'); glass.className = 'byog-os-svg'; glass.setAttribute('aria-hidden', 'true');
-      glass.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg>';
+      glass.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor">' + window.BYOG_OS_KERNEL.icons.search + '</svg>';
     }
     search.appendChild(glass);
     var st = document.createElement('span');
@@ -141,7 +141,7 @@
     var closeBtn = document.createElement('button');
     closeBtn.type = 'button'; closeBtn.className = 'byog-os-w10-railbtn byog-os-w10-close';
     closeBtn.title = 'Close Start'; closeBtn.setAttribute('aria-label', 'Close Start');
-    closeBtn.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>';
+    closeBtn.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">' + window.BYOG_OS_KERNEL.icons.close + '</svg>';
     closeBtn.addEventListener('click', function () { if (!startEl.hidden) startBtn.click(); });
     rail.appendChild(closeBtn);
     rail.appendChild(userBtn);

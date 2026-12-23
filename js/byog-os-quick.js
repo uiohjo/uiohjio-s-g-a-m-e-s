@@ -19,25 +19,8 @@
   P.define('display.brightness', { type: 'number', scope: 'deviceLocal', default: 100, min: 40, max: 100 });
 
   var NIGHT_KEY = 'byog-w10-night';
-  var G = {
-    sound: '<path d="M3 9v6h4l5 4V5L7 9z"/><path d="M15 8.5a5 5 0 0 1 0 7M17.5 6a8.5 8.5 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
-    mute: '<path d="M3 9v6h4l5 4V5L7 9z"/><path d="M16 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
-    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v3m0 13v3M2.5 12h3m13 0h3M5.3 5.3l2.1 2.1m9.2 9.2l2.1 2.1m0-13.4l-2.1 2.1m-9.2 9.2l-2.1 2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
-    online: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M3.5 12h17M12 3.5c-5 5-5 12 0 17c5-5 5-12 0-17z" fill="none" stroke="currentColor" stroke-width="1.5"/>',
-    offline: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M6 18L18 6" stroke="currentColor" stroke-width="1.9"/>',
-    note: '<path d="M9 4l11-2v13.5a3.2 3.2 0 1 1-2-3V7l-7 1.3v9.2a3.2 3.2 0 1 1-2-3z"/>',
-    play: '<path d="M7 5l12 7-12 7z"/>',
-    pause: '<path d="M7 5h4v14H7zm6 0h4v14h-4z"/>',
-    prev: '<path d="M5 5h2.5v14H5zm14 0v14L8.5 12z"/>',
-    next: '<path d="M16.5 5H19v14h-2.5zM5 5l10.5 7L5 19z"/>',
-    back: '<path d="M12 5v14L3 12zm9 0v14l-9-7z"/>',
-    forward: '<path d="M3 5l9 7-9 7zm9 0l9 7-9 7z"/>'
-  };
-  function batteryGlyph() {
-    var w = Math.max(1, Math.round(battery.level * 14));
-    return '<path d="M2 7h18v10H2zm18 3h2v4h-2z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M4 9h' + w + 'v6H4z"/>' +
-      (battery.charging ? '<path d="M12.5 3.5l-5 9.5h4l-1 7.5 5.5-10h-4z" stroke="var(--os-panel)" stroke-width=".8"/>' : '');
-  }
+  var G = OS.icons;
+  function batteryGlyph() { return battery.charging ? G.batteryCharging : G['battery' + Math.round(battery.level * 10)]; }
   function h(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function btn(cls, text, label) { var b = h('button', cls, text); b.type = 'button'; if (label) b.setAttribute('aria-label', label); return b; }
   function svg(markup) { var s = h('span', 'byog-os-svg'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor">' + markup + '</svg>'; return s; }

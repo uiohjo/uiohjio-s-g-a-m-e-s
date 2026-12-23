@@ -5,8 +5,7 @@
   function registerApp(d) { var OS = window.BYOG_OS_KERNEL; if (OS && OS.registry) OS.registry.register(d); else defs.push(d); }
   var STORAGE_KEY = 'byog-os-browser-bookmarks-v1';
   var HISTORY_KEY = 'byog-os-browser-history-v1';
-  // Use the repository's credited Fluent Emoji laptop asset in the app registry icon.
-  var icon = '<image href="img/icons/laptop.svg" x="0" y="0" width="24" height="24"/>';
+  var icon = window.BYOG_OS_KERNEL.icons.browser;
   var examples = [
     { label: 'Example Domain', url: 'https://example.com' },
     { label: 'Wikipedia', url: 'https://www.wikipedia.org' },

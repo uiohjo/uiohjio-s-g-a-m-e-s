@@ -52,20 +52,21 @@
     s.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor">' + markup + '</svg>';
     return s;
   }
+  var SYM = window.BYOG_OS_KERNEL.icons;
   var ICON = {
     logo: '<circle cx="12" cy="12" r="11" fill="#c33764"/><path d="M6 9h12l-3 9H9z" fill="#fff" opacity=".92"/>',
-    pad: '<path d="M7 7h10a5 5 0 0 1 5 5v1.5a3.5 3.5 0 0 1-6.3 2.1L14.6 14H9.4l-1.1 1.6A3.5 3.5 0 0 1 2 13.5V12a5 5 0 0 1 5-5zm-.5 3v1.5H5v1.5h1.5V15H8v-1.5h1.5V12H8v-1.5zm9.5.2a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2zm2.4 2.2a1.1 1.1 0 1 0 0 2.2 1.1 1.1 0 0 0 0-2.2z"/>',
-    music: '<path d="M12 3a9 9 0 0 0-9 9v6a3 3 0 0 0 3 3h2v-8H5v-1a7 7 0 0 1 14 0v1h-3v8h2a3 3 0 0 0 3-3v-6a9 9 0 0 0-9-9z"/>',
-    user: '<circle cx="12" cy="8" r="4"/><path d="M4 20a8 8 0 0 1 16 0z"/>',
-    play: '<path d="M7 5l12 7-12 7z"/>',
-    page: '<path d="M4 4h16v4H4zm0 6h7v10H4zm9 0h7v10h-7z"/>',
-    min: '<rect x="5" y="11" width="14" height="2" rx="1"/>',
-    max: '<rect x="5.5" y="5.5" width="13" height="13" rx="1.5" fill="none" stroke="currentColor" stroke-width="2"/>',
-    close: '<path d="M6.4 5l5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4z"/>',
-    sound: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8.5a4.5 4.5 0 0 1 0 7M18.5 6a8 8 0 0 1 0 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-    mute: '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 9.5l5 5m0-5l-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
-    power: '<path d="M12 3v8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M7.1 6.6a7 7 0 1 0 9.8 0" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
-    lock: '<path d="M7 10V8a5 5 0 0 1 10 0v2h1a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1zm2 0h6V8a3 3 0 0 0-6 0z"/>'
+    pad: SYM.portal,
+    music: SYM.music,
+    user: SYM.user,
+    play: SYM.play,
+    page: SYM.page,
+    min: SYM.minimize,
+    max: SYM.maximize,
+    close: SYM.close,
+    sound: SYM.sound,
+    mute: SYM.mute,
+    power: SYM.power,
+    lock: SYM.lock
   };
 
   // ----- Classic mode: original page, plus one small button to come back to the desktop -----
@@ -444,9 +445,9 @@
   }
   function appList() { return ORDER.map(function (id) { return apps[id]; }).filter(Boolean); }
   if (OS && OS.registry && OS.registry.get('files')) { ICON.files = OS.registry.get('files').icon; ICON.settings = OS.registry.get('settings').icon; }
-  ICON.bell = '<path d="M12 3a6 6 0 0 0-6 6v3.6L4.3 15.5A1 1 0 0 0 5.2 17h13.6a1 1 0 0 0 .9-1.5L18 12.6V9a6 6 0 0 0-6-6zm-2.5 15a2.5 2.5 0 0 0 5 0z"/>';
-  ICON.tasks = '<rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/>';
-  ICON.search = '<circle cx="10.5" cy="10.5" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15 15l5 5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>';
+  ICON.bell = SYM.bell;
+  ICON.tasks = SYM.taskView;
+  ICON.search = SYM.search;
 
   // Desktop settings live in OS.prefs (backed by localStorage; sandboxed games cannot read it).
   var SET_KEY = 'byog-os-settings', ICONPOS_KEY = 'byog-os-icons', DESKPOS_KEY = 'byog-os-desktop-items';

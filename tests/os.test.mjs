@@ -4,6 +4,7 @@
 // SITE_ROOT=/path/to/checkout tests another copy of the site.
 // Nothing leaves this computer: the accounts API is the real Worker code running in this process on an
 // in-memory database, and every other outside request is blocked.
+import { execFileSync } from 'node:child_process';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -118,6 +119,27 @@ const tests = {
     ok(!errors.length, 'script errors: ' + errors.join(' | '));
     await ctx.close();
   },
+  async 'artwork: symbols come only from the credited set, one per app, and old sample pictures still count as samples'() {
+    // Allowed outside js/byog-os-icons.js: the site logo, the pointers and the sample pictures, all listed in CREDITS.md.
+    const allowed = /^\s*(logo|arrow|hand|text): |path: '\/Pictures\//;
+    const drawn = fs.readdirSync(path.join(ROOT, 'js')).filter((f) => /^byog-os/.test(f) && f !== 'byog-os-icons.js')
+      .flatMap((f) => fs.readFileSync(path.join(ROOT, 'js', f), 'utf8').split('\n').filter((l) => /<(path|circle|rect|ellipse|polygon) [a-z]/.test(l) && !allowed.test(l)).map((l) => f + ': ' + l.trim().slice(0, 80)));
+    assert.deepEqual(drawn, []);
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    const out = await page.evaluate(() => {
+      const icons = window.BYOG_OS_KERNEL.registry.list().map((a) => a.icon);
+      const old = "%3Csvg%20xmlns%3D%22";
+      const FS = window.__byogOSFS;
+      return { dup: icons.filter((x, i) => !x || icons.indexOf(x) !== i).length, now: FS.isSeed(FS.get('/Pictures/Sunset.svg')), edited: FS.isSeed({ path: '/Pictures/Sunset.svg', type: 'file', mime: 'image/svg+xml', data: old }) };
+    });
+    assert.deepEqual(out, { dup: 0, now: true, edited: false });
+    const before = execFileSync('git', ['show', 'a8f5b22:js/byog-os-apps.js'], { cwd: ROOT, encoding: 'utf8' });
+    const svg = before.match(/Shapes\.svg'.*?svgData\('([^']+)'\)/)[1];
+    assert.equal(await page.evaluate((s) => window.__byogOSFS.isSeed({ path: '/Pictures/Shapes.svg', type: 'file', mime: 'image/svg+xml', data: 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s) }), svg), true);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  },
   async 'every file the page and service worker list exists'() {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
     const refs = [...html.matchAll(/(?:src|href)="((?:js|css|img)\/[^"]+)"/g), ...sw.matchAll(/'((?:js|css|img|sfx)\/[^']+\.\w+)'/g)].map((m) => m[1]);
@@ -130,7 +152,7 @@ const tests = {
   async 'offline file holds the current desktop scripts'() {
     const built = fs.readFileSync(fileURLToPath(OFFLINE), 'utf8');
     const stale = [...fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/src="(js\/byog-os[^"]+)"/g)].map((m) => m[1])
-      .filter((f) => f !== 'js/byog-os-browser.js' && !fs.readFileSync(path.join(ROOT, f), 'utf8').split(/'img\/icons\/glossy\/[^']+'/).every((part) => built.includes(part)));
+      .filter((f) => !fs.readFileSync(path.join(ROOT, f), 'utf8').split(/'img\/icons\/glossy\/[^']+'/).every((part) => built.includes(part)));
     ok(!stale.length, 'rebuild it, out of date: ' + stale.join(', '));
   },
 

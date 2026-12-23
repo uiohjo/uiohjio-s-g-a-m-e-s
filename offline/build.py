@@ -64,8 +64,6 @@ def safe_js(js):
 def js_rep(m):
     src = m.group(1)
     js = rd(src)
-    if src == 'js/byog-os-browser.js':
-        js = js.replace('img/icons/laptop.svg', data_uri('img/icons/laptop.svg'))
     if src == 'js/byog-offline.js':
         js = "/* offline build: service worker not used from file:// */\n"
     if src == 'js/byog-wallpapers.js':
