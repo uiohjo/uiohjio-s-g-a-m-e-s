@@ -1577,6 +1577,7 @@
     frame.appendChild(grip);
     add(frame);
     app.frame = frame; app.body = winBody;
+    if (OS && OS.themes) OS.themes.applyWindow(frame);
 
     bMin.addEventListener('click', function () { minimize(app); });
     bMax.addEventListener('click', function () { toggleMax(app); });

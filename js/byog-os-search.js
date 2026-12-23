@@ -1027,6 +1027,8 @@
     [
       { id: 'appearance', title: 'Appearance & Wallpapers', section: 'Appearance', keywords: 'theme dark light automatic accent colors title bar transparency blur animation wallpaper slideshow solid gradient photo' },
       { id: 'desktop', title: 'Desktop Icons, Widgets & Layouts', section: 'Desktop', keywords: 'icons size hide show auto-arrange widgets sticky notes layouts profiles' },
+      { id: 'looks', title: 'Themes & Appearance Profiles', section: 'Themes and profiles', keywords: 'theme pack import export share switch look save' },
+      { id: 'applook', title: 'App Appearance', section: 'App appearance', keywords: 'program window own theme dark light accent color' },
       { id: 'icons', title: 'Icons, Pointer & Font', section: 'Icons, pointer and font', keywords: 'icon pack cursor mouse typeface size scale' },
       { id: 'lock', title: 'Lock Screen Picture', section: 'Lock screen', keywords: 'wallpaper background sign in' },
       { id: 'startup', title: 'Startup & Fast Boot', section: 'Startup', keywords: 'boot animation splash skip quick' },

@@ -1,9 +1,10 @@
 /*
- * Uiohjo OS — Theme Engine (Milestone 7, Stream B: G1, G2, G5).
+ * Uiohjo OS — Theme Engine (Milestone 7, Stream B: G1, G2, G5, and the per-app part of G9).
  *
  * Exposes window.BYOG_OS_KERNEL.themes (OS.themes):
  *   list() / current() / setPreset(id) / setAccent('#rrggbb') / setWindowColor('' | 'accent' | '#rrggbb')
  *   mode() / setMode('light' | 'dark' | 'auto') / setTransparency(on) / apply() / contrast(a, b)
+ *   setApp(id, { mode, accent }) / cleanApps(o) / applyWindow(frame): one program's own theme and accent
  *
  * Light, dark and automatic belong to js/byog-theme.js, so the classic page and the desktop always agree.
  * Here every color becomes a CSS variable on <body>; css/byog-os-themes.css hands them to each surface.
@@ -22,6 +23,7 @@
   P.define('theme.auto', { type: 'boolean', scope: 'accountSynced', default: false });
   P.define('theme.accent', { type: 'string', scope: 'accountSynced', default: '', validate: function (v) { return v === '' || HEX.test(v); } });
   P.define('theme.window', { type: 'string', scope: 'accountSynced', default: '', validate: function (v) { return v === '' || v === 'accent' || HEX.test(v); } });
+  P.define('theme.apps', { type: 'object', scope: 'accountSynced', default: {} }); // { app id: { mode: 'light' | 'dark', accent: '#rrggbb' } }
   P.define('fx.transparency', { type: 'boolean', scope: 'deviceLocal', default: true }); // blur costs battery, so per device
 
   var LIST = [
@@ -52,10 +54,11 @@
 
   // ===================== Accent and window colors (G2) =====================
   function preset(id) { return LIST.filter(function (t) { return t.id === id; })[0]; }
+  function custom(c) { return { id: 'custom', label: 'Custom', accent: c, soft: mix(c, '#ffffff', 0.55), a: rgb(mix(c, '#000000', 0.25)).join(), b: rgb(mix(c, '#000000', 0.55)).join() }; }
   function current() {
     var own = P.get('theme.accent').toLowerCase();
     if (own === BLUE) return LIST[0];
-    if (HEX.test(own)) return { id: 'custom', label: 'Custom', accent: own, soft: mix(own, '#ffffff', 0.55), a: rgb(mix(own, '#000000', 0.25)).join(), b: rgb(mix(own, '#000000', 0.55)).join() };
+    if (HEX.test(own)) return custom(own);
     // An unset theme is the blue default; an explicit 'pink' is pink.
     return preset(P.exportSynced().theme) || LIST[0];
   }
@@ -82,6 +85,33 @@
   function setTransparency(on) { P.set('fx.transparency', !!on); }
 
   var VARS = ['--os-accent', '--os-rgb', '--os-soft', '--os-line', '--os-ga', '--os-gb', '--os-accent-d', '--os-accent-l', '--os-on-accent', '--os-away', '--os-titlebar', '--os-on-titlebar'];
+  function colorsOf(t, win) {
+    var on = textOn(t.accent), bar = win === 'accent' ? t.accent : win;
+    return [t.accent, rgb(t.accent).join(), t.soft, 'rgba(' + rgb(t.accent).join() + ',' + (t.id === 'blue' ? '.55' : '.45') + ')', t.a, t.b,
+      readable(t.accent, '#30323c', '#ffffff'), readable(t.accent, '#dcdcdc', '#000000'), on, on === '#ffffff' ? '#000000' : '#ffffff', bar, bar ? textOn(bar) : ''];
+  }
+  function setVars(style, vals) { VARS.forEach(function (v, i) { if (vals && vals[i]) style.setProperty(v, vals[i]); else style.removeProperty(v); }); }
+
+  // ===================== One program's own look (G9) =====================
+  function cleanApps(o) {
+    var out = {};
+    Object.keys(o || {}).sort().slice(0, 60).forEach(function (id) {
+      var v = o[id], c = {};
+      if (!/^[a-z0-9-]{1,40}$/.test(id) || !v || id === 'portal' || id === 'music') return; // those two follow the site
+      if (v.mode === 'light' || v.mode === 'dark') c.mode = v.mode;
+      if (HEX.test(v.accent)) c.accent = v.accent.toLowerCase();
+      if (c.mode || c.accent) out[id] = c;
+    });
+    return out;
+  }
+  function setApp(id, v) { var all = P.get('theme.apps'); all[id] = v; return P.set('theme.apps', cleanApps(all)); }
+  function applyWindow(frame, apps) {
+    var v = (apps || cleanApps(P.get('theme.apps')))[frame.getAttribute('data-app-id')] || {}, hc = P.get('a11y.highContrast');
+    if (v.mode && !hc) frame.setAttribute('data-theme', v.mode); else frame.removeAttribute('data-theme');
+    frame.toggleAttribute('data-accent', !!v.accent && !hc);
+    setVars(frame.style, v.accent && !hc ? colorsOf(custom(v.accent), P.get('theme.window')) : null);
+  }
+
   function apply() {
     var body = document.body;
     if (!body) return;
@@ -90,13 +120,9 @@
     body.classList.toggle('byog-os-themed', t.id !== 'blue' && t.id !== 'pink');
     body.setAttribute('data-os-glass', glass() ? 'on' : 'off');
     // High contrast has its own fixed colors, and inline values would beat them.
-    if (hc) VARS.forEach(function (v) { s.removeProperty(v); });
-    else {
-      var on = textOn(t.accent), bar = win === 'accent' ? t.accent : win;
-      var vals = [t.accent, rgb(t.accent).join(), t.soft, 'rgba(' + rgb(t.accent).join() + ',' + (t.id === 'blue' ? '.55' : '.45') + ')', t.a, t.b,
-        readable(t.accent, '#30323c', '#ffffff'), readable(t.accent, '#dcdcdc', '#000000'), on, on === '#ffffff' ? '#000000' : '#ffffff', bar, bar ? textOn(bar) : ''];
-      VARS.forEach(function (v, i) { if (vals[i]) s.setProperty(v, vals[i]); else s.removeProperty(v); });
-    }
+    setVars(s, hc ? null : colorsOf(t, win));
+    var apps = cleanApps(P.get('theme.apps'));
+    Array.prototype.forEach.call(document.querySelectorAll('.byog-os-win[data-app-id]'), function (f) { applyWindow(f, apps); });
     if (win && !hc) body.setAttribute('data-os-titlebar', ''); else body.removeAttribute('data-os-titlebar');
   }
 
@@ -155,6 +181,7 @@
 
   OS.themes = Object.freeze({
     list: function () { return LIST.slice(); }, current: current, setPreset: setPreset, setAccent: setAccent, setWindowColor: setWindowColor,
-    mode: mode, setMode: setMode, setTransparency: setTransparency, apply: apply, contrast: contrast, settingsUI: settingsUI
+    mode: mode, setMode: setMode, setTransparency: setTransparency, apply: apply, contrast: contrast,
+    setApp: setApp, cleanApps: cleanApps, applyWindow: applyWindow, settingsUI: settingsUI
   });
 })();

@@ -350,7 +350,7 @@
   // ---------- Settings: home grid of categories, each with a left nav and a back arrow ----------
   var CATS = [
     { id: 'system', t: 'System', d: 'Sound, notifications, desktop, shortcuts', secs: ['Sound', 'Notifications', 'Focus modes', 'Desktop', 'Keyboard shortcuts'] },
-    { id: 'personalization', t: 'Personalization', d: 'Theme, background, icons, taskbar', secs: ['Appearance', 'Icons, pointer and font', 'Lock screen', 'Startup', 'Dock & Launcher'] },
+    { id: 'personalization', t: 'Personalization', d: 'Theme, background, icons, taskbar', secs: ['Appearance', 'Themes and profiles', 'App appearance', 'Icons, pointer and font', 'Lock screen', 'Startup', 'Dock & Launcher'] },
     { id: 'accessibility', t: 'Accessibility', d: 'High contrast, scaling, motion, pointer', secs: ['Accessibility'] },
     { id: 'accounts', t: 'Accounts', d: 'Your account, back up settings', secs: ['Your account', 'Back up desktop settings'] },
     { id: 'time', t: 'Time & language', d: 'Clock, date format', secs: ['Clock'] },

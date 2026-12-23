@@ -718,6 +718,10 @@
     var k = kind(n);
     if (k === 'dir') A.open('files', { path: n.path });
     else if (k === 'image' || isVideo(n)) A.open('photos', { path: n.path });
+    else if (/\.theme\.json$/i.test(n.path) && how !== 'edit') {
+      A.open('settings', 'Themes and profiles');
+      window.BYOG_OS_KERNEL.looks.offer(/^data:/.test(n.data) ? atob(n.data.slice(n.data.indexOf(',') + 1)) : n.data);
+    }
     else if (ext(n.path) === 'ics' || n.mime === 'text/calendar') A.open('calendar', { path: n.path });
     else if (k === 'game' && how !== 'edit') playNode(n);
     else if (k === 'text' || k === 'game') A.open('editor', { path: n.path });
@@ -1830,6 +1834,7 @@
       });
       s1.appendChild(up); s1.appendChild(upIn);
       window.BYOG_OS_KERNEL.studio.settingsUI({ section: section, radios: radios, check: check, syncers: syncers, api: api, fs: FS, fail: function (e) { fail(app, e); }, readFile: readFile, uniqueName: uniqueName, max: MAX_FILE });
+      window.BYOG_OS_KERNEL.looks.settingsUI({ section: section, syncers: syncers, app: app, fail: function (e) { fail(app, e); } });
       var s2 = section('Sound');
       s2.appendChild(el('p', 'byog-os-set-note', 'Volume of desktop sounds and audio files on this device. Games and Spotify have their own.'));
       s2.appendChild(window.BYOG_OS_KERNEL.quick.volumeRow('byog-os-set-volume'));
@@ -2055,7 +2060,7 @@
       var bEx = button('byog-os-btn byog-os-btn--ghost', 'Export settings'), bIm = button('byog-os-btn byog-os-btn--ghost', 'Import settings');
       bEx.id = 'byog-os-set-export'; bIm.id = 'byog-os-set-import';
       var imIn = el('input'); imIn.type = 'file'; imIn.accept = '.json,application/json'; imIn.hidden = true;
-      var KEYS = ['theme', 'theme.accent', 'theme.window', 'theme.auto', 'wall', 'clock24', 'widget', 'dnd', 'icons.pack', 'pointer.pack', 'font.family', 'lock.wallpaper', 'boot.style', 'sound.pack'];
+      var KEYS = ['theme', 'theme.accent', 'theme.window', 'theme.auto', 'wall', 'clock24', 'widget', 'dnd', 'icons.pack', 'pointer.pack', 'font.family', 'lock.wallpaper', 'boot.style', 'sound.pack', 'theme.apps', 'theme.profiles'];
       bEx.addEventListener('click', function () {
         var o = { app: 'uiohjo-os-desktop', version: 1, sfx: api.sfxOn() };
         KEYS.forEach(function (k) { var v = api.get(k); if (v !== undefined) o[k] = v; });
@@ -2070,6 +2075,8 @@
           if (!o || o.app !== 'uiohjo-os-desktop') throw new Error('That isn’t a desktop settings file.');
           if (typeof o.theme === 'string') themes.setPreset(o.theme);
           ['theme.accent', 'theme.window', 'icons.pack', 'pointer.pack', 'font.family', 'lock.wallpaper', 'boot.style', 'sound.pack'].forEach(function (k) { if (typeof o[k] === 'string') api.set(k, o[k]); }); // bad colors are refused
+          if (o['theme.apps']) api.set('theme.apps', themes.cleanApps(o['theme.apps']));
+          if (Array.isArray(o['theme.profiles'])) api.set('theme.profiles', o['theme.profiles']); // checked whenever it is read
           if (typeof o.wall === 'string' && (o.wall !== 'photo' || FS.get(api.get('wallPath', ''))) && (o.wall === 'photo' || api.walls.some(function (x) { return x.id === o.wall; }))) api.set('wall', o.wall);
           ['clock24', 'widget', 'dnd', 'theme.auto'].forEach(function (k) { if (typeof o[k] === 'boolean') api.set(k, o[k]); });
           if (typeof o.sfx === 'boolean') api.setSfx(o.sfx);

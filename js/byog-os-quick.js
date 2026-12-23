@@ -211,6 +211,8 @@
       grid.appendChild(b);
     });
     panel.appendChild(grid);
+    ui.looks = h('div', 'byog-os-quick-looks'); ui.looks.setAttribute('role', 'group'); ui.looks.setAttribute('aria-label', 'Appearance profiles');
+    panel.appendChild(ui.looks);
     ui.net = line('is-net'); panel.appendChild(ui.net.row);
     ui.bat = line('is-battery'); panel.appendChild(ui.bat.row);
     host.flyouts.push({ el: panel, btn: button, hide: hide });
@@ -247,6 +249,7 @@
       if (!t.action) t.el.setAttribute('aria-pressed', String(on));
       t.subEl.textContent = t.sub && t.sub() || (on ? 'On' : 'Off');
     });
+    OS.looks.quickUI(ui.looks);
     setGlyph(ui.net.icon, online ? G.online : G.offline);
     ui.net.text.textContent = online ? 'Connected to a network' : 'Offline. Games and files on this device still work.';
     ui.bat.row.hidden = !battery;
@@ -295,7 +298,7 @@
     button.addEventListener('click', function () { if (isOpen()) hide(); else show(); });
     ['sound.volume', 'sound.muted'].forEach(function (k) { P.watch(k, applyVolume); });
     P.watch('display.brightness', applyBrightness);
-    ['dnd', 'theme.auto'].forEach(function (k) { P.watch(k, paint); });
+    P.watch('*', function () { if (isOpen()) paint(); });
     OS.events.on('sound:effects', paint);
     OS.events.on('capture:changed', paint);
     ['online', 'offline', 'byog:theme'].forEach(function (t) { window.addEventListener(t, paint); });

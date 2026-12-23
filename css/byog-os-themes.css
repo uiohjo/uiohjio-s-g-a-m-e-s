@@ -18,7 +18,9 @@ body.byog-os {
 body.byog-os.byog-a11y-hc { --os-accent-d: #ffeb3b; --os-on-accent: #000; --os-rgb: 255,235,59; --os-panel-strong: #000; --os-focus-color: #00e5ff; }
 
 /* ---------- G1: every window, menu and panel follows the light theme ---------- */
-html.byog-light body.byog-os:not(.byog-a11y-hc) :is(.byog-os-win, .byog-os-dock, .byog-os-start, .byog-os-flyout, .byog-os-menu,
+/* A program can have its own theme (data-theme on its window), whatever the desktop uses. */
+body.byog-os:not(.byog-a11y-hc) .byog-os-win[data-theme="light"],
+html.byog-light body.byog-os:not(.byog-a11y-hc) :is(.byog-os-win:not(:where([data-theme="dark"])), .byog-os-dock, .byog-os-start, .byog-os-flyout, .byog-os-menu,
   .byog-os-ntoasts, .byog-a11y-dialog, .byog-os-search-modal, .byog-os-alttab-panel, .byog-os-dock-preview, .byog-os-snap-picker) {
   --os-ink: 0,0,0;
   --os-bg: #fff;
@@ -34,6 +36,7 @@ html.byog-light body.byog-os:not(.byog-a11y-hc) :is(.byog-os-win, .byog-os-dock,
   --os-scheme: light;
 }
 /* The terminal and the picture viewer are dark in both themes. */
+body.byog-os:not(.byog-a11y-hc) .byog-os-win[data-theme="light"] :is(.byog-os-term, .byog-os-photos-view),
 html.byog-light body.byog-os:not(.byog-a11y-hc) :is(.byog-os-term, .byog-os-photos-view) {
   --os-ink: 255,255,255;
   --os-text: #eef0f7;
@@ -41,6 +44,11 @@ html.byog-light body.byog-os:not(.byog-a11y-hc) :is(.byog-os-term, .byog-os-phot
   --os-accent-ink: var(--os-accent-d);
   --os-focus-color: var(--os-accent-ink);
 }
+
+/* Colors worked out on <body> are inherited as results, so a window with its own look works them out again. */
+body.byog-os .byog-os-win:is([data-theme="dark"], [data-accent]) { --os-accent-ink: var(--os-accent-d); --os-focus-color: var(--os-accent-ink); }
+body.byog-os .byog-os-win[data-theme] { --w10-text: #fff; --w10-muted: rgba(var(--os-ink), .65); --w10-hover: rgba(var(--os-ink), .1); --w10-border: #4a4a4a; --w10-panel: #1f1f1f; --w10-rail: #171717; color: var(--os-text); }
+body.byog-os .byog-os-win[data-theme="light"] { --w10-text: #1a1a1a; --w10-border: #a6a6a6; --w10-panel: #f2f2f2; --w10-rail: #e6e6e6; }
 
 /* ---------- G2: accent and window colors ---------- */
 body.byog-os .byog-os-btn:not(.byog-os-btn--ghost):not(.byog-os-btn--danger) { background: var(--os-accent); color: var(--os-on-accent); }
@@ -66,3 +74,24 @@ html.byog-light body.byog-os[data-os-glass="off"]:not(.byog-a11y-hc) :is(.byog-o
 body.byog-os[data-os-glass="off"] > :not(.site), body.byog-os[data-os-glass="off"] > :not(.site) * { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
 /* The site's closed music panel waits just off screen; its shadow must not fall on the desktop. */
 body.byog-os #sp-panel:not(.is-open) { box-shadow: none; }
+
+/* ---------- G9, G10: profiles in Settings and quick settings (js/byog-os-looks.js) ---------- */
+body.byog-os .byog-os-looks { list-style: none; margin: 0 0 12px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+body.byog-os .byog-os-looks ~ .byog-os-set-row { display: flex; flex-wrap: wrap; gap: 8px; }
+body.byog-os .byog-os-look { min-width: 0; display: flex; flex-direction: column; background: rgba(var(--os-ink), .06); border: 2px solid transparent; }
+body.byog-os .byog-os-look.is-on { border-color: var(--os-accent-ink); }
+body.byog-os .byog-os-look-use { display: block; width: 100%; padding: 0 0 6px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+body.byog-os .byog-os-look-use:hover { background: rgba(var(--os-ink), .08); }
+body.byog-os .byog-os-look-use > :is(strong, .byog-os-look-state) { display: block; margin: 6px 10px 0; font-size: .88rem; overflow-wrap: anywhere; }
+body.byog-os .byog-os-look-use > .byog-os-look-state { margin-top: 1px; font-size: .78rem; color: var(--os-muted); }
+body.byog-os .byog-os-look-pic { display: block; position: relative; height: 96px; overflow: hidden; background: #1b2a3f center / cover; }
+body.byog-os .byog-os-look-win { position: absolute; left: 14%; top: 24%; width: 46%; height: 52%; background: #1f1f1f; border-top: 9px solid var(--look); box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+body.byog-os .byog-os-look-win.is-light { background: #f3f3f3; }
+body.byog-os .byog-os-look-acts { display: flex; flex-wrap: wrap; gap: 0 4px; margin-top: auto; padding: 0 4px 4px; }
+body.byog-os .byog-os-look-acts button { min-height: 30px; padding: 2px 6px; font-size: .8rem; }
+body.byog-os :is(#byog-os-looks-back, #byog-os-app-reset)[hidden] { display: none; }
+body.byog-os .byog-os-settings select.byog-a11y-select[id^="byog-os-app-"] { display: block; max-width: 280px; }
+body.byog-os .byog-os-quick-looks { display: flex; flex-wrap: wrap; gap: 4px; max-height: 108px; overflow-y: auto; margin: 0 0 8px; }
+body.byog-os .byog-os-quick-look { max-width: 100%; min-height: 32px; padding: 0 12px; border: 0; background: rgba(var(--os-ink), .1); color: inherit; font: inherit; font-size: .82rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+body.byog-os .byog-os-quick-look:hover { background: rgba(var(--os-ink), .18); }
+body.byog-os .byog-os-quick-look[aria-pressed="true"] { background: var(--os-accent); color: var(--os-on-accent); }

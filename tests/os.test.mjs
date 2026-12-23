@@ -1145,6 +1145,167 @@ const tests = {
     ok(!errors.length, errors.join('; '));
     await ctx.close();
   },
+  async 'looks: save, switch in one click, change, go back, rename and delete'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Themes and profiles'));
+    const saveAs = async (n) => { await page.click('#byog-os-looks-save'); await page.fill('.byog-os-dlg input', n); await page.click('.byog-os-dlg [data-choice="ok"]'); };
+    const look = () => page.evaluate(() => { const O = window.BYOG_OS_KERNEL, P = O.prefs; return [O.themes.mode(), O.themes.current().id, P.get('desktop.wallpaperMode'), P.get('desktop.wallpaperPreset'), P.get('icons.pack'), P.get('dock.style')].join(); });
+    const card = (n) => page.locator('.byog-os-look').filter({ has: page.locator('strong', { hasText: new RegExp('^' + n.replace(/[()]/g, '\\$&') + '$') }) });
+    await saveAs('Day');
+    const day = await look();
+    await page.evaluate(() => { const O = window.BYOG_OS_KERNEL, P = O.prefs; O.themes.setMode('light'); O.themes.setAccent('#c2410c'); P.set('desktop.wallpaperMode', 'solid'); P.set('icons.pack', 'line'); P.set('dock.style', 'floating'); });
+    ok(/changed since/.test(await card('Day').textContent()), 'a change is not shown');
+    await saveAs('day');
+    ok(await card('day (2)').count() === 1, 'two profiles share a name');
+    const two = await look();
+    await page.click('#byog-os-quick-btn');
+    await page.click('.byog-os-quick-look >> nth=0');
+    ok(await look() === day && await page.getAttribute('.byog-os-quick-look >> nth=0', 'aria-pressed') === 'true', 'quick settings: ' + await look());
+    await page.evaluate(() => window.BYOG_OS_KERNEL.quick.hide());
+    await page.click('#byog-os-looks-back');
+    ok(await look() === two, 'go back: ' + await look());
+    await page.keyboard.press('Alt+Shift+Y');
+    ok(await look() === day, 'shortcut: ' + await look());
+    await page.evaluate(() => window.BYOG_OS_KERNEL.prefs.set('font.family', 'serif'));
+    await card('Day').locator('[data-do="update"]').click();
+    await card('Day').locator('[data-do="rename"]').click();
+    await page.fill('.byog-os-dlg input', '<b>Sunday</b>'); await page.click('.byog-os-dlg [data-choice="ok"]');
+    await page.reload({ waitUntil: 'domcontentloaded' }); await ready(page);
+    const kept = await page.evaluate(() => { const L = window.BYOG_OS_KERNEL.looks, p = L.profiles()[0]; return [p.name, p.look.font, L.state().id === p.id, L.state().changed].join(); });
+    ok(kept === '<b>Sunday</b>,serif,true,false', kept);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Themes and profiles'));
+    await card('<b>Sunday</b>').locator('[data-do="delete"]').click(); await page.click('.byog-os-dlg [data-choice="delete"]');
+    ok(await page.locator('.byog-os-look').count() === 1 && await page.evaluate(() => window.BYOG_OS_KERNEL.prefs.get('font.family')) === 'serif', 'delete changed the desktop');
+    const full = await page.evaluate(() => { const L = window.BYOG_OS_KERNEL.looks; try { for (let i = 0; i < 30; i++) L.save('x'); } catch (e) { return L.profiles().length + e.message; } });
+    ok(/^20You can keep/.test(full), full);
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
+  async 'looks: one program can have its own theme and accent'() {
+    const { ctx, page, errors } = await device();
+    await desktop(page);
+    await page.evaluate(() => { const R = window.BYOG_OS_KERNEL.registry; R.open('calculator'); R.open('settings', 'App appearance'); });
+    await page.selectOption('#byog-os-app-pick', 'calculator'); await page.selectOption('#byog-os-app-mode', 'light');
+    await page.check('#byog-os-app-own'); await page.fill('#byog-os-app-color', '#c2410c');
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('editor'));
+    const seen = () => page.evaluate(() => ['calculator', 'settings', 'editor'].map((id) => { const w = document.querySelector('.byog-os-win[data-app-id="' + id + '"]'), c = getComputedStyle(w); return (getComputedStyle(w.querySelector('.byog-os-titlebar')).backgroundColor.match(/\d+/g)[0] > 128 ? 'light ' : 'dark ') + c.getPropertyValue('--os-accent').trim(); }).join());
+    ok(await seen() === 'light #c2410c,dark #0078d7,dark #0078d7', await seen());
+    await page.reload({ waitUntil: 'domcontentloaded' }); await ready(page);
+    await page.evaluate(() => { const R = window.BYOG_OS_KERNEL.registry; R.open('calculator'); R.open('editor'); R.open('settings', 'App appearance'); });
+    ok(await seen() === 'light #c2410c,dark #0078d7,dark #0078d7', 'after a reload: ' + await seen());
+    await page.evaluate(() => window.BYOG_OS_KERNEL.prefs.set('a11y.highContrast', true));
+    ok(/^dark #ffeb3b/i.test(await seen()), 'high contrast must win: ' + await seen());
+    await page.evaluate(() => window.BYOG_OS_KERNEL.prefs.set('a11y.highContrast', false));
+    await page.click('#byog-os-app-reset');
+    ok(await seen() === 'dark #0078d7,dark #0078d7,dark #0078d7', 'reset: ' + await seen());
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
+  async 'looks: a theme file carries its own pictures to another browser, also offline'() {
+    const a = await device(), b = await device();
+    await desktop(a.page); await desktop(b.page, OFFLINE);
+    const text = await a.page.evaluate(async () => {
+      const O = window.BYOG_OS_KERNEL, F = window.__byogOSFS, P = O.prefs;
+      await new Promise((r) => F.ready(r));
+      const pic = (w) => { const c = document.createElement('canvas'); c.width = w; c.height = 20; c.getContext('2d').fillRect(0, 0, w, 20); return c.toDataURL(); };
+      const n = await F.create('/Pictures/mine.png', pic(37), 'image/png');
+      P.set('lock.wallpaper', 'file:' + n.id);
+      const s = F.get('/Pictures/Sunset.svg'); // not stored as base64
+      window.__byogOSDesk.setWallImage(s.data); P.set('wallPath', s.path); P.set('wall', 'photo');
+      O.themes.setMode('light'); O.themes.setPreset('violet'); O.themes.setApp('editor', { mode: 'dark' }); P.set('dock.position', 'left');
+      return O.looks.exportPack(O.looks.save('My theme').id);
+    });
+    ok(!/file:/.test(text) && /"wall": \{\s*"name": "Sunset.svg"/.test(text), 'file: ' + text.slice(0, 900));
+    await b.page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Themes and profiles'));
+    await b.page.setInputFiles('#byog-os-looks-file', { name: 'x.theme.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+    ok(/colors, wallpaper, lock screen/.test(await b.page.textContent('.byog-os-dlg')), 'what it holds: ' + await b.page.textContent('.byog-os-dlg'));
+    const count = () => b.page.evaluate(() => window.__byogOSFS.list('/Pictures').length + ',' + window.BYOG_OS_KERNEL.looks.profiles().length);
+    const before = await count();
+    await b.page.click('.byog-os-dlg [data-choice="cancel"]');
+    ok(await count() === before, 'cancel still added something');
+    // The same file, opened from Files this time.
+    await b.page.evaluate(async (t) => { const F = window.__byogOSFS; await F.write('/Documents/x.theme.json', t); F.openNode('/Documents/x.theme.json'); }, text);
+    await b.page.click('.byog-os-dlg [data-choice="use"]');
+    await b.page.waitForFunction(() => window.BYOG_OS_KERNEL.prefs.get('dock.position') === 'left');
+    const got = await b.page.evaluate(async () => {
+      const O = window.BYOG_OS_KERNEL, P = O.prefs, F = window.__byogOSFS, lock = F.getById(P.get('lock.wallpaper').slice(5)), i = new Image();
+      i.src = lock.data; await i.decode();
+      return [O.themes.mode(), O.themes.current().id, P.get('wall'), /^\/Pictures\/Sunset/.test(P.get('wallPath')), i.naturalWidth, P.get('theme.apps').editor.mode, O.looks.state().changed].join();
+    });
+    ok(got === 'light,violet,photo,true,37,dark,false', got);
+    ok(/^url\("data:image\/svg/.test(await deskImage(b.page)), 'the wallpaper does not show');
+    // A deleted picture: everything else still applies, and the visitor is told.
+    const gone = await b.page.evaluate(async () => {
+      const O = window.BYOG_OS_KERNEL, F = window.__byogOSFS, id = O.looks.profiles()[0].id;
+      O.looks.undo(); await F.remove(F.getById(O.looks.profiles()[0].look.wall.file.slice(5)).path);
+      O.looks.use(id);
+      return [O.themes.current().id, O.prefs.get('wall'), O.notify.list({ appId: 'settings' }).some((n) => /picture/.test(n.body))].join();
+    });
+    ok(gone === 'violet,glow,true', 'missing picture: ' + gone);
+    ok(!a.errors.length && !b.errors.length, a.errors.concat(b.errors).join('; '));
+    await a.ctx.close(); await b.ctx.close();
+  },
+  async 'looks: a hostile theme file can only set known, safe values'() {
+    const { ctx, page, errors } = await device();
+    const asked = []; page.on('request', (r) => { if (/evil/.test(r.url())) asked.push(r.url()); });
+    await desktop(page);
+    const out = await page.evaluate(async () => {
+      const O = window.BYOG_OS_KERNEL, L = O.looks, before = JSON.stringify(O.prefs.exportSynced()), res = [];
+      const pack = (look, more) => JSON.stringify({ app: 'uiohjo-os-theme', version: 1, name: '<img src=x onerror=hacked=1>\u202e' + 'n'.repeat(90), look, ...more });
+      for (const css of ['url(https://evil.example/a)', 'linear-gradient(red, blue), url(https://evil.example/b)', 'linear-gradient(red,blue);color:red', 'linear-gradient(image-set("//evil.example/c" 1x), red)', 'linear-gradient(red, URL(evil))'])
+        try { res.push(JSON.stringify(L.readPack(pack({ wall: { type: 'gradient', css } })))); } catch (e) { /* refused */ }
+      const p = L.readPack(pack({
+        mode: 'x', accent: 'red;}', window: '#fff"', apps: JSON.parse('{"__proto__":{"mode":"dark"},"a b":{"mode":"dark"},"files":{"mode":"dark","accent":"url(//evil)","x":1}}'),
+        icons: 'x"] {', dockSeeThrough: 900, lock: 'file:abc', wall: { type: 'photo', file: 'file:abc' }, 'keys.bindings': {}, constructor: 1, font: 'serif', dockStyle: null,
+      }, { pictures: { wall: { name: '../../.x', data: 'data:image/png;base64,AA=="), url("https://evil.example/d' }, lock: { name: '../../a/b.html', data: 'data:text/html;base64,PGI+' }, other: { data: 'data:image/png;base64,AAAA' } } }));
+      const bad = ['nope', '{}', 'null', '[]', '{"app":"uiohjo-os-desktop"}', pack({}), pack({ font: 'serif' }).replace('"version":1', '"version":2')].filter((t) => { try { L.readPack(t); return true; } catch (e) { return false; } });
+      // The same rules hold for profiles that arrive with the account.
+      O.prefs.set('theme.profiles', [null, 5, { id: '../x', look: {} }, { id: 'ok', name: 7, look: { wall: { type: 'gradient', css: 'url(https://evil.example/e)' }, accent: '#123456' } }, { id: 'ok', look: null }]);
+      L.use('ok');
+      const list = L.profiles(); O.prefs.set('theme.profiles', []);
+      return { res, p, bad, list, name: p.name.length, untouched: JSON.stringify({ ...O.prefs.exportSynced(), 'theme.accent': undefined, 'theme.profiles': undefined }) === JSON.stringify({ ...JSON.parse(before), 'theme.accent': undefined, 'theme.profiles': undefined }) };
+    });
+    assert.deepEqual(out.res, []); assert.deepEqual(out.bad, []);
+    assert.deepEqual(out.p.look, { apps: { files: { mode: 'dark' } }, font: 'serif' });
+    assert.deepEqual(out.p.pictures, {});
+    assert.deepEqual(out.list, [{ id: 'ok', name: '7', look: { accent: '#123456' } }]);
+    ok(out.name === 40 && out.untouched && !asked.length && !errors.length, JSON.stringify([out.name, out.untouched, asked, errors]));
+    await ctx.close();
+  },
+  async 'looks: profiles follow the account, the Dock part only where a profile is switched on'() {
+    const api = makeApi(), A = await device(DESKTOP, api), B = await device(DESKTOP, api);
+    for (const [d, p] of [[A, '/signup'], [B, '/login']]) {
+      await d.page.goto(SITE + '/?classic', { waitUntil: 'domcontentloaded' });
+      await d.page.evaluate(async ([api, p]) => { await fetch(api + p, { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: 'lookstest', password: 'a long password' }) }); }, [API, p]);
+      await desktop(d.page);
+      await d.page.waitForFunction(() => window.__byogOSSync && /Last synced/.test(window.__byogOSSync.status()));
+    }
+    await A.page.evaluate(async () => {
+      const O = window.BYOG_OS_KERNEL; O.themes.setPreset('mint'); O.prefs.set('dock.style', 'floating'); O.themes.setApp('files', { mode: 'light' }); O.looks.save('Green');
+      await window.__byogOSSync.now();
+    });
+    await B.page.evaluate(() => window.__byogOSSync.now());
+    await B.page.waitForFunction(() => window.BYOG_OS_KERNEL.looks.profiles().length === 1, null, { timeout: 15000 });
+    const on = () => B.page.evaluate(() => { const O = window.BYOG_OS_KERNEL, s = O.looks.state(); return [O.themes.current().id, O.prefs.get('dock.style'), O.prefs.get('theme.apps').files.mode, s.id === O.looks.profiles()[0].id, s.changed].join(); });
+    ok(await on() === 'mint,taskbar,light,true,false', 'after sync: ' + await on());
+    await B.page.evaluate(() => window.BYOG_OS_KERNEL.looks.use(window.BYOG_OS_KERNEL.looks.profiles()[0].id));
+    ok(await on() === 'mint,floating,light,true,false', 'switched on: ' + await on());
+    await A.ctx.close(); await B.ctx.close();
+  },
+  async 'phone: profiles fit in Settings and quick settings'() {
+    const { ctx, page, errors } = await device(devices['iPhone 13']);
+    await desktop(page);
+    await page.evaluate(() => { for (let i = 0; i < 20; i++) window.BYOG_OS_KERNEL.looks.save('A profile with quite a long name ' + i); window.BYOG_OS_KERNEL.registry.open('settings', 'Themes and profiles'); });
+    const wide = await page.evaluate(() => [...document.querySelectorAll('.byog-os-look, .byog-os-looks ~ .byog-os-set-row button')].filter((e) => { const r = e.getBoundingClientRect(); return r.width && (r.left < 0 || r.right > innerWidth); }).length);
+    ok(!wide, wide + ' parts are cut off');
+    await page.tap('#byog-os-quick-btn');
+    await page.evaluate(() => Promise.all(document.getElementById('byog-os-quick').getAnimations().map((a) => a.finished)));
+    const r = await page.evaluate(() => { const b = document.getElementById('byog-os-quick').getBoundingClientRect(); return b.top >= 0 && b.left >= 0 && b.right <= innerWidth && b.bottom <= document.getElementById('byog-os-dock').getBoundingClientRect().top + 1; });
+    ok(r, 'quick settings do not fit');
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+  },
   async 'theme: every window and panel is readable in every theme'() {
     const { ctx, page } = await device();
     await desktop(page);
@@ -1182,10 +1343,13 @@ const tests = {
       apps.forEach((id) => OS.registry.open(id));
       await wait(700);
       document.getElementById('byog-os-calapp-new').click();
-      for (const accent of ['', '#ffe100', '#1a0a4a']) for (const mode of ['dark', 'light']) {
+      OS.looks.save('One'); OS.looks.save('Two');
+      // `single`: every program has the opposite theme and its own accent (G9).
+      for (const accent of ['', '#ffe100', '#1a0a4a']) for (const mode of ['dark', 'light']) for (const single of [false, true]) {
+        OS.prefs.set('theme.apps', single ? Object.fromEntries(apps.map((id) => [id, { mode: mode === 'dark' ? 'light' : 'dark', accent: accent === '#ffe100' ? '#1a0a4a' : '#ffe100' }])) : {});
         OS.themes.setMode(mode); OS.prefs.set('theme.accent', accent); OS.prefs.set('theme.window', accent ? 'accent' : '');
         await wait(60);
-        const tag = mode + ' ' + (accent || 'blue');
+        const tag = mode + ' ' + (accent || 'blue') + (single ? ' single' : '');
         document.querySelectorAll('.byog-os-win:not([hidden])').forEach((w) => audit(w, tag));
         const set = document.querySelector('.byog-os-settings');
         set.classList.remove('is-home'); set.querySelectorAll('.byog-os-set-sec').forEach((s) => s.classList.add('is-cat'));
