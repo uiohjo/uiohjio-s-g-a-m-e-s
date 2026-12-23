@@ -9,6 +9,8 @@ Nothing here is part of the live site. Without a server, Browser uses its simple
 - An address for it, such as `browser.sueur.info`. It must be https, which both ways below take care of.
 
 ## Set it up
+**On Oracle's free server, or any fresh Ubuntu server with its own address:** follow [ORACLE.md](ORACLE.md). A script (`setup.sh`) does most of it, including weekly updates. The steps below are the long way, for everything else.
+
 1. Copy this folder to the computer and open a terminal in it.
 2. Make a file named `.env` with your address: `DOMAIN=browser.sueur.info`
 3. Choose one way to make it reachable.
@@ -44,6 +46,8 @@ Nothing here is part of the live site. Without a server, Browser uses its simple
 | `ORIGINS` | sueur.info, www.sueur.info | The sites whose desktop may connect |
 
 ## Updating
+If you used `setup.sh`, this happens every Monday, and `./update.sh` does it right away. Otherwise:
+
 Chromium gets security fixes often. Do this every week or two, and always after news of a Chromium problem:
 
 ```bash
