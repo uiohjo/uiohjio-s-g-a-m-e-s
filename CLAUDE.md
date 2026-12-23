@@ -5,7 +5,7 @@ Bring-your-own-game site plus a browser desktop. Static HTML/CSS/JS, no framewor
 - Primary branch: `BYOG`. GitHub Pages serves the live site (https://sueur.info/) from it, so **a push to BYOG is a production release**. Work on a feature branch; merge only with the owner's OK.
 - Approved scope: https://uiohjo-os-master-roadmap-and-ntei.pages.grok.bot/ (123 features, M3-M11). Expand a milestone's section to see its spec. It loads its content in an iframe, so use a real browser, not curl.
 - Order of authority: roadmap for future features, source code for what exists, README/DESIGN for intent (both predate M2-M6).
-- Status: M1-M7 shipped. M8 is in progress on the feature branch: step 1 (Settings: H1, H2, H8) done; then storage, defaults, startup, diagnostics (H3-H5, H9); App Library (I1, I3-I6, H6); sandboxed web apps and marketplace (I2, I7, I8).
+- Status: M1-M8 shipped. Next is M8.5, asked for by the owner outside the roadmap: make Browser work like an actual browser. M9 (security, sync) comes after it.
 
 ## Never break
 
@@ -39,7 +39,10 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 | `OS.capture` (screenshot, recording to `/Pictures`) | `js/byog-os-capture.js` |
 | `OS.calendar` (events, .ics, reminders; month grid shared by the app, flyout and widget) | `js/byog-os-calendar.js`, `css/byog-os-events.css` |
 | `OS.settings` (the Settings app, its index for search) | `js/byog-os-settings-app.js` |
-| `OS.time` (region, first weekday, second clock), `OS.power` (sleep, keep awake) | `js/byog-os-system.js` |
+| `OS.library` (App Library, favorites, repair, reset, history), `OS.grants` (what each program may use) | `js/byog-os-library.js` |
+| `OS.webapps` (web apps in a closed frame, their broker, updates, marketplace) | `js/byog-os-appstore.js`, `apps/` |
+| `OS.time` (region, first weekday, second clock), `OS.power` (sleep, keep awake), `OS.version`, `OS.startup`, `OS.tasks` (in-page background jobs) | `js/byog-os-system.js` |
+| `OS.care` (storage use and cleanup, health check, report, restore points, reset) | `js/byog-os-care.js` |
 | `OS.history`, file operations | `js/byog-os-files-ops.js` |
 
 - `js/byog-os.js`: boot, sign-in, shell, `notify()`, flyouts, theme application. `js/byog-os-apps.js`: VFS and built-in apps. `js/byog-os-win10.js`: observer-driven overlay (quick actions, lock screen, color icons).
@@ -62,6 +65,19 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 - Dock: it can be on any side, in three styles. Never assume a 40px bar at the bottom: in JS use `OS.launcher.dockInsets()` and `besideDock()`, in CSS `--dock-t/r/b/l` and `--dock-h`. Phones always get the plain bottom bar.
 - Calendars are `.ics` files in `/Documents/Calendars`; only `My calendar.ics` is edited, one VEVENT at a time, so the rest of the file stays as it was. Live feeds are not built: most block cross-site reads, so they need a Worker change and the owner's approval.
 - Settings: everything comes from `PAGES` in `js/byog-os-settings-app.js`; a program adds its own controls with `settings: [...]` in its `registerApp`. Both then show up in Settings search and global search. Open one place with `OS.registry.open('settings', 'set:<item>' | 'app:<program>' | 'page:<id>' | '<Section title>')`. A test opens every entry.
+- `OS.version.build` must equal `VERSION` in `sw.js` (a test checks). `OS.version.os` is `2.<milestone>`.
+- A program's description, tags, version, `capabilities`, `required`, `uses` (browser features) and `data` (what a reset clears) are in its registry descriptor; the built-in ones are listed in `ABOUT` in `js/byog-os-library.js`. A test fails when one is missing.
+- Ask `OS.grants.check(appId, cap)` before a program uses files or the internet. Built-in programs start allowed, all others start with nothing; only `ABOUT` decides what is built in. Grants stay on the device.
+- Web apps: registry ids start with `web-`. They run in two nested frames with sandbox `allow-scripts allow-forms` and a strict CSP on the outer one; the CSP is what keeps an app from sending data out by navigating, so never drop a rule from `policy()` or add `allow-same-origin`, popups or top navigation. Every request goes through `OPS`, which checks the sender frame and `OS.grants` on the page's side. Package values are untrusted: use only what `clean()` returns.
+- Web apps load from IndexedDB after the page: wait for `OS.webapps.ready`. They come and go while the desktop runs, so do not cache `OS.registry.list()`. They stay on the device; pins and favorites sync.
+- Marketplace: edit `apps/src/<id>/`, raise `version`, run `python3 apps/build.py`, add a new package to `sw.js`. The format is in `apps/README.md`. A test fails when a package does not match its source.
+- Repair builds a program's window again, so `build()` must cope with running twice.
+- Opening a file: `openNode` in `js/byog-os-apps.js` follows `mime.defaults` through `OS.registry.chosenFor(type, ext)`. Offer only programs whose `mimeTypes` cover the type; another one could overwrite the file.
+- A repeating job in the page registers with `OS.tasks.add()` and checks `OS.tasks.on(id)`.
+- Wiping local data while signed in syncs as "deleted" and empties the account too. `OS.care.resetDevice()` signs out and cuts sync off first. An open game writes its save on page close, so stop it before clearing saves.
+- A new IndexedDB database must be added to `DBS` in `js/byog-os-care.js`, or erase and the storage overview miss it. Never open a database just to look: that creates it empty and breaks its owner.
+- A preference holding something people made (not a choice) belongs in `KEEP` there, or a settings reset deletes it.
+- The report must stay free of usernames, file names and content.
 - Dates and times on screen use `OS.time.locale()`, never `[]`.
 - Apps in their own file get dialogs and downloads from `OS.appKit`.
 - Pictures and sounds from Files are stored as `file:<node id>` (`lock.wallpaper`, `sound.custom`), so a rename keeps them.

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Checklist</title>
+<style>
+/*base*/
+form { display: flex; gap: 8px; } form input { flex: 1; }
+ul { list-style: none; margin: 14px 0; padding: 0; }
+li { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--soft); }
+li label { flex: 1; min-width: 0; display: flex; gap: 10px; align-items: center; padding: 6px 0; overflow-wrap: anywhere; }
+li input { flex: none; min-height: 0; width: 18px; height: 18px; accent-color: var(--accent, #0078d7); }
+li.done span { text-decoration: line-through; color: var(--muted); }
+</style>
+</head>
+<body>
+<h1>Checklist</h1>
+<form id="add"><input id="what" type="text" maxlength="200" placeholder="Add something to do" aria-label="Add something to do" autocomplete="off"><button class="main">Add</button></form>
+<ul id="list"></ul>
+<p id="say" class="muted" role="status"></p>
+<div class="row"><button id="clear" type="button">Remove ticked</button><button id="save" type="button">Save to Files</button><button id="open" type="button">Open from Files</button></div>
+<script>
+(function () {
+  function $(id) { return document.getElementById(id); }
+  var items = [];
+  try { items = JSON.parse(localStorage.getItem('items') || '[]').filter(function (x) { return x && typeof x.t === 'string'; }); } catch (e) {}
+  function say(t) { $('say').textContent = t; }
+  function count() { var left = items.filter(function (x) { return !x.d; }).length; say(!items.length ? 'Nothing on the list yet.' : left ? left + ' of ' + items.length + ' left.' : 'All done.'); }
+  function save() { try { localStorage.setItem('items', JSON.stringify(items)); return true; } catch (e) { say('The list is too long to keep.'); return false; } }
+  function paint(focus) {
+    $('list').textContent = '';
+    items.forEach(function (x, i) {
+      var li = document.createElement('li'), l = document.createElement('label'), c = document.createElement('input'), s = document.createElement('span'), b = document.createElement('button');
+      c.type = 'checkbox'; c.checked = !!x.d; s.textContent = x.t; li.className = x.d ? 'done' : '';
+      c.onchange = function () { x.d = c.checked; li.className = x.d ? 'done' : ''; count(); save(); };
+      b.type = 'button'; b.textContent = '\u00d7'; b.setAttribute('aria-label', 'Remove ' + x.t);
+      b.onclick = function () { items.splice(i, 1); paint(Math.min(i, items.length - 1)); save(); };
+      l.append(c, s); li.append(l, b); $('list').append(li);
+    });
+    if (focus !== undefined) (focus < 0 ? $('what') : $('list').children[focus].querySelector('button')).focus();
+    count();
+  }
+  $('add').onsubmit = function (e) { e.preventDefault(); var t = $('what').value.trim(); if (!t) return; items.push({ t: t, d: false }); $('what').value = ''; paint(); save(); };
+  $('clear').onclick = function () { items = items.filter(function (x) { return !x.d; }); paint(); save(); };
+  $('save').onclick = function () {
+    uiohjo.files.save('Checklist.txt', items.map(function (x) { return (x.d ? '[x] ' : '[ ] ') + x.t; }).join('\n') + '\n').then(function (f) { say('Saved as ' + f.path + '.'); }, function (e) { say(e.message); });
+  };
+  $('open').onclick = function () {
+    uiohjo.files.open({ types: ['txt', 'md'] }).then(function (f) {
+      if (!f) return;
+      var got = f.text.split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean).slice(0, 500).map(function (l) { var m = /^(?:[-*]\s*)?\[([ xX])\]\s*(.*)$/.exec(l); return { t: (m ? m[2] : l).slice(0, 200), d: !!m && m[1] !== ' ' }; }).filter(function (x) { return x.t; });
+      items = items.concat(got); paint(); if (save()) say('Added ' + got.length + (got.length === 1 ? ' line' : ' lines') + ' from ' + f.name + '.');
+    }, function (e) { say(e.message); });
+  };
+  paint();
+})();
+</script>
+</body>
+</html>

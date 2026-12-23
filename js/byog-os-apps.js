@@ -670,6 +670,11 @@
         inp = el('input', 'byog-os-input'); inp.type = 'text'; inp.value = opts.value; inp.setAttribute('aria-label', opts.title);
         card.appendChild(inp);
       }
+      if (opts.check) {
+        var cl = el('label', 'byog-os-check'), cb = el('input'); cb.type = 'checkbox';
+        cb.addEventListener('change', function () { opts.checked = cb.checked; });
+        cl.appendChild(cb); cl.appendChild(el('span', '', opts.check)); card.appendChild(cl);
+      }
       var acts = el('div', 'byog-os-dlg-actions');
       var choices = opts.choices || [{ id: 'ok', label: opts.ok || 'OK', primary: true }, { id: 'cancel', label: 'Cancel' }];
       choices.forEach(function (c) {
@@ -712,12 +717,46 @@
     a.href = url; a.download = base(n.path); document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
   }
+  // [type, name, program that opens it unless the person chose another]
+  var FILE_TYPES = [['image/*', 'Pictures', 'photos'], ['video/*', 'Videos', 'photos'], ['audio/*', 'Music and sounds', '@download'], ['text/html', 'Games and web pages', 'portal'], ['text/*', 'Text', 'editor'], ['text/calendar', 'Calendars', 'calendar']];
   window.BYOG_OS_KERNEL.appKit = {
-    dialog: dialog, download: download, fail: fail, readFile: readFile, uniqueName: uniqueName, fmtSize: fmtSize, setWallpaper: setWallpaper, showPictureWall: showPictureWall, el: el, button: button, max: MAX_FILE
+    dialog: dialog, download: download, fail: fail, readFile: readFile, uniqueName: uniqueName, fmtSize: fmtSize, setWallpaper: setWallpaper, showPictureWall: showPictureWall, el: el, button: button, max: MAX_FILE,
+    fileTypes: FILE_TYPES, openers: openers
   }; // for apps in their own files
+  // ----- H4: which program opens a file -----
+  function typeOf(n) {
+    var k = kind(n);
+    if (k === 'game') return 'text/html';
+    if (ext(n.path) === 'ics' || n.mime === 'text/calendar') return 'text/calendar';
+    if (k === 'image') return 'image/*';
+    if (isVideo(n)) return 'video/*';
+    if (/^audio\//.test(n.mime || '') || /^(mp3|wav|ogg|m4a|flac|aac)$/.test(ext(n.path))) return 'audio/*';
+    return k === 'text' ? 'text/*' : '';
+  }
+  // Only programs that say they can read the type: another one could overwrite the file with nothing.
+  function openers(type) {
+    var R = window.BYOG_OS_KERNEL.registry, own = FILE_TYPES.filter(function (t) { return t[0] === type; })[0], ids = own && own[2] !== '@download' ? [own[2]] : [];
+    if (type) R.list({ mime: type }).forEach(function (d) { if (ids.indexOf(d.id) === -1) ids.push(d.id); });
+    return ids.map(function (id) { return [id, R.get(id).title]; }).concat([['@download', 'Download to this device']]);
+  }
+  function openWith(n, id) {
+    if (id === '@download') download(n);
+    else if (id === 'portal') playNode(n);
+    else A.open(id, { path: n.path });
+  }
+  function askOpener(app, n) {
+    var type = typeOf(n), e = ext(n.path), R = window.BYOG_OS_KERNEL.registry;
+    var o = { title: 'Open ' + base(n.path) + ' with', choices: openers(type).map(function (x) { return { id: x[0], label: x[1] }; }).concat([{ id: 'cancel', label: 'Cancel' }]) };
+    if (e) o.check = 'Always open .' + e + ' files this way';
+    return dialog(app, o).then(function (id) { if (id === 'cancel') return; if (o.checked) R.choose('.' + e, id); openWith(n, id); });
+  }
   function openNode(n, how) {
     if (!n) return;
     var k = kind(n);
+    if (!how && k !== 'dir' && !/\.theme\.json$/i.test(n.path)) {
+      var type = typeOf(n), own = window.BYOG_OS_KERNEL.registry.chosenFor(type, ext(n.path));
+      if (own && openers(type).some(function (x) { return x[0] === own; })) { openWith(n, own); return; }
+    }
     if (k === 'dir') A.open('files', { path: n.path });
     else if (k === 'image' || isVideo(n)) A.open('photos', { path: n.path });
     else if (/\.theme\.json$/i.test(n.path) && how !== 'edit') {
@@ -767,7 +806,7 @@
       if (window.__byogOSFilesUI && typeof window.__byogOSFilesUI.buildFilesApp === 'function') {
         window.__byogOSFilesUI.buildFilesApp(app, api, {
           FS: FS, el: el, button: button, icon: icon, nodeIcon: nodeIcon,
-          openNode: openNode, dialog: dialog, alertDlg: function (a, t, m) { return dialog(a, { title: t, text: m, ok: 'OK', noCancel: true }); },
+          openNode: openNode, askOpener: askOpener, dialog: dialog, alertDlg: function (a, t, m) { return dialog(a, { title: t, text: m, ok: 'OK', noCancel: true }); },
           kind: kind, norm: norm, parent: parent, base: base, ext: ext,
           fmtSize: fmtSize, IC: IC
         });
@@ -1822,7 +1861,7 @@
         var logo = api.svg(api.ICON.logo, 'byog-os-about-logo');
         root.appendChild(logo);
         root.appendChild(el('h2', '', 'Uiohjo OS'));
-        root.appendChild(el('p', 'byog-os-about-sub', 'A desktop for bring-your-own-game. Version 2.0 (desktop programs).'));
+        root.appendChild(el('p', 'byog-os-about-sub', 'A desktop for bring-your-own-game. Version ' + window.BYOG_OS_KERNEL.version.os + '.'));
         var dl = el('dl', 'byog-os-about-list');
         function row(k, v) { dl.appendChild(el('dt', '', k)); dl.appendChild(el('dd', '', v)); }
         var u = api.user();
@@ -1836,6 +1875,8 @@
         row('Games', 'Run in a sandboxed frame. They can\u2019t see your files, settings or account.');
         row('Sounds', 'Interface Sounds by Kenney (kenney.nl), CC0. See sfx/CREDITS.txt.');
         root.appendChild(dl);
+        var more = button('byog-os-btn byog-os-btn--ghost', 'System information'); more.addEventListener('click', function () { api.open('settings', 'page:about'); });
+        root.appendChild(more);
       }
       app.onOpen = paint;
       FS.watch(function () { if (app.open) paint(); });

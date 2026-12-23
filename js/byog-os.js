@@ -443,6 +443,22 @@
       if (s && s.id && !SPECS[s.id] && s.id !== 'portal' && s.id !== 'music' && typeof s.build === 'function') { SPECS[s.id] = s; ORDER.push(s.id); }
     });
   }
+  // Web apps (js/byog-os-appstore.js) come and go while the desktop runs. They have no desktop icon.
+  var addDockApp = null;
+  if (OS && OS.registry) OS.registry.watch(function (kind, d) {
+    if (d.source !== 'web') return;
+    if (kind === 'registered' && !SPECS[d.id]) {
+      SPECS[d.id] = d; ORDER.push(d.id);
+      if (built) { apps[d.id] = makeApp(d.id, d.title, d.icon); if (addDockApp) addDockApp(apps[d.id]); }
+    } else if (kind === 'unregistered' && SPECS[d.id]) {
+      delete SPECS[d.id]; ORDER.splice(ORDER.indexOf(d.id), 1);
+      var app = apps[d.id];
+      if (!app) return;
+      OS.wm.getWindowsForApp(d.id).forEach(function (w) { if (w.open) { w.open = false; if (w.onClose) w.onClose(); } OS.wm.unregisterWindow(w.id); w.frame.remove(); });
+      if (app.dockBtn) app.dockBtn.remove();
+      delete apps[d.id];
+    }
+  });
   function appList() { return ORDER.map(function (id) { return apps[id]; }).filter(Boolean); }
   if (OS && OS.registry && OS.registry.get('files')) { ICON.files = OS.registry.get('files').icon; ICON.settings = OS.registry.get('settings').icon; }
   ICON.bell = SYM.bell;
@@ -995,6 +1011,14 @@
   // What the extra programs get to use. Only this page's code sees it; games run in the sandboxed iframe.
   var api = {
     h: h, btn: btn, svg: svg, ICON: ICON, sfx: sfx, notify: notify, open: openApp,
+    closeWindow: closeWin,
+    // Builds a closed program's window again (Repair). False when it cannot start.
+    rebuild: function (id) {
+      var app = apps[id];
+      if (!app || app.open || id === 'portal' || id === 'music' || !SPECS[id] || !SPECS[id].build) return null;
+      app.body.textContent = ''; app.onOpen = app.onClose = app.onArg = app.beforeClose = null;
+      try { SPECS[id].build(app, api); return true; } catch (e) { app.body.textContent = 'This program could not start.'; return false; }
+    },
     close: function (id, force) { if (apps[id]) closeWin(apps[id], force); },
     get: getSet, set: setSet, watch: function (f) { setWatchers.push(f); },
     sfxOn: function () { return sfxOn; }, setSfx: function (on) { setSfx(on); },
@@ -1027,7 +1051,8 @@
     if (!built) buildDesktop();
     updateChip();
     var want = ss(OPEN_KEY);
-    if (want) { ss(OPEN_KEY, null); if (apps[want]) apps[want].launch(); }
+    if (want) { ss(OPEN_KEY, null); var at = want.split(' ')[0]; if (apps[at]) apps[at].launch(want.slice(at.length + 1) || undefined); } // 'settings page:storage' opens one place
+    if (resumed !== true && OS.startup) OS.startup.run();
     if (pendingPortal) { pendingPortal = false; apps.portal.launch(); }
   }
 
@@ -1079,7 +1104,7 @@
       if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && !e.target.closest('.byog-os-icon')) { e.preventDefault(); deskMenu(40, 40); }
     });
 
-    appList().forEach(function (app) {
+    appList().filter(function (app) { return SPECS[app.id] ? SPECS[app.id].source !== 'web' : true; }).forEach(function (app) {
       var b = btn('byog-os-icon');
       b.classList.add('byog-os-app-icon');
       b.setAttribute('data-app', app.id);
@@ -1137,7 +1162,7 @@
     dockEl.appendChild(h('span', 'byog-os-dock-sep'));
     var dockApps = h('div', 'byog-os-dock-apps');
     dockEl.appendChild(dockApps);
-    appList().forEach(function (app) {
+    addDockApp = function (app) {
       var b = btn('byog-os-dock-btn byog-os-dock-app' + (PINNED[app.id] ? ' is-pinned' : ''), null, app.title);
       b.id = 'byog-os-dock-' + app.id;
       b.setAttribute('data-tip', app.title);
@@ -1173,11 +1198,13 @@
           items.push({ label: isPin ? 'Unpin from Dock' : 'Pin to Dock', fn: function () { if (isPin) OS.launcher.unpin(app.id); else OS.launcher.pin(app.id); } });
         }
         if (OS && OS.settings && OS.settings.hasPage(app.appId || app.id)) items.push({ label: 'Settings for ' + app.title, fn: function () { openApp('settings', 'app:' + (app.appId || app.id)); } });
+        if (OS && OS.library) items.push({ label: 'App info', fn: function () { openApp('library', app.appId || app.id); } });
         showMenu(r.left, r.top - 8 - 150, items, app.title);
       });
       app.dockBtn = b;
       dockApps.appendChild(b);
-    });
+    };
+    appList().forEach(addDockApp);
     dockEl.appendChild(h('span', 'byog-os-dock-sep'));
     chipEl = btn('byog-os-dock-chip');
     chipEl.id = 'byog-os-account-chip';
@@ -1686,6 +1713,7 @@
         if (fromMin) animate(winEls(app), [{ transform: 'scale(.12)', opacity: 0 }, { transform: 'none', opacity: 1 }], 240, dockPoint(app));
         else animate(winEls(app), [{ transform: 'translateY(10px) scale(.94)', opacity: 0 }, { transform: 'none', opacity: 1 }], 210, framePoint(app));
       }
+      if (OS && OS.grants && OS.grants.wall(app, arg)) return; // something it needs is switched off
       if (arg !== undefined && app.onArg) app.onArg(arg);
     };
     app.dockClick = function () {

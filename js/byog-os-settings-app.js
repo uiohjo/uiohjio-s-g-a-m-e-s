@@ -102,8 +102,20 @@
         { key: 'dock.magnify', id: 'dockmag', label: 'Dock icon magnification', keywords: 'taskbar zoom', set: function (v) { OS.launcher.setDockMagnify(v); } }
       ] }
     ] },
-    { id: 'apps', t: 'Apps', d: 'Settings of each program', secs: [
-      { t: 'Program settings', items: [{ build: appsPart }] }
+    { id: 'apps', t: 'Apps', d: 'Program settings, defaults, startup', secs: [
+      { t: 'Program settings', items: [{ build: appsPart }, { button: 'Open App Library', id: 'openlibrary', keywords: 'favorites repair reset history versions compatibility', run: function () { A.open('library'); } }] },
+      { t: 'Default programs', keywords: 'open with file type extension mime', items: [
+        { note: 'Which program opens a file when you double-click it. To choose for one kind of file ending, right-click a file and pick Open with.' },
+        { build: defaultsPart, finds: [['Open pictures with', '#byog-os-set-open-image', 'photos default program'], ['Open videos with', '#byog-os-set-open-video', 'default program'], ['Open music and sounds with', '#byog-os-set-open-audio', 'default program'], ['Open games and web pages with', '#byog-os-set-open-text-html', 'html default program'], ['Open text with', '#byog-os-set-open-text', 'editor default program'], ['Open calendars with', '#byog-os-set-open-text-calendar', 'ics default program']] }
+      ] },
+      { t: 'Startup programs', keywords: 'auto launch start boot open automatically', items: [
+        { note: 'These open when the desktop starts (this device). Reloading the page doesn\u2019t open them again.' },
+        { build: startupPart }
+      ] },
+      { t: 'Background activity', keywords: 'running tasks processes programs close', items: [
+        { note: 'This is what runs while the page is open. Nothing runs after you close it.' },
+        { build: tasksPart }
+      ] }
     ] },
     { id: 'devices', t: 'Devices', d: 'Mouse, touch, keyboard', secs: [
       { t: 'Mouse and touch', items: [
@@ -152,22 +164,34 @@
         { link: 'Pointer size and larger click targets', to: 'Mouse and touch', keywords: 'mouse cursor' }
       ] }
     ] },
-    { id: 'privacy', t: 'Privacy', d: 'Clear activity, what is kept where', secs: [
+    { id: 'privacy', t: 'Privacy', d: 'App permissions, clear activity', secs: [
+      { t: 'App permissions', keywords: 'grants access revoke allow block capabilities', items: [
+        { note: 'What each program may use on this device. A program that needs something you turn off says so when you open it. For notifications, see System.' },
+        { build: function (box, ctx) { OS.grants.settingsUI(box, ctx); }, finds: [['Which programs may use your files', '[data-grant="files:files"]', 'permission access documents'], ['Which programs may use the internet', '[data-grant="browser:web"]', 'permission access network']] }
+      ] },
       { t: 'Activity on this device', items: [
         { button: 'Clear search history', id: 'clear-search', run: function () { OS.search.clearHistory(); say('Search history cleared', 'Your local search history was cleared.'); } },
         { button: 'Clear Browser history', id: 'clear-browser', keywords: 'web pages visited', run: function () { try { localStorage.removeItem('byog-os-browser-history-v1'); } catch (e) {} OS.events.emit('browser:clearHistory'); say('Browser history cleared', 'Bookmarks are still there.'); } },
         { button: 'Clear recent programs', id: 'clear-recent', keywords: 'start menu frequent', run: function () { P.set('launcher.frecency', {}); say('Recent programs cleared', 'The Start menu starts a new list.'); } },
+        { button: 'Clear program history', id: 'clear-library', keywords: 'app library log', run: function () { OS.library.clearHistory(); say('Program history cleared', 'App Library starts a new list.'); } },
         { button: 'Clear notification history', id: 'clear-notes', run: function () { OS.notify.clear(); } }
       ] },
       { t: 'What is kept where', keywords: 'data cookies tracking', items: [
-        { note: 'Search, Browser and notification history and the list of recent programs stay in this browser. Files, settings and game shortcuts also go to your account while you are signed in.' },
+        { note: 'Search, Browser, notification and program history and the list of recent programs stay in this browser. Files, settings and game shortcuts also go to your account while you are signed in.' },
         { note: 'Games and web pages run in a closed frame and can\u2019t read your files, settings or account.' }
       ] }
     ] },
-    { id: 'storage', t: 'Storage', d: 'Space used, offline copy, reset Files', secs: [
+    { id: 'storage', t: 'Storage', d: 'Space used, cleanup, offline copy', secs: [
+      { t: 'Space used', keywords: 'storage disk cleanup free clear quota', items: [{ build: function (box, ctx) { OS.care.storageUI(box, ctx); }, finds: [['Empty Trash', '[data-part="trash"]', 'cleanup delete'], ['Clear stored games', '[data-part="games"]', 'cleanup recent'], ['Clear saved progress', '[data-part="saves"]', 'cleanup game saves'], ['Rebuild the offline copy', '[data-part="offline"]', 'cache cleanup service worker'], ['Largest files', '.byog-os-care-big', 'big cleanup']] }] },
       { t: 'Storage', keywords: 'space disk', items: [{ build: storagePart, finds: [['Download offline version', '#byog-os-set-offline', 'copy file'], ['Reset Files', '#byog-os-set-resetfiles', 'delete erase']] }] }
     ] },
-    { id: 'about', t: 'About', d: 'Version and credits', secs: [] }
+    { id: 'about', t: 'About', d: 'Version, health check, reset', secs: [
+      { t: 'Uiohjo OS', keywords: 'version build system information', items: [{ build: function (box) { OS.care.systemUI(box); } }, { button: 'Credits and licenses', id: 'credits', keywords: 'about', run: function () { A.open('about'); } }] },
+      { t: 'This browser', keywords: 'system information capabilities compatibility screen', items: [{ build: function (box, ctx) { OS.care.browserUI(box, ctx); } }] },
+      { t: 'Health check', keywords: 'diagnostics problems troubleshoot', items: [{ build: function (box, ctx) { OS.care.checkUI(box, ctx); }, finds: [['Run health check', '#byog-os-set-check', 'diagnostics repair'], ['Save report', '#byog-os-set-report', 'diagnostics dump support']] }] },
+      { t: 'Restore points', keywords: 'undo back up recovery', items: [{ build: function (box, ctx) { OS.care.pointsUI(box, ctx); }, finds: [['Create a restore point', '#byog-os-set-point', 'backup']] }] },
+      { t: 'Reset', keywords: 'factory defaults', items: [{ build: function (box, ctx) { OS.care.resetUI(box, ctx); }, finds: [['Reset settings', '#byog-os-set-resetsettings', 'defaults'], ['Erase everything in this browser', '#byog-os-set-erase', 'factory reset delete all']] }] }
+    ] }
   ];
   function tell(what, on) { if (OS.a11y) OS.a11y.announce(what + (on ? 'enabled' : 'disabled')); }
 
@@ -294,9 +318,6 @@
     [ex, im, input].forEach(function (x) { box.appendChild(x); });
   }
   function storagePart(box, ctx) {
-    var used = h('p', 'byog-os-set-note');
-    box.appendChild(used);
-    ctx.syncers.push(function () { used.textContent = 'Your desktop files use ' + K.fmtSize(fs().total()) + ' in this browser' + (fs().persistent() ? '.' : ' (not saved: browser storage is unavailable).') + ' Games can\u2019t read them.'; });
     if (location.protocol !== 'file:') { // the offline copy is built by offline/build.py
       var off = h('div', 'byog-os-set-offline'), a = h('a', 'byog-os-btn byog-os-set-offline-link', 'Download offline version');
       a.href = 'offline/uiohjio-games-offline.html'; a.setAttribute('download', 'uiohjio-games-offline.html'); a.id = 'byog-os-set-offline';
@@ -328,6 +349,71 @@
     OS.events.on('registry:change', paint); paint();
     box.appendChild(list);
   }
+  function defaultsPart(box, ctx) {
+    var R = OS.registry, own = h('div');
+    K.fileTypes.forEach(function (t) {
+      var id = 'byog-os-set-open-' + t[0].replace('/*', '').replace('/', '-'), wrap = h('div', 'byog-os-set-item'), l = h('label', 'byog-os-set-label byog-os-stack', t[1]), s = h('select', 'byog-a11y-select byog-os-set-select');
+      l.htmlFor = s.id = id; wrap.appendChild(l); wrap.appendChild(s); box.appendChild(wrap);
+      s.addEventListener('change', function () { R.choose(t[0], s.value === t[2] ? '' : s.value); });
+      ctx.syncers.push(function () {
+        var list = K.openers(t[0]), key = JSON.stringify(list);
+        if (s._key !== key) { s._key = key; s.textContent = ''; list.forEach(function (o) { var e = h('option', '', o[1]); e.value = o[0]; s.appendChild(e); }); }
+        s.value = R.chosenFor(t[0]) || t[2];
+        if (s.selectedIndex === -1) s.value = t[2];
+      });
+    });
+    box.appendChild(own);
+    ctx.syncers.push(function () {
+      var all = P.get('mime.defaults', {}), ends = Object.keys(all).filter(function (k) { return k[0] === '.'; }).sort(), key = JSON.stringify(all);
+      if (own._key === key) return;
+      own._key = key; own.textContent = '';
+      if (!ends.length) return;
+      own.appendChild(h('p', 'byog-os-set-label', 'Your own choices by file ending'));
+      var ul = h('ul', 'byog-os-set-list'); own.appendChild(ul);
+      ends.forEach(function (k) {
+        var li = h('li'), d = R.get(all[k]), b = btn('Remove', 'byog-os-tool', function () { R.choose(k, ''); }); b.setAttribute('aria-label', 'Remove the choice for ' + k + ' files');
+        li.appendChild(h('span', '', k + ' \u2192 ' + (all[k] === '@download' ? 'Download to this device' : d ? d.title : 'A program that isn\u2019t on this device'))); li.appendChild(b); ul.appendChild(li);
+      });
+    });
+  }
+  function startupPart(box, ctx) {
+    function paint() {
+      box.textContent = '';
+      OS.registry.list().filter(function (d) { return d.id !== 'settings' && d.id !== 'about'; }).forEach(function (d) {
+        var l = h('label', 'byog-os-check'), i = h('input'); i.type = 'checkbox'; i.id = 'byog-os-set-start-' + d.id; i.setAttribute('data-app', d.id);
+        i.addEventListener('change', function () { OS.startup.set(d.id, i.checked); });
+        l.appendChild(i); l.appendChild(h('span', '', d.title)); box.appendChild(l);
+      });
+      mark();
+    }
+    function mark() { var on = OS.startup.list(); Array.prototype.forEach.call(box.querySelectorAll('input'), function (i) { i.checked = on.indexOf(i.getAttribute('data-app')) !== -1; }); }
+    OS.events.on('registry:change', paint); paint(); ctx.syncers.push(mark);
+  }
+  function tasksPart(box, ctx) {
+    var open = h('ul', 'byog-os-set-list'), list = h('div'), last = '';
+    box.appendChild(h('p', 'byog-os-set-label', 'Open programs')); box.appendChild(open); box.appendChild(h('p', 'byog-os-set-label', 'In the background')); box.appendChild(list);
+    function windows() {
+      var all = OS.wm.listWindows({ open: true }), key = JSON.stringify(all.map(function (w) { return [w.id, w.title, w.min]; }));
+      if (key === last) return;
+      last = key; open.textContent = '';
+      all.forEach(function (w) {
+        var li = h('li'), b = btn('Close', 'byog-os-tool', function () { A.close(w.id); }); b.setAttribute('aria-label', 'Close ' + w.title);
+        li.appendChild(h('span', '', w.title + (w.min ? ' (minimized)' : ''))); if (w.id !== ctx.app.id) li.appendChild(b); open.appendChild(li);
+      });
+    }
+    function paint() {
+      windows(); list.textContent = '';
+      OS.tasks.list().concat([{ id: 'sync', title: 'Account sync', fixed: true, note: syncText }, { id: 'offline', title: 'Offline copy', fixed: true, note: function () { return location.protocol === 'file:' || !navigator.serviceWorker ? 'Not used here.' : 'Keeps the site\u2019s files up to date for use without internet.'; } }]).forEach(function (t) {
+        var row = h('div', 'byog-os-set-item'), id = 'byog-os-set-task-' + t.id;
+        if (t.fixed) row.appendChild(h('p', 'byog-os-set-label', t.title));
+        else { var l = h('label', 'byog-os-check'), i = h('input'); i.type = 'checkbox'; i.id = id; i.checked = OS.tasks.on(t.id); i.addEventListener('change', function () { OS.tasks.set(t.id, i.checked); }); l.appendChild(i); l.appendChild(h('span', '', t.title)); row.appendChild(l); }
+        row.appendChild(h('p', 'byog-os-set-note', t.note())); list.appendChild(row);
+      });
+    }
+    ctx.enter['apps tasks'] = paint;
+    ['window:open', 'window:close', 'window:minimize', 'window:focus'].forEach(function (t) { OS.events.on(t, function () { if (box.offsetHeight) setTimeout(windows, 0); }); });
+    ctx.syncers.push(windows);
+  }
   // What every program has, after its own settings (H2).
   function appSections(d) {
     return [
@@ -335,6 +421,7 @@
       { t: 'In Uiohjo OS', items: [
         { id: 'apptheme', label: 'Theme of its windows', keywords: 'dark light', options: [['', 'Same as the desktop'], ['light', 'Light'], ['dark', 'Dark']], select: true, get: function () { return (P.get('theme.apps')[d.id] || {}).mode || ''; }, set: function (v) { OS.themes.setApp(d.id, { mode: v, accent: (P.get('theme.apps')[d.id] || {}).accent }); } },
         { id: 'appnotes', label: 'Notifications', options: [['allow', 'Allow'], ['quiet', 'Quiet'], ['block', 'Block']], select: true, get: function () { return OS.notify.getRule(d.id).mode; }, set: function (v) { OS.notify.setRule(d.id, { mode: v }); } },
+        { button: 'Permissions, repair and history', id: 'appinfo', keywords: 'app library reset', run: function () { OS.registry.open('library', d.id); } },
         { button: 'Open ' + d.title, id: 'appopen', run: function () { OS.registry.open(d.id); } }
       ] }
     ];
@@ -452,7 +539,7 @@
     }
     var ctx = {
       app: app, api: api, fs: fs(), syncers: syncers, section: section, check: check, radios: radios, max: K.max, readFile: K.readFile, uniqueName: K.uniqueName,
-      fail: function (e) { K.fail(app, e); }, leave: [], go: function (x) { open(x); }
+      fail: function (e) { K.fail(app, e); }, leave: [], enter: {}, go: function (x) { open(x); }
     };
     var modules = { studio: function () { OS.studio.settingsUI(ctx); }, looks: function () { OS.looks.settingsUI(ctx); } }, done = {};
     PAGES.forEach(function (p) {
@@ -473,7 +560,6 @@
 
     function sync() { syncers.concat(appSyncers).forEach(function (f) { f(); }); }
     function go(id) {
-      if (id === 'about') { api.open('about'); return; }
       var d = id && id.indexOf('app:') === 0 ? drawApp(id.slice(4)) : null, page = PAGES.filter(function (p) { return p.id === (d ? 'apps' : id); })[0];
       if (!page) id = null; else if (!d && id.indexOf('app:') === 0) id = 'apps';
       here = id; ctx.leave.forEach(function (f) { f(); });
@@ -485,6 +571,7 @@
       Array.prototype.forEach.call(nav.querySelectorAll('[data-w10cat]'), function (n) { var on = !!page && n.getAttribute('data-w10cat') === page.id; n.classList.toggle('is-current', on); if (on) n.setAttribute('aria-current', 'page'); else n.removeAttribute('aria-current'); });
       app.body.scrollTop = 0; root.scrollTop = 0;
       sync();
+      Object.keys(ctx.enter).forEach(function (k) { if (k.split(' ')[0] === id) ctx.enter[k](); }); // storage is measured, and lists are redrawn, only when a page opens
       if (root.contains(document.activeElement) && !document.activeElement.offsetWidth) title.focus({ preventScroll: true });
     }
     // Goes to one control: opens what hides it, brings it into view, focuses it and marks it for a moment.

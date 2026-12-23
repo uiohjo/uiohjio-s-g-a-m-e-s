@@ -1,0 +1,1 @@
+{ "id": "checklist", "name": "Checklist", "version": "1.0", "author": "Uiohjo OS", "shelf": "Work", "tags": ["lists", "tasks"], "description": "Things to do, ticked off one by one. Save a list to your files or open one from there.", "capabilities": ["files"], "w": 460, "h": 540 }

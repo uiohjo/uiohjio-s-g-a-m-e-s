@@ -1,0 +1,1 @@
+{ "id": "timer", "name": "Timer", "version": "1.0", "author": "Uiohjo OS", "shelf": "Tools", "tags": ["time", "stopwatch"], "description": "A stopwatch with laps, and a countdown that tells you when time is up.", "capabilities": ["notifications"], "w": 440, "h": 470 }

@@ -4,6 +4,10 @@
  * window.BYOG_OS_KERNEL.time (OS.time): locale() for every date and time on screen, weekStart(), second(now), zoneName(id)
  * window.BYOG_OS_KERNEL.power (OS.power): sleep() / check(now)
  *
+ * window.BYOG_OS_KERNEL.version (OS.version): { os, build }. `build` must equal VERSION in sw.js; a test checks this.
+ * window.BYOG_OS_KERNEL.startup (OS.startup): run() opens the programs chosen in Settings, once per session (H5)
+ * window.BYOG_OS_KERNEL.tasks (OS.tasks): what goes on in the background while the page is open: add(task) / list() / on(id) / set(id, on)
+ *
  * The browser cannot turn off the screen or change this device's clock. Sleep shows the desktop's own lock screen
  * after a quiet time (no password: that is Milestone 9). Dates use the device's time zone; one more clock can be added.
  * Plain JS, no build step.
@@ -13,6 +17,7 @@
   var OS = window.BYOG_OS_KERNEL = window.BYOG_OS_KERNEL || {};
   if (OS.time || !OS.prefs) return;
   var P = OS.prefs;
+  OS.version = Object.freeze({ os: '2.8', build: 'v19' }); // 2.<milestone>
   function goodLocale(v) { try { return v === '' || Intl.getCanonicalLocales(v).length === 1; } catch (e) { return false; } }
   function goodZone(v) { try { return v === '' || !!new Intl.DateTimeFormat('en', { timeZone: v }); } catch (e) { return false; } }
 
@@ -57,6 +62,24 @@
     if ((now || Date.now()) - last >= m * 60000) { last = Date.now(); sleep(); }
   }
   setInterval(check, 10000, 0);
+
+  // ===================== Startup programs and background activity (H5) =====================
+  // Nothing can run after the page is closed: a web page has no programs of its own on the computer.
+  P.define('startup.apps', { type: 'array', scope: 'deviceLocal', default: [] });
+  P.define('tasks.off', { type: 'array', scope: 'deviceLocal', default: [] });
+  var tasks = [], ran = false;
+  function paused() { return P.get('tasks.off').filter(function (x) { return typeof x === 'string'; }); }
+  function on(id) { return paused().indexOf(id) === -1; }
+  OS.startup = Object.freeze({
+    list: function () { return P.get('startup.apps').filter(function (id) { return typeof id === 'string'; }); },
+    set: function (id, yes) { var l = OS.startup.list().filter(function (x) { return x !== id; }); return P.set('startup.apps', yes ? l.concat(id) : l); },
+    run: function () { if (ran) return; ran = true; OS.startup.list().forEach(function (id) { if (OS.registry.get(id)) OS.registry.open(id); else if (OS.webapps) OS.webapps.ready.then(function () { OS.registry.open(id); }); }); }
+  });
+  OS.tasks = Object.freeze({
+    add: function (t) { tasks = tasks.filter(function (x) { return x.id !== t.id; }).concat(t); }, // { id, title, note(), fixed }
+    list: function () { return tasks.slice(); }, on: on,
+    set: function (id, yes) { P.set('tasks.off', paused().filter(function (x) { return x !== id; }).concat(yes ? [] : id)); }
+  });
 
   // ===================== Keep the screen on =====================
   var lock = null, asking = false;

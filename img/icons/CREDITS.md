@@ -17,7 +17,10 @@ The `glossy/` folder holds the "Color" style of the same Fluent Emoji icons, und
 
 From Fluent Emoji: alarm_clock, artist_palette, bell_with_slash, bust_in_silhouette, calendar, camera, computer_disk, computer_mouse, crescent_moon,
 desktop_computer, file_folder, framed_picture, gear, globe_with_meridians, headphone, inbox_tray, information, laptop, locked, memo,
-page_facing_up, puzzle_piece, red_circle, speaker_high_volume, star, sun, video_game, wheelchair_symbol.
+package, page_facing_up, puzzle_piece, red_circle, speaker_high_volume, star, sun, video_game, wheelchair_symbol.
+
+The marketplace apps use Fluent Emoji too, unmodified: Stopwatch (`apps/src/timer/icon.svg`), Check mark button (`apps/src/checklist/icon.svg`)
+and Straight ruler (`apps/src/converter/icon.svg`). The packages in `apps/` hold copies.
 
 ---
 
