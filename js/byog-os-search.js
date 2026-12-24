@@ -680,7 +680,7 @@
     inputEl = h('input', 'byog-os-search-input');
     inputEl.id = 'byog-os-search-input';
     inputEl.type = 'search';
-    inputEl.placeholder = 'Search apps, files, settings, math (e.g. 12*8+4), or type:file tag:work...';
+    inputEl.placeholder = 'Search, or ask: weather in Paris, 20 usd in eur, 12*8+4';
     inputEl.setAttribute('aria-label', 'Global search query');
     inputEl.autocomplete = 'off';
     var closeBtn = h('button', 'byog-os-search-close', 'Esc');
@@ -752,6 +752,8 @@
       } else if (e.key === 'Enter') {
         e.preventDefault();
         var item = currentItems[activeIndex];
+        if (e.target.closest && e.target.closest('.byog-os-search-qa-btn, .byog-os-search-chip, .byog-os-search-close')) { e.target.click(); return; }
+        if (item && item.stay) return;
         if (item && item.action) {
           if (inputEl.value.trim()) recordHistory(inputEl.value.trim());
           close();
@@ -764,12 +766,14 @@
   function paintPreview(item) {
     if (!previewEl) return;
     previewEl.textContent = '';
+    previewEl.parentNode.classList.toggle('is-answer', !!(currentItems[0] && currentItems[0].answer)); // whole in the list already, and nothing jumps when the pointer moves
+    if (currentItems[0] && currentItems[0].answer) return;
     if (!item) {
       previewEl.appendChild(h('p', 'byog-os-search-preview-empty', 'Select a result to inspect details and quick actions.'));
       return;
     }
     var head = h('div', 'byog-os-search-preview-head');
-    head.appendChild(h('span', 'byog-os-search-preview-icon', item.icon || '🔎'));
+    head.appendChild(iconOf(item, 'byog-os-search-preview-icon'));
     var titles = h('div', 'byog-os-search-preview-titles');
     titles.appendChild(h('div', 'byog-os-search-preview-title', item.title));
     if (item.subtitle) titles.appendChild(h('div', 'byog-os-search-preview-sub', item.subtitle));
@@ -902,29 +906,54 @@
     if (!currentItems.length) {
       listEl.appendChild(h('p', 'byog-os-search-empty', 'Type to search apps, files, settings, or calculate expressions like 24 * 7.'));
     }
-    metaEl.textContent = 'Tips: type:file  tag:work  after:2026-01-01  or enter math like (12+8)*3';
+    metaEl.textContent = 'Try: 10 km in miles, time in Tokyo, define tide, type:file, tag:work, after:2026-01-01';
     paintSelection();
   }
 
-  function appendResultRow(item) {
+  function iconOf(item, cls) {
+    if (!item.sym) return h('span', cls, item.icon || '🔎');
+    var s = h('span', cls + ' byog-os-sym'); s.setAttribute('aria-hidden', 'true');
+    s.innerHTML = '<svg viewBox="0 0 24 24" fill="currentColor">' + (OS.icons[item.sym] || OS.icons.search) + '</svg>';
+    return s;
+  }
+
+  // An answer (js/byog-os-answers.js) shows whole, with its buttons in the list, because phones have no preview.
+  function appendAnswer(item) {
+    var box = h('div', 'byog-os-search-answer');
+    listEl.appendChild(box);
+    appendResultRow(item, box);
+    (item.lines || []).forEach(function (t) { box.appendChild(h('p', '', t)); });
+    var acts = h('div', 'byog-os-search-quick-actions');
+    item.quickActions.forEach(function (qa) {
+      var b = h('button', 'byog-os-search-qa-btn', qa.label);
+      b.type = 'button';
+      b.addEventListener('click', function () { if (!item.stay) { recordHistory(inputEl.value); close(); } qa.fn(); if (item.stay) inputEl.focus(); });
+      acts.appendChild(b);
+    });
+    if (acts.firstChild) box.appendChild(acts);
+    if (item.from) box.appendChild(h('small', '', item.from));
+  }
+
+  function appendResultRow(item, into) {
     var idx = currentItems.length;
     currentItems.push(item);
     var row = h('button', 'byog-os-search-row');
     row.type = 'button';
     row.setAttribute('role', 'option');
     row.setAttribute('data-result-id', item.id);
-    row.appendChild(h('span', 'byog-os-search-row-icon', item.icon || '🔎'));
+    row.appendChild(iconOf(item, 'byog-os-search-row-icon'));
     var txt = h('span', 'byog-os-search-row-text');
     txt.appendChild(h('span', 'byog-os-search-row-title', item.title));
     if (item.subtitle) txt.appendChild(h('span', 'byog-os-search-row-sub', item.subtitle));
     row.appendChild(txt);
     row.addEventListener('mouseenter', function () { activeIndex = idx; paintSelection(); });
     row.addEventListener('click', function () {
+      if (item.answer) return; // its buttons act
       if (inputEl && inputEl.value.trim()) recordHistory(inputEl.value.trim());
       close();
       if (item.action) item.action();
     });
-    listEl.appendChild(row);
+    (into || listEl).appendChild(row);
   }
 
   function renderResults() {
@@ -948,12 +977,23 @@
     }
 
     res.groups.forEach(function (g) {
-      listEl.appendChild(h('div', 'byog-os-search-group-head', g.name + ' (' + g.items.length + ')'));
-      g.items.forEach(appendResultRow);
+      listEl.appendChild(h('div', 'byog-os-search-group-head', g.name === 'Answer' ? 'Answer' : g.name + ' (' + g.items.length + ')'));
+      g.items.forEach(function (it) { if (it.answer) appendAnswer(it); else appendResultRow(it); });
     });
 
     metaEl.textContent = res.items.length + ' result' + (res.items.length === 1 ? '' : 's') + ' in ' + res.elapsedMs.toFixed(1) + ' ms';
     paintSelection();
+  }
+
+  // A late answer arrived, or a choice changed: draw again and keep the row someone had moved to.
+  function refresh() {
+    if (!isOpenState) return;
+    var was = currentItems[activeIndex], id = was && activeIndex > 0 && was.id, top = listEl.scrollTop;
+    renderResults();
+    if (id) currentItems.some(function (x, i) { if (x.id !== id) return false; activeIndex = i; paintSelection(); return true; });
+    listEl.scrollTop = top;
+    var a = currentItems[0];
+    if (a && a.answer && OS.a11y) OS.a11y.announce(a.title + '. ' + (a.subtitle || ''));
   }
 
   function open(initialQuery) {
@@ -1017,6 +1057,7 @@
     getHistory: getHistory,
     clearHistory: clearHistory,
     open: open,
+    refresh: refresh,
     close: close,
     toggle: toggle,
     isOpen: isOpen

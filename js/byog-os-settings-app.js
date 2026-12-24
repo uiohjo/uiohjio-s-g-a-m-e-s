@@ -78,6 +78,8 @@
       ] },
       { t: 'Search', items: [
         { key: 'search.webEngine', name: 'searchEngine', label: 'Web search engine', options: [['duckduckgo', 'DuckDuckGo'], ['google', 'Google'], ['bing', 'Bing']] },
+        { key: 'search.online', id: 'answers', label: 'Answer questions from the internet (this device)', keywords: 'weather currency definition wikipedia online smart', options: [['ask', 'Ask me first'], ['on', 'On'], ['off', 'Off']] },
+        { note: 'Only questions such as \u201cweather in Paris\u201d, \u201c20 usd in eur\u201d, \u201cdefine tide\u201d or \u201cwho is Ada Lovelace\u201d are sent, to Open-Meteo, Frankfurter, Wiktionary or Wikipedia. Sums, units, dates and times in other cities are worked out here.' },
         { link: 'Clear search history', to: 'find:Clear search history' }
       ] }
     ] },

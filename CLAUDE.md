@@ -42,6 +42,7 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 | `OS.settings` (the Settings app, its index for search) | `js/byog-os-settings-app.js` |
 | `OS.online` (online apps for Storefront: YouTube, Wikipedia and so on) | `js/byog-os-online.js`, `img/icons/brands/` |
 | `OS.world` (place, weather, sun, holidays; the Weather program) | `js/byog-os-world.js` |
+| `OS.answers` (questions typed into search: units, times, dates, weather, currency, definitions, Wikipedia) | `js/byog-os-answers.js` |
 | `OS.library` (Storefront, id `library`; favorites, repair, reset, history), `OS.grants` (what each program may use) | `js/byog-os-library.js` |
 | `OS.webapps` (web apps in a closed frame, their broker, updates, marketplace) | `js/byog-os-appstore.js`, `apps/` |
 | Browser app (tabs, server connection, simple iframe view) | `js/byog-os-browser.js`, `browser-server/` |
@@ -88,7 +89,8 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 - Hosted apps: pinned copies of open-source apps, built by `python3 hosted-apps/build.py` into `out/` (not in git), served by the Worker `uiohjo-apps` at `apps.sueur.info` (files only). Never serve them from sueur.info itself: they would share its storage. The policy in `_headers` keeps them from contacting any other site; do not loosen it. Cloudflare builds it from `BYOG` on every push there (Workers Builds: path `hosted-apps`, build `python3 build.py`, deploy `npx wrangler deploy`), so a merge also releases the apps. Uploading from a Claude session does not work: its proxy replaces the upload pass.
 - Pages of our own in `hosted-apps/pages/` (Code, EmulatorJS, js-dos) talk to their window only through `bridge.js` and `bridged()` in `js/byog-os-online.js`. Both sides check the sender's window and address; a page gets only the file a person picked. The site and the pages go live separately, so keep the messages compatible.
 - `online.apps` syncs, permission does not: on a second device the app asks again.
-- Nothing asks the internet about weather before a person chose a place (`world.place`: this device only, rounded, never in a backup or the report). Holidays, weather and sun reach other parts through `OS.world` and `world:change`. `js/byog-theme.js` reads the sun times from `byog-os-sun`.
+- Answers in search: `parse()` decides what counts as a question; only those go online, half a second after the last key, and only once `search.online` is `on` (this device only, never in a backup). Never send anything else a person types into search. The amount in a currency question stays here. A search provider returns at once; a late answer calls `OS.search.refresh()`.
+- Nothing asks the internet about weather before a person chose a place, or asked about one in search (`world.place`: this device only, rounded, never in a backup or the report). Holidays, weather and sun reach other parts through `OS.world` and `world:change`. `js/byog-theme.js` reads the sun times from `byog-os-sun`.
 - Tests answer outside services with `outside()`; never let a test use the real ones.
 - Marketplace: edit `apps/src/<id>/`, raise `version`, run `python3 apps/build.py`, add a new package to `sw.js`. The format is in `apps/README.md`. A test fails when a package does not match its source.
 - Repair builds a program's window again, so `build()` must cope with running twice.
