@@ -273,6 +273,7 @@ body.byog-os .byog-os-svg[data-w10i="editor"] { background-image: url(../img/ico
 body.byog-os .byog-os-svg[data-w10i="photos"] { background-image: url(../img/icons/framed_picture.svg); }
 body.byog-os .byog-os-svg[data-w10i="terminal"] { background-image: url(../img/icons/terminal.svg); }
 body.byog-os .byog-os-svg[data-w10i="calculator"] { background-image: url(../img/icons/calculator.svg); }
+body.byog-os .byog-os-svg[data-w10i="news"] { background-image: url(../img/icons/newspaper.svg); }
 body.byog-os .byog-os-svg[data-w10i="weather"] { background-image: url(../img/icons/sun_behind_cloud.svg); }
 body.byog-os .byog-os-svg[data-w10i="library"] { background-image: url(../img/icons/shopping_bags.svg); }
 body.byog-os .byog-os-svg[data-w10i="calendar"] { background-image: url(../img/icons/calendar.svg); }

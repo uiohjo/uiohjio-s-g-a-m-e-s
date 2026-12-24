@@ -93,14 +93,18 @@ async function browserServer(html) {
 }
 // A device whose outside services answer from here. `asked` lists every address that was contacted, except the account server and what the classic page itself loads (fonts, a Drive video).
 async function outside(options = DESKTOP, api = null) {
-  const d = await device(options, api), asked = [], now = new Date(), key = (x) => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+  const d = await device(options, api), asked = d.asked = [], now = new Date(), key = (x) => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
   const sec = Math.floor(now / 1000), noon = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), 6) / 1000, hours = [...Array(48).keys()], days = [...Array(8).keys()];
   const answer = (u) => {
     if (u.host === 'geocoding-api.open-meteo.com') return { results: [{ name: 'Testville', latitude: 12.34567, longitude: -45.67891, country: 'Nowhere', country_code: 'US' }, { name: 'Testville', latitude: 1, longitude: 2, country: 'Elsewhere', country_code: 'FR' }] };
     if (u.host === 'api.open-meteo.com') return { utc_offset_seconds: 0, current: { temperature_2m: 10, apparent_temperature: 8, relative_humidity_2m: 50, weather_code: 0, wind_speed_10m: 16, is_day: 1 }, hourly: { time: hours.map((i) => sec - (sec % 3600) + i * 3600), temperature_2m: hours.map(() => 10), weather_code: hours.map(() => 0), precipitation_probability: hours.map(() => 0), is_day: hours.map(() => 1) }, daily: { time: days.map((i) => noon + i * 86400), weather_code: days.map(() => 3), temperature_2m_max: days.map(() => 20), temperature_2m_min: days.map(() => 0), precipitation_probability_max: days.map(() => 5), sunrise: days.map((i) => noon + i * 86400), sunset: days.map((i) => noon + 36000 + i * 86400) } };
+    if (u.host === 'news.mongabay.com') return /posts\/7$/.test(u.pathname) ? { content: { rendered: `<h1>Forest story</h1><p>First <a href="https://example.org/s">a source</a> <a href="javascript:window.hacked=1">Evil link</a>.</p><script>window.hacked=1</script><iframe src="https://example.org/v"></iframe><form><input></form><figure><img src="https://imgs.mongabay.com/own.jpg" onerror="window.hacked=1"><figcaption>Trees. Image by Ann Writer.</figcaption></figure><figure><img src="https://imgs.mongabay.com/other.jpg"><figcaption>Photo by Someone Else</figcaption></figure><p style="position:fixed" onclick="window.hacked=1">A second paragraph with ${'many words '.repeat(30)}</p>` } }
+      : [{ id: 7, date_gmt: '2026-12-23T01:00:00', link: 'https://news.mongabay.com/forest', title: { rendered: 'Forest story' }, excerpt: { rendered: '<p>About trees</p>' }, _embedded: { 'wp:term': [[{ taxonomy: 'byline', name: 'Ann Writer' }]] } }];
+    if (u.host === 'hn.algolia.com') return /items/.test(u.pathname) ? { children: [{ author: 'bob', text: 'Nice work<img src=x onerror="window.hacked=1">', created_at: '2026-12-23T01:00:00Z', children: [] }] } : { hits: [{ objectID: '5', title: 'I made a thing', url: 'https://example.org/thing', points: 3, num_comments: 1, created_at: '2026-12-23T01:00:00Z' }] };
+    if (u.host === 'api.spaceflightnewsapi.net') return { results: [{ title: 'Rocket flies', summary: 'High', url: 'https://example.org/r', published_at: 'bad', news_site: 'Orbit Paper' }, { title: 'x', url: 'data:text/html,1' }] };
     if (u.host === 'date.nager.at') return [{ date: key(now), name: 'Test Day', global: true }, { date: key(now), name: 'Only somewhere', global: false }];
     if (u.pathname === '/oembed') return { title: 'A video', author_name: 'Someone' };
-    if (u.pathname.startsWith('/api/rest_v1/feed')) return { tfa: { titles: { normalized: 'Today article' }, extract: 'About today' } };
+    if (u.pathname.startsWith('/api/rest_v1/feed')) return { tfa: { titles: { normalized: 'Today article' }, extract: 'About today' }, news: [{ story: '<!--x-->Something <b>happened</b><img src=x onerror="window.hacked=1">.', links: [{ titles: { normalized: 'Some event' } }] }], image: { title: 'File:Pic.jpg', thumbnail: { source: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/pic.jpg' }, file_page: 'https://commons.wikimedia.org/wiki/File:Pic.jpg', artist: { text: 'Ann Painter' }, license: { type: 'CC BY 4.0' }, description: { text: d.pic || 'A quiet lake' } } };
     if (u.host === 'api.frankfurter.dev') return { base: 'EUR', date: '2026-12-23', rates: { USD: 1.25, GBP: 0.8, JPY: 160 } };
     if (u.host === 'en.wiktionary.org') return /tide$/.test(u.pathname) ? { en: [{ partOfSpeech: 'Noun', language: 'English', definitions: [{ definition: 'The rise of the <a href="/wiki/sea">sea</a>.<img src=x onerror="window.hacked=1">' }, { definition: 'A stream.' }] }] } : null;
     if (u.searchParams.get('generator') === 'search') return u.searchParams.get('gsrsearch') === 'crowd' ? { error: { code: 'cirrussearch-too-busy-error' } } : { query: { pages: [{ index: 2, title: 'Second', extract: 'Not this one.' }, { index: 1, title: 'Ada Lovelace', extract: 'An English <b>mathematician</b>.' }] } };
@@ -112,7 +116,7 @@ async function outside(options = DESKTOP, api = null) {
     if (!/^(fonts\.(googleapis|gstatic)|drive\.google)\.com$/.test(u.host)) asked.push(u.href);
     return out ? route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: JSON.stringify(out) }) : /embed/.test(u.pathname) ? route.fulfill({ status: 200, contentType: 'text/html', body: '<p>player' }) : route.abort();
   });
-  return { ...d, asked };
+  return d;
 }
 function ok(cond, what) { if (!cond) throw new Error(what); }
 
@@ -721,16 +725,16 @@ const tests = {
   },
   async 'every file the page and service worker list exists'() {
     const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8'), sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8');
-    const refs = [...html.matchAll(/(?:src|href)="((?:js|css|img)\/[^"]+)"/g), ...sw.matchAll(/'((?:js|css|img|sfx)\/[^']+\.\w+)'/g)].map((m) => m[1]);
+    const refs = [...html.matchAll(/(?:src|href)="((?:js|css|img)\/[^"?]+)(?:\?v=\d+)?"/g), ...sw.matchAll(/'((?:js|css|img|sfx)\/[^']+\.\w+)'/g)].map((m) => m[1]);
     ok(refs.length > 100, 'found only ' + refs.length + ' files');
     const gone = refs.filter((f) => !fs.existsSync(path.join(ROOT, f)));
     ok(!gone.length, 'missing: ' + gone.join(', '));
-    const uncached = [...html.matchAll(/(?:src|href)="((?:js|css)\/byog-os[^"]+)"/g)].map((m) => m[1]).filter((f) => !sw.includes("'" + f + "'"));
+    const uncached = [...html.matchAll(/(?:src|href)="((?:js|css)\/byog-os[^"?]+)(?:\?v=\d+)?"/g)].map((m) => m[1]).filter((f) => !sw.includes("'" + f + "'"));
     ok(!uncached.length, 'not precached: ' + uncached.join(', '));
   },
   async 'offline file holds the current desktop scripts'() {
     const built = fs.readFileSync(fileURLToPath(OFFLINE), 'utf8');
-    const stale = [...fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/src="(js\/byog-os[^"]+)"/g)].map((m) => m[1])
+    const stale = [...fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/src="(js\/byog-os[^"?]+)(?:\?v=\d+)?"/g)].map((m) => m[1])
       .filter((f) => !fs.readFileSync(path.join(ROOT, f), 'utf8').split(/'img\/icons\/[\w/]+\.(?:svg|png)'/).every((part) => built.includes(part)));
     ok(!stale.length, 'rebuild it, out of date: ' + stale.join(', '));
   },
@@ -831,6 +835,80 @@ const tests = {
     const got = await page.evaluate(() => Object.fromEntries(window.BYOG_OS_KERNEL.launcher.getRecent().map((r) => [r.id, r.count])));
     ok(got.calculator === 1 && got.about === 1, 'recorded ' + JSON.stringify(got));
     await ctx.close();
+  },
+  async 'widgets: a note keeps every letter, new cards cover nothing, and each kind works'() {
+    const { ctx, page, asked, errors } = await outside();
+    await desktop(page);
+    const add = (t, o) => page.evaluate(([t, o]) => window.BYOG_OS_KERNEL.desktop.addWidget(t, o), [t, o]);
+    await add('sticky'); await page.focus('.byog-os-w-sticky-text'); await page.keyboard.type('buy milk');
+    ok(await page.inputValue('.byog-os-w-sticky-text') === 'buy milk', 'typing in a note lost letters');
+    ok(!asked.length, 'something was contacted before it was asked for: ' + asked);
+    await add('countdown'); await page.fill('.byog-os-w-form input:not([type=date])', 'the party');
+    const day = await page.evaluate(() => { const d = new Date(); d.setDate(d.getDate() + 3); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); });
+    await page.fill('.byog-os-w-form input[type=date]', day); await page.click('.byog-os-w-form button');
+    ok(/^3days until the party/.test(await page.textContent('.byog-os-w-count')), await page.textContent('.byog-os-w-count'));
+    await add('playing'); await page.waitForSelector('text=Nothing is playing');
+    await page.evaluate(() => { window.BYOG_SPOTIFY = { now: { title: 'A song', artists: 'A band', playing: true } }; window.dispatchEvent(new Event('byog:theme')); });
+    await page.waitForFunction(() => /A song.*A band/.test(document.querySelector('.byog-os-widget-card--playing').textContent) && document.querySelector('.byog-os-widget-card--playing [aria-label="Pause"]'));
+    await add('headlines'); await page.waitForSelector('.byog-os-w-news'); await add('picture'); await page.waitForFunction(() => /A quiet lake.*Ann Painter, CC BY 4\.0/.test(document.querySelector('.byog-os-widget-card--picture').textContent));
+    const hits = await page.evaluate(() => { const l = [...document.querySelectorAll('.byog-os-widget-card, .byog-os-icon')].map((e) => [e.textContent.slice(0, 20), e.getBoundingClientRect()]), out = []; l.forEach(([a, r], i) => l.slice(i + 1).forEach(([b, q]) => { if (r.left < q.right && r.right > q.left && r.top < q.bottom && r.bottom > q.top) out.push(a + ' / ' + b); })); return out; });
+    ok(!hits.length, 'covered: ' + hits);
+    await page.reload(); await ready(page);
+    ok(await page.inputValue('.byog-os-w-sticky-text') === 'buy milk' && await page.locator('.byog-os-widget-card').count() === 5, 'widgets were not kept');
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+    const p = await outside(devices['iPhone 13']); await desktop(p.page);
+    p.pic = 'An AI-generated lake';
+    await p.page.evaluate(() => { const D = window.BYOG_OS_KERNEL.desktop; ['sticky', 'clock', 'headlines', 'picture'].forEach((t) => D.addWidget(t)); });
+    await p.page.waitForSelector('.byog-os-w-news');
+    const m = await p.page.evaluate(() => { const D = document.getElementById('byog-os-desktop'), r = [...D.querySelectorAll('.byog-os-widget-card')].map((e) => e.getBoundingClientRect()); return { inside: r.every((x) => x.left >= 0 && x.right <= innerWidth), column: r.every((x, i) => !i || x.top >= r[i - 1].bottom), scrolls: D.scrollHeight > D.clientHeight, pic: !!D.querySelector('.byog-os-w-pic') }; });
+    ok(m.inside && m.column && m.scrolls, JSON.stringify(m)); ok(!m.pic && /No picture right now/.test(await p.page.textContent('.byog-os-widget-card--picture')), 'a picture marked as AI-generated was shown');
+    await p.ctx.close();
+  },
+  async 'news: whole stories where the license allows, everything untrusted is cleaned, and saving works'() {
+    const { ctx, page, asked, errors } = await outside();
+    const item = (n, link) => `<item><title>Story ${n} &lt;img src=x onerror=&quot;window.hacked=1&quot;&gt;</title><link>${link}</link><description><![CDATA[<p>Summary <b>${n}</b></p><script>window.hacked=1</scr` + `ipt>]]></description><pubDate>${new Date(Date.now() - 36e5 * 3).toUTCString()}</pubDate></item>`;
+    await ctx.route('https://rss.nytimes.com/**', (r) => { asked.push(r.request().url()); return r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'text/xml', body: '<?xml version="1.0"?><rss><channel><title>x</title>' + item(1, 'https://example.org/1') + item(2, 'javascript:alert(1)') + '</channel></rss>' }); });
+    await desktop(page);
+    ok(!asked.length, 'contacted before opening');
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('news'));
+    await page.waitForFunction(() => { const t = (document.querySelector('.byog-os-paper-out') || {}).textContent; return /Forest story/.test(t) && /Something happened/.test(t) && /Rocket flies/.test(t) && /The New York TimesStory 1/.test(t); });
+    const text = await page.textContent('.byog-os-paper');
+    ok(!/Story 2|hacked/.test(text) && !await page.evaluate(() => window.hacked), 'unsafe content came through');
+    const card = (t) => page.click('.byog-os-paper-card:has-text("' + t + '")');
+    // A whole story: author, license, a picture by the author, none by others, no code, links that ask.
+    await card('Forest story'); await page.waitForSelector('text=A second paragraph');
+    const s = await page.evaluate(() => { const e = document.querySelector('.byog-os-paper-story'); return { text: e.textContent, pics: [...e.querySelectorAll('img')].map((i) => i.src), bad: e.querySelectorAll('script, iframe, form, [onclick], [onerror], [style*="fixed"]').length, hacked: window.hacked, links: [...e.querySelectorAll('a')].map((a) => a.getAttribute('href')) }; });
+    ok(/By Ann Writer/.test(s.text) && /originally published by Mongabay.*CC BY-ND 4\.0.*One picture is left out/.test(s.text), s.text);
+    ok(s.pics.length === 1 && /own\.jpg$/.test(s.pics[0]) && !s.bad && !s.hacked && s.links.every((l) => l === '#') && !/Evil link/.test(s.links), JSON.stringify(s));
+    await page.click('.byog-os-paper-story a:has-text("a source")'); await page.waitForSelector('text=example.org'); await page.keyboard.press('Escape');
+    // Text size and saving.
+    await page.click('.byog-os-paper-bar [aria-label="Larger text"]'); ok(await page.evaluate(() => document.querySelector('.byog-os-paper-text').style.fontSize) === '1.1em', 'the text did not grow');
+    await page.click('.byog-os-paper-bar [aria-label="Save"]'); await page.click('.byog-os-paper-bar >> text=Back');
+    await page.click('.byog-os-paper-nav [data-view="saved"]'); ok(await page.locator('.byog-os-paper-card').count() === 1, 'the story was not saved');
+    await page.click('.byog-os-paper-nav [data-view="read"]'); ok(/Forest story/.test(await page.textContent('.byog-os-paper-out')), 'reading was not listed');
+    // A paper that keeps its stories: summary only, and a way there.
+    await page.fill('.byog-os-paper-nav input', 'story 1'); await card('Story 1'); ok(/Read the full story at The New York Times/.test(await page.textContent('.byog-os-paper-story')), 'no way to the full story');
+    // Hacker News shows what people say.
+    await page.fill('.byog-os-paper-nav input', 'made a thing'); await card('made a thing'); await page.waitForSelector('text=Nice work');
+    ok(!await page.evaluate(() => window.hacked), 'a comment ran code');
+    await page.evaluate(() => window.BYOG_OS_KERNEL.prefs.set('news.sources', ['wiki'])); await page.click('.byog-os-paper-bar >> text=Back');
+    await page.fill('.byog-os-paper-nav input', ''); await page.waitForFunction(() => !/Rocket flies/.test(document.querySelector('.byog-os-paper-out').textContent));
+    // Recording off: nothing is noted. Permission off: nothing is contacted.
+    await page.evaluate(() => { window.BYOG_OS_KERNEL.news.forget(); window.BYOG_OS_KERNEL.prefs.set('privacy.news', false); }); await card('Something happened');
+    ok(await page.evaluate(() => window.BYOG_OS_KERNEL.news.lately()) === 0, 'reading was noted although that is off');
+    await page.evaluate(() => { localStorage.removeItem('byog-os-news'); window.BYOG_OS_KERNEL.grants.set('news', 'web', false); }); asked.length = 0;
+    await page.reload(); await ready(page);
+    await page.evaluate(() => { window.BYOG_OS_KERNEL.desktop.addWidget('headlines'); window.BYOG_OS_KERNEL.registry.open('news'); }); await page.waitForTimeout(500);
+    ok(!asked.length, 'contacted without permission: ' + asked);
+    ok(!errors.length, errors.join('; '));
+    await ctx.close();
+    const p = await outside(devices['iPhone 13']); await desktop(p.page);
+    await p.page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('news')); await p.page.waitForSelector('.byog-os-paper-card');
+    ok(await p.page.evaluate(() => { const m = document.querySelector('.byog-os-paper-main'); return m.scrollWidth <= m.clientWidth; }), 'News is wider than the phone');
+    await p.page.click('.byog-os-paper-fold'); await p.page.click('.byog-os-paper-nav [data-view="t:Environment"]'); await p.page.waitForSelector('h1:has-text("Environment")');
+    ok(!await p.page.isVisible('.byog-os-paper-nav'), 'the sections stayed open');
+    await p.ctx.close();
   },
   async 'answers: what the device knows is answered at once, without the internet'() {
     const { page, asked } = await outside(); await desktop(page);
@@ -2208,6 +2286,8 @@ const tests = {
   },
   async 'about: the build matches the service worker, the check finds problems, and the report holds nothing private'() {
     const sw = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/VERSION = '([^']+)'/)[1];
+    const links = [...fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/(?:href|src)="((?:css|js)\/[^"]+)"/g)].map((m) => m[1]);
+    ok(links.length > 80 && links.every((l) => l.endsWith('?' + sw.replace('v', 'v='))), 'run offline/build.py, or a cache mixes releases: ' + links.filter((l) => !l.endsWith('?' + sw.replace('v', 'v='))).slice(0, 3));
     const { ctx, page } = await device(DESKTOP, makeApi());
     await desktop(page, SITE + '/', { sp_access_token: 'SECRETTOKEN' });
     await page.evaluate(() => window.BYOGAccounts.request('/signup', 'POST', { username: 'secretuser', password: 'a-good-password-1' }));

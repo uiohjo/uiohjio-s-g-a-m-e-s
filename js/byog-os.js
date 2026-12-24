@@ -929,13 +929,7 @@
         window.__byogOSGameShortcuts ? window.__byogOSGameShortcuts.deskMenuItems()[0] : null
       ]); } },
       '-',
-      OS && OS.desktop && { label: 'Add widget ›', fn: function () { deskSub(x, y, 'Add widget', [
-        { label: 'Clock widget', fn: function () { OS.desktop.addWidget('clock'); } },
-        { label: 'Calendar widget', fn: function () { OS.desktop.addWidget('calendar'); } },
-        { label: 'Weather widget', fn: function () { OS.desktop.addWidget('weather'); } },
-        { label: 'Sticky Note', fn: function () { OS.desktop.addWidget('sticky'); } },
-        { label: 'Folder Preview (/Documents)', fn: function () { OS.desktop.addWidget('folder-preview', { data: { path: '/Documents' } }); } }
-      ]); } },
+      OS && OS.desktop && { label: 'Add widget ›', fn: function () { deskSub(x, y, 'Add widget', OS.desktop.widgetTypes().map(function (t) { return { label: t.title, fn: function () { OS.desktop.addWidget(t.type); } }; })); } },
       OS && OS.search && { label: 'Global Search (Alt+Space)', fn: function () { OS.search.open(); } },
       apps.settings && { label: 'Display settings', fn: function () { deskSettings('system'); } },
       apps.settings && { label: 'Personalize', fn: function () { deskSettings('personalization'); } },

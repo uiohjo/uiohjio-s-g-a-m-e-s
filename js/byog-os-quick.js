@@ -170,6 +170,42 @@
     return { row: r, icon: ic, text: tx };
   }
 
+  // The player: one in the panel, one in each "Now playing" widget.
+  var players = [];
+  function player(box, empty) {
+    var u = { el: h('div', 'byog-os-quick-media') }, m = u.el;
+    m.setAttribute('role', 'group'); m.setAttribute('aria-label', 'Media');
+    u.art = h('span', 'byog-os-quick-art'); m.appendChild(u.art);
+    var tx = h('div', 'byog-os-quick-mtext');
+    u.title = h('strong'); u.by = h('span'); tx.appendChild(u.title); tx.appendChild(u.by); m.appendChild(tx);
+    var c = h('div', 'byog-os-quick-mbtns');
+    u.prev = btn('byog-os-quick-ic'); u.play = btn('byog-os-quick-ic'); u.next = btn('byog-os-quick-ic');
+    if (!box) u.play.id = 'byog-os-quick-play';
+    u.prev.addEventListener('click', function () { if (source() === 'track') seek(-10); else sendSpotify('previous'); });
+    u.next.addEventListener('click', function () { if (source() === 'track') seek(10); else sendSpotify('next'); });
+    u.play.addEventListener('click', function () { if (source() === 'track') { if (track.paused) playTrack(); else pauseTrack(); } else sendSpotify('toggle'); });
+    [u.prev, u.play, u.next].forEach(function (b) { c.appendChild(b); });
+    m.appendChild(c);
+    if (box) { u.empty = h('p', '', empty); box.appendChild(m); box.appendChild(u.empty); }
+    players = players.filter(function (x) { return x === ui.media || x.el.isConnected; }).concat(u);
+    paintPlayer(u);
+    return u;
+  }
+  function paintPlayer(u) {
+    var src = source(), s = spotify();
+    u.el.hidden = !src; if (u.empty) u.empty.hidden = !!src;
+    if (!src) return;
+    var local = src === 'track', playing = local ? !track.paused : s.playing;
+    u.title.textContent = local ? trackName : s.title;
+    u.by.textContent = local ? 'On this device' : s.artists;
+    var art = !local && s.art || '';
+    if (u.art._u !== art) { u.art._u = art; u.art._g = null; u.art.textContent = ''; if (art) { var i = h('img'); i.alt = ''; i.src = art; u.art.appendChild(i); } }
+    if (!art) setGlyph(u.art, G.note);
+    setGlyph(u.play, playing ? G.pause : G.play); u.play.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    setGlyph(u.prev, local ? G.back : G.prev); u.prev.setAttribute('aria-label', local ? 'Back 10 seconds' : 'Previous track');
+    setGlyph(u.next, local ? G.forward : G.next); u.next.setAttribute('aria-label', local ? 'Forward 10 seconds' : 'Next track');
+  }
+
   function build() {
     panel = host.add(h('div', 'byog-os-flyout byog-os-quick'));
     panel.id = 'byog-os-quick'; panel.hidden = true; panel.tabIndex = -1;
@@ -180,19 +216,7 @@
     all.addEventListener('click', function () { hide(); OS.registry.open('settings'); });
     head.appendChild(all); panel.appendChild(head);
 
-    var m = ui.media = h('div', 'byog-os-quick-media');
-    m.setAttribute('role', 'group'); m.setAttribute('aria-label', 'Media');
-    ui.art = h('span', 'byog-os-quick-art'); m.appendChild(ui.art);
-    var tx = h('div', 'byog-os-quick-mtext');
-    ui.title = h('strong'); ui.by = h('span'); tx.appendChild(ui.title); tx.appendChild(ui.by); m.appendChild(tx);
-    var c = h('div', 'byog-os-quick-mbtns');
-    ui.prev = btn('byog-os-quick-ic'); ui.play = btn('byog-os-quick-ic'); ui.next = btn('byog-os-quick-ic');
-    ui.play.id = 'byog-os-quick-play';
-    ui.prev.addEventListener('click', function () { if (source() === 'track') seek(-10); else sendSpotify('previous'); });
-    ui.next.addEventListener('click', function () { if (source() === 'track') seek(10); else sendSpotify('next'); });
-    ui.play.addEventListener('click', function () { if (source() === 'track') { if (track.paused) playTrack(); else pauseTrack(); } else sendSpotify('toggle'); });
-    [ui.prev, ui.play, ui.next].forEach(function (b) { c.appendChild(b); });
-    m.appendChild(c); panel.appendChild(m);
+    ui.media = player(); panel.appendChild(ui.media.el);
     ui.note = h('p', 'byog-os-quick-note'); ui.note.setAttribute('role', 'status'); panel.appendChild(ui.note);
 
     panel.appendChild(volumeRow('byog-os-quick-volume'));
@@ -231,6 +255,7 @@
       setGlyph(v.icon, silent ? G.mute : G.sound);
       v.icon.setAttribute('aria-label', 'Mute'); v.icon.setAttribute('aria-pressed', String(P.get('sound.muted', false)));
     });
+    players.forEach(paintPlayer);
     if (!panel) return;
     var online = navigator.onLine !== false;
     setGlyph(ui.trayNet, online ? G.online : G.offline);
@@ -255,20 +280,9 @@
     ui.bat.row.hidden = !battery;
     if (battery) { setGlyph(ui.bat.icon, batteryGlyph()); ui.bat.text.textContent = 'Battery ' + batteryText(); }
 
-    var src = source(), s = spotify();
-    ui.media.hidden = !src;
+    var src = source();
     ui.note.textContent = src === 'spotify' ? mediaNote || 'From Spotify. Change its volume on the device that plays it.' : '';
     ui.note.hidden = !ui.note.textContent;
-    if (!src) return;
-    var local = src === 'track', playing = local ? !track.paused : s.playing;
-    ui.title.textContent = local ? trackName : s.title;
-    ui.by.textContent = local ? 'On this device' : s.artists;
-    var art = !local && s.art || '';
-    if (ui.art._u !== art) { ui.art._u = art; ui.art._g = null; ui.art.textContent = ''; if (art) { var i = h('img'); i.alt = ''; i.src = art; ui.art.appendChild(i); } }
-    if (!art) setGlyph(ui.art, G.note);
-    setGlyph(ui.play, playing ? G.pause : G.play); ui.play.setAttribute('aria-label', playing ? 'Pause' : 'Play');
-    setGlyph(ui.prev, local ? G.back : G.prev); ui.prev.setAttribute('aria-label', local ? 'Back 10 seconds' : 'Previous track');
-    setGlyph(ui.next, local ? G.forward : G.next); ui.next.setAttribute('aria-label', local ? 'Forward 10 seconds' : 'Next track');
   }
 
   function show() {
@@ -306,5 +320,5 @@
     applyBrightness();
   }
 
-  OS.quick = Object.freeze({ mount: mount, show: show, hide: hide, isOpen: isOpen, gain: gain, volumeRow: volumeRow, night: night, setNight: setNight });
+  OS.quick = Object.freeze({ mount: mount, show: show, hide: hide, isOpen: isOpen, gain: gain, volumeRow: volumeRow, player: player, night: night, setNight: setNight });
 })();

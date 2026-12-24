@@ -18,7 +18,7 @@
  */
 'use strict';
 
-var VERSION = 'v29';
+var VERSION = 'v30';
 var CACHE = 'byog-offline-' + VERSION;
 var PREFIX = 'byog-offline-';
 
@@ -69,7 +69,7 @@ var PRECACHE = [
   'js/byog-os-library.js',
   'js/byog-os-security.js',
   'js/byog-os-privacy.js',
-  'js/byog-os-appstore.js', 'js/byog-os-online.js', 'js/byog-os-world.js', 'js/byog-os-answers.js', 'js/byog-os-vault.js', 'js/byog-os-backup.js',
+  'js/byog-os-appstore.js', 'js/byog-os-online.js', 'js/byog-os-world.js', 'js/byog-os-answers.js', 'js/byog-os-widgets.js', 'js/byog-os-news.js', 'js/byog-os-vault.js', 'js/byog-os-backup.js',
   'js/byog-os-shell.js', 'js/byog-os-terminal.js', 'js/byog-os-archives.js', 'js/byog-os-automation.js',
   'apps/catalog.json', 'apps/timer.json', 'apps/checklist.json', 'apps/converter.json',
   'js/byog-os-settings-app.js',
@@ -90,7 +90,7 @@ var PRECACHE = [
   'css/byog-os-themes.css',
   'css/byog-os-quick.css',
   'css/byog-os-studio.css',
-  'css/byog-os-security.css',
+  'css/byog-os-security.css', 'css/byog-os-news.css',
   'css/byog-os-win10.css',
   'js/byog-os-win10.js',
   'js/byog-wallpapers.js',
@@ -105,7 +105,7 @@ var PRECACHE = [
   'img/icons/glossy/calendar.svg', 'img/icons/glossy/package.svg', 'img/icons/glossy/locked_with_key.svg', 'img/icons/glossy/clamp.svg', 'img/icons/glossy/magic_wand.svg',
   'img/icons/computer_disk.svg',
   'img/icons/computer_mouse.svg', 'img/icons/globe_with_meridians.svg', 'img/icons/locked.svg', 'img/icons/locked_with_key.svg', 'img/icons/puzzle_piece.svg', 'img/icons/clamp.svg', 'img/icons/magic_wand.svg',
-  'img/icons/shopping_bags.svg', 'img/icons/sun_behind_cloud.svg', 'img/icons/radio.svg', 'img/icons/glossy/shopping_bags.svg', 'img/icons/glossy/sun_behind_cloud.svg',
+  'img/icons/shopping_bags.svg', 'img/icons/sun_behind_cloud.svg', 'img/icons/newspaper.svg', 'img/icons/glossy/newspaper.svg', 'img/icons/radio.svg', 'img/icons/glossy/shopping_bags.svg', 'img/icons/glossy/sun_behind_cloud.svg',
   'img/icons/brands/youtube.svg', 'img/icons/brands/wikipedia.svg', 'img/icons/brands/spotify.svg', 'img/icons/brands/photopea.svg',
   'img/icons/brands/openstreetmap.svg', 'img/icons/brands/geogebra.svg', 'img/icons/brands/internet_archive.svg',
   'img/icons/brands/minipaint.svg', 'img/icons/brands/svgedit.svg', 'img/icons/brands/audiomass.png', 'img/icons/brands/2048.png', 'img/icons/brands/hextris.svg', 'img/icons/brands/emulatorjs.png', 'img/icons/brands/twitch.png', 'img/icons/brands/turbowarp.png', 'img/icons/keyboard.svg', 'img/icons/floppy_disk.svg',
@@ -146,7 +146,8 @@ self.addEventListener('install', function (event) {
     var cache = await caches.open(CACHE);
     // Cache each file separately so one missing file does not block install.
     await Promise.all(PRECACHE.map(function (path) {
-      var url = new URL(path, self.registration.scope).href;
+      // Styles and scripts under the address index.html uses (?v=, see offline/build.py), or a cache on the way could hand out older ones.
+      var url = new URL(/\.(js|css)$/.test(path) ? path + '?v=' + VERSION.slice(1) : path, self.registration.scope).href;
       return fetch(url, { cache: 'no-cache' }).then(function (res) {
         if (res && res.ok && res.status === 200) return cache.put(url, res);
       }).catch(function () {});

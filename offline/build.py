@@ -34,7 +34,13 @@ def inline_css_urls(css, base_dir):
         return 'url("%s")' % data_uri(rel)
     return re.sub(r'url\(\s*([\'"]?)([^\'")]+)\1\s*\)', rep, css)
 
-html = rd('index.html')
+# index.html asks for each style and script with ?v=<version of sw.js>: caches on the way then never mix two releases. Stamped here.
+VER = re.search(r"VERSION = 'v(\d+)'", rd('sw.js')).group(1)
+LOCAL = r'((?:href|src)="(?:css|js)/[\w.-]+\.(?:css|js))(?:\?v=\d+)?"'
+stamped = re.sub(LOCAL, r'\1?v=%s"' % VER, rd('index.html'))
+if stamped != rd('index.html'):
+    with open(os.path.join(REPO, 'index.html'), 'w', encoding='utf-8') as f: f.write(stamped)
+html = re.sub(LOCAL, r'\1"', stamped)
 moved = []
 
 # Google Fonts: drop, font stacks already fall back to system fonts.

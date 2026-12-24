@@ -65,6 +65,11 @@
         { key: 'desktop.wallpaperMode', name: 'wallMode', label: 'Wallpaper mode', keywords: 'background', options: [['preset', 'Preset'], ['solid', 'Solid Color'], ['gradient', 'Gradient'], ['slideshow', 'Slideshow']], set: function (v) { OS.desktop.setWallpaper({ mode: v }); } },
         { button: 'Add a clock widget', run: function () { OS.desktop.addWidget('clock'); } },
         { button: 'Add a weather widget', keywords: 'forecast', run: function () { OS.desktop.addWidget('weather'); } },
+        { button: 'Add a calendar widget', run: function () { OS.desktop.addWidget('calendar'); } },
+        { button: 'Add a headlines widget', keywords: 'news', run: function () { OS.desktop.addWidget('headlines'); } },
+        { button: 'Add the picture of the day', keywords: 'widget photo wikimedia', run: function () { OS.desktop.addWidget('picture'); } },
+        { button: 'Add a countdown', keywords: 'widget days until', run: function () { OS.desktop.addWidget('countdown'); } },
+        { button: 'Add a now playing widget', keywords: 'music media', run: function () { OS.desktop.addWidget('playing'); } },
         { button: 'Add a sticky note', keywords: 'widget', run: function () { OS.desktop.addWidget('sticky'); } },
         { build: layoutsPart, finds: [['Desktop layouts', '#byog-os-set-savelayout', 'save load profile widgets icons']] }
       ] },
@@ -457,7 +462,7 @@
         if (it.when && !it.when()) return;
         var label = it.label || it.button;
         if (label) out.push({ id: pre + idOf(it), title: label, section: where + ' \u203a ' + sec.t, description: '', keywords: it.keywords || '', target: pre ? pre + '/' + idOf(it) : 'set:' + idOf(it) });
-        (it.finds || []).forEach(function (f) { out.push({ id: sec.t + ':' + f[0], title: f[0], section: where + ' \u203a ' + sec.t, description: '', keywords: f[2] || '', target: sec.t, sel: f[1] }); });
+        (it.finds || []).forEach(function (f) { out.push({ id: sec.t + ':' + f[0], title: f[0], section: where + ' \u203a ' + sec.t, description: '', keywords: f[2] || '', target: pre || sec.t, sel: pre ? '' : f[1] }); });
       });
     }
     PAGES.forEach(function (p) { p.secs.forEach(function (s) { add(s, p.id, p.t, ''); }); });

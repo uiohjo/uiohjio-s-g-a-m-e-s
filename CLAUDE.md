@@ -42,6 +42,8 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 | `OS.settings` (the Settings app, its index for search) | `js/byog-os-settings-app.js` |
 | `OS.online` (online apps for Storefront: YouTube, Wikipedia and so on) | `js/byog-os-online.js`, `img/icons/brands/` |
 | `OS.world` (place, weather, sun, holidays; the Weather program) | `js/byog-os-world.js` |
+| `OS.news` (News, headlines and picture of the day widgets) | `js/byog-os-news.js`, `css/byog-os-news.css` |
+| Countdown and now playing widgets | `js/byog-os-widgets.js` |
 | `OS.answers` (questions typed into search: units, times, dates, weather, currency, definitions, Wikipedia) | `js/byog-os-answers.js` |
 | `OS.library` (Storefront, id `library`; favorites, repair, reset, history), `OS.grants` (what each program may use) | `js/byog-os-library.js` |
 | `OS.webapps` (web apps in a closed frame, their broker, updates, marketplace) | `js/byog-os-appstore.js`, `apps/` |
@@ -78,6 +80,9 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 - Dock: it can be on any side, in three styles. Never assume a 40px bar at the bottom: in JS use `OS.launcher.dockInsets()` and `besideDock()`, in CSS `--dock-t/r/b/l` and `--dock-h`. Phones always get the plain bottom bar.
 - Calendars are `.ics` files in `/Documents/Calendars`; only `My calendar.ics` is edited, one VEVENT at a time, so the rest of the file stays as it was. Live feeds are not built: most block cross-site reads, so they need a Worker change and the owner's approval.
 - Settings: everything comes from `PAGES` in `js/byog-os-settings-app.js`; a program adds its own controls with `settings: [...]` in its `registerApp`. Both then show up in Settings search and global search. Open one place with `OS.registry.open('settings', 'set:<item>' | 'app:<program>' | 'page:<id>' | '<Section title>')`. A test opens every entry.
+- `index.html` asks for every style and script with `?v=<VERSION>`: Cloudflare keeps those files for hours, and without it a release mixes with the one before. `offline/build.py` stamps it (a test checks), so run it after raising `VERSION`; `sw.js` saves them under the same address.
+- Widgets: a program adds a kind with `OS.desktop.defineWidget(type, { title, h, fill(body, widget, save) })`; the desktop menu lists them by itself, Settings buttons are in `PAGES`. A card is only rebuilt when what it shows changes, so `fill()` keeps its own content fresh. On phones cards stand in one column below the icons.
+- News: what each publisher allows is at the top of `js/byog-os-news.js`. Whole stories only where the license says so, with author, link and license, unchanged; pictures only where `pics()` allows them. Read a new publisher's terms first. Stories go through `article()`. The picture of the day skips anything marked as made by a computer.
 - `OS.version.build` must equal `VERSION` in `sw.js` (a test checks). `OS.version.os` is `2.<milestone>`.
 - A program's description, tags, version, `capabilities`, `required`, `uses` (browser features) and `data` (what a reset clears) are in its registry descriptor; the built-in ones are listed in `ABOUT` in `js/byog-os-library.js`. A test fails when one is missing.
 - Ask `OS.security.checkPermission(appId, cap, { path, write })` before a program uses files, the internet, the clipboard or opens others (`automation`); it combines `OS.grants` with the folder limits. Built-in programs start allowed, all others start with nothing; only `ABOUT` decides what is built in. Grants stay on the device.
