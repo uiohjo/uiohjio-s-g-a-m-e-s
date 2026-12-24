@@ -14,6 +14,8 @@ OUT = os.path.join(HERE, 'out')
 MAX = 25 * 1024 * 1024  # Cloudflare's limit for one file
 GH = 'https://codeload.github.com/%s/tar.gz/%s'
 
+# also: more downloads whose files go into the same folder (to: a subfolder there). pages: our own files from pages/. licenses: where a license is
+# published when the download has none.
 # keep / drop: patterns of paths in the download. base: the folder that becomes the app's folder. edits: (file, regex, replacement).
 APPS = [
     dict(id='minipaint', name='miniPaint', license='MIT', license_file='MIT-LICENSE.txt', home='https://github.com/viliusle/miniPaint',
@@ -42,6 +44,27 @@ APPS = [
                 ('js/main.js', r"\(function\(\)\{\s*var script = document\.createElement\('script'\);\s*script\.src = 'http://hextris\.io/a\.js';.*?\}\)\(\)", ''),
                 ('js/initialization.js', r"\(function\(i, s, o, g, r, a, m\) \{.*?ga\('send', 'pageview'\);", ''),
                 ('index.html', r'<meta (?:property|name)="(?:og:|twitter:|apple-itunes)[^>]*>\s*', '')]),
+    dict(id='code', name='Ace', license='BSD-3-Clause', license_file='LICENSE', home='https://github.com/ajaxorg/ace',
+         url='https://registry.npmjs.org/ace-builds/-/ace-builds-1.45.2.tgz', sha='b7d6416669960ccf374382da24202fd05b1781cfe3181d84efa5d4387a81a95c', base='src-min-noconflict/', to='ace/',
+         keep=['src-min-noconflict/ace.js', 'src-min-noconflict/mode-*', 'src-min-noconflict/worker-*', 'src-min-noconflict/snippets/*', 'src-min-noconflict/ext-modelist.js', 'src-min-noconflict/ext-language_tools.js',
+               'src-min-noconflict/ext-searchbox.js', 'src-min-noconflict/theme-chrome.js', 'src-min-noconflict/theme-tomorrow_night.js'], drop=[],
+         pages=['bridge.js', 'code/index.html'], changes='Ace is the editor inside our Code app; its own files are unchanged.', edits=[]),
+    dict(id='retro', name='EmulatorJS', license='GPL-3.0', license_file='LICENSE', home='https://github.com/EmulatorJS/EmulatorJS',
+         url='https://registry.npmjs.org/@emulatorjs/emulatorjs/-/emulatorjs-4.2.3.tgz', sha='8575eeafacfa57e9fdd6dcfbab2510e6b7447905198b69bc525963fd35b7c782', base='', keep=['data/*'], drop=['data/localization/*', '*socket.io*'],
+         also=[
+                dict(url='https://registry.npmjs.org/@emulatorjs/core-fceumm/-/core-fceumm-4.2.3.tgz', sha='30d4a5e46108328ac0434c14966c1af6c3cf1285c7e171b009bcba1bfbf06e43', keep=['*-wasm.data', 'reports/*'], drop=['*-thread-*'], to='data/cores/'),
+                dict(url='https://registry.npmjs.org/@emulatorjs/core-gambatte/-/core-gambatte-4.2.3.tgz', sha='0df3d14845d81c04e8c2b0c968c59b867607244a4bdef9cd54899a0d152f43c0', keep=['*-wasm.data', 'reports/*'], drop=['*-thread-*'], to='data/cores/'),
+                dict(url='https://registry.npmjs.org/@emulatorjs/core-mgba/-/core-mgba-4.2.3.tgz', sha='f7f012412b110f2c2b605044b21f892950d1e6ba3e5f2cab1b5d6d2a81ef58f7', keep=['*-wasm.data', 'reports/*'], drop=['*-thread-*'], to='data/cores/'),
+                dict(url='https://registry.npmjs.org/@emulatorjs/core-smsplus/-/core-smsplus-4.2.3.tgz', sha='2976cf9cc575609654a3d667298e7acdc9c6cad0dbff7b3ce4d3fc647ed79673', keep=['*-wasm.data', 'reports/*'], drop=['*-thread-*'], to='data/cores/'),
+                dict(url='https://registry.npmjs.org/@emulatorjs/core-stella2014/-/core-stella2014-4.2.3.tgz', sha='e5d8cefab7ea499e257e2acf6e6a6ce94fbe36d3af5213eec33b37d420fca682', keep=['*-wasm.data', 'reports/*'], drop=['*-thread-*'], to='data/cores/'),
+         ],
+         licenses={'fceumm': 'https://raw.githubusercontent.com/libretro/libretro-fceumm/HEAD/Copying', 'gambatte': 'https://raw.githubusercontent.com/libretro/gambatte-libretro/HEAD/COPYING', 'mgba': 'https://raw.githubusercontent.com/mgba-emu/mgba/HEAD/LICENSE', 'smsplus': 'https://raw.githubusercontent.com/libretro/smsplus-gx/HEAD/docs/license', 'stella2014': 'https://raw.githubusercontent.com/libretro/stella2014-libretro/HEAD/stella/license.txt'},
+         pages=['bridge.js', 'page.css', 'retro/index.html'], changes='The start page is ours. Only five emulators are included, and playing together online was left out.',
+         edits=[('data/loader.js', r'\s*"socket\.io\.min\.js",', ''),
+                ('data/loader.js', r'\("undefined" != typeof EJS_DEBUG_XX && true === EJS_DEBUG_XX\)', 'true')]),
+    dict(id='dos', name='js-dos', license='GPL-2.0', license_file='', home='https://github.com/caiiiycuk/js-dos',
+         url='https://registry.npmjs.org/js-dos/-/js-dos-8.5.4.tgz', sha='cc4e9f22df73e925b237d58d5c9ac625ab5df6bf79b9d56be4ae3334893fc213', base='dist/', keep=['dist/js-dos.js', 'dist/js-dos.css', 'dist/emulators/*'], drop=['*.map', '*.symbols', '*wdosbox-x*', '*.d.ts'],
+         licenses={'': 'https://raw.githubusercontent.com/caiiiycuk/emulators/HEAD/LICENSE'}, pages=['bridge.js', 'page.css', 'dos/index.html'], changes='The start page is ours. DOSBox-X, for running Windows 9x, was left out.', edits=[]),
 ]
 
 # No app may reach another site, be framed by one, or send a form. Everything it needs is in its own folder.
@@ -60,8 +83,11 @@ HEADERS = """/*
 def hit(path, pats): return any(fnmatch.fnmatch(path, p) for p in pats)
 
 
+def get(url): return urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'app-builder'}), timeout=90).read()
+
+
 def fetch(app):
-    raw = urllib.request.urlopen(urllib.request.Request(app['url'], headers={'User-Agent': 'app-builder'}), timeout=90).read()
+    raw = get(app['url'])
     files = {}
     with tarfile.open(fileobj=io.BytesIO(raw), mode='r:gz') as t:
         for m in t:
@@ -78,16 +104,21 @@ def main():
     shutil.rmtree(OUT, ignore_errors=True); os.makedirs(OUT)
     rows = []
     for app in APPS:
-        files, sha = fetch(app)
-        if pin: print(app['id'], sha)
-        elif sha != app['sha']: sys.exit('%s: the download does not match its checksum' % app['id'])
-        kept = {p[len(app['base']):]: d for p, d in files.items() if hit(p, app['keep']) and not hit(p, app['drop'])}
+        kept, first = {}, None
+        for part in [app] + app.get('also', []):
+            files, sha = fetch(part); first = first or files
+            if pin: print('PIN', part['url'], sha)
+            elif sha != part['sha']: sys.exit('%s: the download does not match its checksum: %s' % (app['id'], part['url']))
+            kept.update({part.get('to', '') + p[len(part.get('base', '')):]: d for p, d in files.items() if hit(p, part['keep']) and not hit(p, part['drop'])})
         for name, find, put in app['edits']:
             text, n = re.subn(find, put, kept[name].decode('utf-8'), flags=re.S)
             if not n: sys.exit('%s: an edit no longer matches %s: %s' % (app['id'], name, find))
             kept[name] = text.encode('utf-8')
-        kept['LICENSE.txt'] = files[app['license_file']]
-        for m in app.get('more', []): kept[m] = files[m]
+        if app['license_file']: kept['LICENSE.txt'] = first[app['license_file']]
+        for m in app.get('more', []): kept[m] = first[m]
+        for part, url in app.get('licenses', {}).items(): kept['LICENSE%s.txt' % ('-' + part if part else '')] = get(url)
+        for f in app.get('pages', []):
+            with open(os.path.join(HERE, 'pages', f), 'rb') as h: kept[f.split('/')[-1]] = h.read()
         for p, d in kept.items():
             if len(d) > MAX: sys.exit('%s: %s is too big' % (app['id'], p))
             to = os.path.join(OUT, app['id'], p); os.makedirs(os.path.dirname(to), exist_ok=True)

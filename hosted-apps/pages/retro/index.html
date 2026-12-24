@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>EmulatorJS</title><link rel="stylesheet" href="page.css">
+<div id="start"><h1>Play a retro game</h1><p>Bring your own game: NES (.nes), Game Boy (.gb, .gbc), Game Boy Advance (.gba), Master System (.sms) or Atari 2600 (.a26). A .zip with one game works too.</p>
+<label>Choose from this device<input type="file"></label><p id="say" role="status"></p></div><div id="run" hidden><div id="game"></div></div>
+<script src="bridge.js"></script><script>
+(function () { // the engine keeps page-wide names of its own, so ours stay in here
+var CORES = { nes: 'nes', gb: 'gb', gbc: 'gb', gba: 'gba', sms: 'segaMS', a26: 'atari2600' }, started = false;
+function type(n) { return CORES[n.split('.').pop().toLowerCase()]; }
+function open(name, bytes) {
+  if (started) return;
+  var core = type(name); if (!core && /\.zip$/i.test(name)) bridge.names(bytes).some(function (n) { return (core = type(n)); });
+  if (!core) { bridge.say('That isn\u2019t a game this app can play.'); return; }
+  started = true; bridge.send('busy'); document.getElementById('start').hidden = true; document.getElementById('run').hidden = false;
+  window.EJS_player = '#game'; window.EJS_core = core; window.EJS_gameName = name.replace(/\.\w+$/, ''); window.EJS_gameUrl = new File([bytes], name); window.EJS_pathtodata = 'data/'; window.EJS_startOnLoaded = true; window.EJS_language = 'en-US'; window.EJS_disableAutoLang = false; window.EJS_color = '#0067c0';
+  window.EJS_Buttons = { netplay: false }; window.EJS_onGameStart = function () { document.body.setAttribute('data-playing', core); };
+  var s = document.createElement('script'); s.src = 'data/loader.js'; document.body.appendChild(s);
+}
+bridge.on.open = function (m) { open(String(m.name), new Uint8Array(m.bytes)); };
+bridge.picker('.nes,.gb,.gbc,.gba,.sms,.a26,.zip', open); bridge.send('ready');
+})();
+</script></html>

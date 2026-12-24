@@ -1,0 +1,35 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>js-dos</title><link rel="stylesheet" href="js-dos.css"><link rel="stylesheet" href="page.css">
+<div id="start"><h1>Run a DOS game or program</h1><p>Bring your own: a .zip with the game’s folder, a .jsdos bundle, or a single .exe or .com file.</p>
+<label>Choose from this device<input type="file"></label><p id="say" role="status"></p><div id="pick"></div></div><div id="run" hidden></div>
+<script src="bridge.js"></script><script src="js-dos.js"></script><script>
+(function () { // the engine keeps page-wide names of its own, so ours stay in here
+var started = false;
+function go(o) {
+  if (started) return; started = true; bridge.send('busy');
+  document.getElementById('start').hidden = true; var r = document.getElementById('run'); r.hidden = false;
+  Dos(r, Object.assign({ pathPrefix: 'emulators/', noCloud: true, theme: 'dark', lang: 'en', backend: 'dosbox', backendLocked: true, autoStart: true, onEvent: function (e) { if (e === 'ci-ready') document.body.setAttribute('data-playing', 'dos'); } }, o));
+}
+// The program's folder first, then the program, as someone at the prompt would type it.
+function conf(at) {
+  var d = at.replace(/\//g, '\\').split('\\'), exe = d.pop();
+  return '[cpu]\ncore=auto\ncycles=auto\n[autoexec]\n@echo off\nmount c .\nc:\n' + (d.length ? 'cd ' + d.join('\\') + '\n' : '') + (exe ? exe + '\n' : 'dir /w\n');
+}
+function open(name, bytes) {
+  if (started) return;
+  var pick = document.getElementById('pick'), e = name.split('.').pop().toLowerCase(); pick.textContent = '';
+  if (e === 'jsdos') return go({ url: URL.createObjectURL(new Blob([bytes])) });
+  if (e === 'exe' || e === 'com') { var n = name.replace(/\.\w+$/, '').replace(/[^\w-]/g, '').slice(0, 8).toUpperCase() || 'PROGRAM'; n += '.' + e.toUpperCase(); return go({ dosboxConf: conf(n), initFs: [{ path: n, contents: bytes }] }); }
+  var all = e === 'zip' ? bridge.names(bytes) : null;
+  if (!all || !all.length) { bridge.say('That isn\u2019t a DOS game this app can open.'); return; }
+  if (all.indexOf('.jsdos/dosbox.conf') !== -1) return go({ url: URL.createObjectURL(new Blob([bytes])) });
+  var run = all.filter(function (x) { return /^[^\r\n"%<>|&]+\.(exe|com|bat)$/i.test(x); }).slice(0, 60);
+  // Unpacked here: js-dos itself stops at a .zip that does not list its folders.
+  function start(at) { pick.textContent = ''; bridge.say('Unpacking\u2026'); bridge.unzip(bytes).then(function (l) { go({ dosboxConf: conf(at), initFs: l }); }).catch(function (e) { bridge.say(e.message || 'That .zip is damaged.'); }); }
+  bridge.say('Which one starts it?');
+  run.concat(['']).forEach(function (x) { var b = document.createElement('button'); b.type = 'button'; b.textContent = x || 'None, show the C:\\ prompt'; b.addEventListener('click', function () { start(x); }); pick.appendChild(b); });
+  pick.firstChild.focus();
+}
+bridge.on.open = function (m) { open(String(m.name), new Uint8Array(m.bytes)); };
+bridge.picker('.zip,.jsdos,.exe,.com', open); bridge.send('ready');
+})();
+</script></html>

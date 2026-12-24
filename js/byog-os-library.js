@@ -281,7 +281,7 @@
       // Installs an offer. Gives true when it is there afterwards.
       function get(o) {
         if (!o.online) return OS.webapps.getApp(app, o.id).then(Boolean);
-        return OS.appKit.dialog(app, { title: 'Install ' + o.title + '?', text: o.how + (o.copy ? ' It can\u2019t see your files or account.' : ' It uses the internet, so ' + (o.owner || 'each station') + ' sees your internet address, as with any website. It can\u2019t see your files or account.') + (o.capabilities.indexOf('files') !== -1 ? ' It asks before it opens a file.' : ''), choices: [{ id: 'yes', label: 'Install', primary: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (x) { return x === 'yes' && OS.online.install(o.id); });
+        return OS.appKit.dialog(app, { title: 'Install ' + o.title + '?', text: o.how + (o.copy ? ' It can\u2019t see your ' + (o.capabilities.indexOf('files') === -1 ? 'files or ' : '') + 'account.' : ' It uses the internet, so ' + (o.owner || 'each station') + ' sees your internet address, as with any website. It can\u2019t see your files or account.') + (o.capabilities.indexOf('files') !== -1 ? ' It asks before it opens a file.' : ''), choices: [{ id: 'yes', label: 'Install', primary: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (x) { return x === 'yes' && OS.online.install(o.id); });
       }
       function star(id) {
         var on = isFavorite(id), b = btn(on ? '\u2605' : '\u2606', 'byog-os-tool byog-os-lib-star', function () { setFavorite(id, !isFavorite(id)); });

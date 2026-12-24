@@ -751,7 +751,8 @@ body.byog-os .byog-os-store .byog-os-svg > svg:has(> image) { width: 100%; heigh
 /* Online apps (js/byog-os-online.js) */
 body.byog-os .byog-os-online { display: flex; flex-direction: column; height: 100%; }
 body.byog-os .byog-os-online [hidden] { display: none; }
-body.byog-os .byog-os-online-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--os-line); }
+body.byog-os .byog-os-online-bar { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--os-line); }
+body.byog-os .byog-os-online-bar .byog-os-btn { white-space: nowrap; }
 body.byog-os .byog-os-online-bar .byog-os-input { flex: 1; min-width: 0; }
 body.byog-os .byog-os-online-bar svg { display: block; width: 18px; height: 18px; }
 body.byog-os .byog-os-online-bar .byog-os-set-note { margin: 0 4px; }
@@ -760,6 +761,10 @@ body.byog-os .byog-os-online-tabs [aria-pressed="true"] { background: var(--os-a
 body.byog-os .byog-os-online-stage { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px; box-sizing: border-box; }
 body.byog-os .byog-os-online-stage.is-frame { padding: 0; overflow: hidden; background: #000; }
 body.byog-os .byog-os-online-frame { display: block; width: 100%; height: 100%; border: 0; }
+body.byog-os .byog-os-twitch { display: flex; }
+body.byog-os .byog-os-twitch > .byog-os-online-frame { flex: 1 1 auto; width: auto; min-width: 0; }
+body.byog-os .byog-os-twitch > .byog-os-twitch-chat { flex: 0 1 320px; max-width: 45%; }
+@media (max-width: 700px) { body.byog-os .byog-os-twitch { flex-direction: column; } body.byog-os .byog-os-twitch > .byog-os-online-frame { width: 100%; height: auto; } body.byog-os .byog-os-twitch > .byog-os-twitch-chat { flex: 1 1 50%; max-width: none; } }
 body.byog-os .byog-os-online-h { margin: 16px 0 8px; font-size: 1rem; font-weight: 600; }
 body.byog-os .byog-os-online-stage > :first-child { margin-top: 0; }
 body.byog-os .byog-os-online-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 8px; }
