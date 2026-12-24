@@ -19,21 +19,22 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700;800&family=Syne:wght@700;800&display=swap" rel="stylesheet" />
 
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/style.css?v=30" />
   <!-- BYOG desktop (additive): boot, sign-in, desktop, windows, dock -->
-  <link rel="stylesheet" href="css/byog-os.css" />
-  <link rel="stylesheet" href="css/byog-os-win10.css" />
-  <link rel="stylesheet" href="css/byog-os-browser.css" />
-  <link rel="stylesheet" href="css/byog-os-files.css" />
-  <link rel="stylesheet" href="css/byog-os-tokens.css" />
-<link rel="stylesheet" href="css/byog-os-wm.css" />
-  <link rel="stylesheet" href="css/byog-os-shell.css" />
-  <link rel="stylesheet" href="css/byog-os-notify.css" />
-  <link rel="stylesheet" href="css/byog-os-quick.css" />
-  <link rel="stylesheet" href="css/byog-os-studio.css" />
-  <link rel="stylesheet" href="css/byog-os-security.css" />
-  <link rel="stylesheet" href="css/byog-os-events.css" />
-  <link rel="stylesheet" href="css/byog-os-themes.css" />
+  <link rel="stylesheet" href="css/byog-os.css?v=30" />
+  <link rel="stylesheet" href="css/byog-os-win10.css?v=30" />
+  <link rel="stylesheet" href="css/byog-os-browser.css?v=30" />
+  <link rel="stylesheet" href="css/byog-os-files.css?v=30" />
+  <link rel="stylesheet" href="css/byog-os-tokens.css?v=30" />
+<link rel="stylesheet" href="css/byog-os-wm.css?v=30" />
+  <link rel="stylesheet" href="css/byog-os-shell.css?v=30" />
+  <link rel="stylesheet" href="css/byog-os-notify.css?v=30" />
+  <link rel="stylesheet" href="css/byog-os-quick.css?v=30" />
+  <link rel="stylesheet" href="css/byog-os-studio.css?v=30" />
+  <link rel="stylesheet" href="css/byog-os-security.css?v=30" />
+  <link rel="stylesheet" href="css/byog-os-news.css?v=30" />
+  <link rel="stylesheet" href="css/byog-os-events.css?v=30" />
+  <link rel="stylesheet" href="css/byog-os-themes.css?v=30" />
   <!-- BYOG desktop: cover the page until the boot screen is up, so it does not flash first (skipped for ?classic). -->
   <script>(function(){try{if(/(^|[?&])classic(=|&|$)/.test(location.search.slice(1))||sessionStorage.getItem('byog-os-classic')==='1')return}catch(e){}var d=document.documentElement;d.classList.add('byog-os-pre');setTimeout(function(){d.classList.remove('byog-os-pre')},5000)})();</script>
   <style>
@@ -52,82 +53,84 @@
     @media (prefers-reduced-motion: reduce) { .bg-layer { transform: none; } }
   </style>
 
-  <script src="js/byog-keycount.js" defer></script>
-  <script src="js/byog-gamepad.js" defer></script>
-  <script src="js/game-saves.js" defer></script>
-  <script src="js/byog-zip.js" defer></script>
-  <script src="js/script.js" defer></script>
-  <script src="js/byog-extras.js" defer></script>
-  <script src="js/byog-resume.js" defer></script>
-  <script src="js/byog-recent.js" defer></script>
-  <script src="js/byog-storage.js" defer></script>
-  <script src="js/byog-backup.js" defer></script>
-  <script src="js/byog-folder.js" defer></script>
-  <script src="js/byog-play.js" defer></script>
-  <script src="js/byog-theater.js" defer></script>
-  <script src="js/byog-touch.js" defer></script>
-  <script src="js/byog-loading.js" defer></script>
-  <script src="js/byog-a11y.js" defer></script>
-  <script src="js/byog-guide.js" defer></script>
-  <script src="js/byog-hints.js" defer></script>
-  <script src="js/byog-offline.js" defer></script>
-  <script src="js/byog-wakelock.js" defer></script>
-  <script src="js/byog-install.js" defer></script>
-  <script src="js/byog-theme.js" defer></script>
-  <script src="js/byog-leavewarn.js" defer></script>
-  <script src="js/byog-animpause.js" defer></script>
-  <script src="js/byog-share.js" defer></script>
-  <script src="js/byog-offlinenote.js" defer></script>
-  <script src="js/byog-gameinfo.js" defer></script>
-  <script src="js/byog-tabtitle.js" defer></script>
-  <script src="js/byog-backtotop.js" defer></script>
-  <script src="js/byog-printguide.js" defer></script>
-  <script src="js/byog-favicon.js" defer></script>
-  <script src="js/byog-filelaunch.js" defer></script>
-  <script src="js/byog-account-safety.js" defer></script>
-  <script src="js/byog-accounts.js" defer></script>
-  <script src="js/byog-account-cloud.js" defer></script>
-  <script src="js/byog-os-icons.js" defer></script>
-  <script src="js/byog-os-prefs.js" defer></script>
-  <script src="js/byog-os-system.js" defer></script>
-  <script src="js/byog-os-registry.js" defer></script>
-  <script src="js/byog-os-keys.js" defer></script>
-  <script src="js/byog-os-a11y.js" defer></script>
-<script src="js/byog-os-wm.js" defer></script>
-  <script src="js/byog-os-desktop-env.js" defer></script>
-  <script src="js/byog-os-launcher.js" defer></script>
-  <script src="js/byog-os-search.js" defer></script>
-  <script src="js/byog-os-themes.js" defer></script>
-  <script src="js/byog-os-notify.js" defer></script>
-  <script src="js/byog-os-quick.js" defer></script>
-  <script src="js/byog-os-studio.js" defer></script>
-  <script src="js/byog-os-files-ops.js" defer></script>
-  <script src="js/byog-os-files-ui.js" defer></script>
-  <script src="js/byog-os-apps.js" defer></script>
-  <script src="js/byog-os-care.js" defer></script>
-  <script src="js/byog-os-library.js" defer></script>
-  <script src="js/byog-os-security.js" defer></script>
-  <script src="js/byog-os-privacy.js" defer></script>
-  <script src="js/byog-os-appstore.js" defer></script>
-  <script src="js/byog-os-online.js" defer></script>
-  <script src="js/byog-os-world.js" defer></script>
-  <script src="js/byog-os-answers.js" defer></script>
-  <script src="js/byog-os-vault.js" defer></script>
-  <script src="js/byog-os-shell.js" defer></script>
-  <script src="js/byog-os-terminal.js" defer></script>
-  <script src="js/byog-os-archives.js" defer></script>
-  <script src="js/byog-os-automation.js" defer></script>
-  <script src="js/byog-os-backup.js" defer></script>
-  <script src="js/byog-os-settings-app.js" defer></script>
-  <script src="js/byog-os-browser.js" defer></script>
-  <script src="js/byog-os-capture.js" defer></script>
-  <script src="js/byog-os-calendar.js" defer></script>
-  <script src="js/byog-os-looks.js" defer></script>
-  <script src="js/byog-os.js" defer></script>
-  <script src="js/byog-os-shortcuts.js" defer></script>
-  <script src="js/byog-os-sync.js" defer></script>
-  <script src="js/byog-os-win10.js" defer></script>
-  <script src="js/byog-wallpapers.js" defer></script>
+  <script src="js/byog-keycount.js?v=30" defer></script>
+  <script src="js/byog-gamepad.js?v=30" defer></script>
+  <script src="js/game-saves.js?v=30" defer></script>
+  <script src="js/byog-zip.js?v=30" defer></script>
+  <script src="js/script.js?v=30" defer></script>
+  <script src="js/byog-extras.js?v=30" defer></script>
+  <script src="js/byog-resume.js?v=30" defer></script>
+  <script src="js/byog-recent.js?v=30" defer></script>
+  <script src="js/byog-storage.js?v=30" defer></script>
+  <script src="js/byog-backup.js?v=30" defer></script>
+  <script src="js/byog-folder.js?v=30" defer></script>
+  <script src="js/byog-play.js?v=30" defer></script>
+  <script src="js/byog-theater.js?v=30" defer></script>
+  <script src="js/byog-touch.js?v=30" defer></script>
+  <script src="js/byog-loading.js?v=30" defer></script>
+  <script src="js/byog-a11y.js?v=30" defer></script>
+  <script src="js/byog-guide.js?v=30" defer></script>
+  <script src="js/byog-hints.js?v=30" defer></script>
+  <script src="js/byog-offline.js?v=30" defer></script>
+  <script src="js/byog-wakelock.js?v=30" defer></script>
+  <script src="js/byog-install.js?v=30" defer></script>
+  <script src="js/byog-theme.js?v=30" defer></script>
+  <script src="js/byog-leavewarn.js?v=30" defer></script>
+  <script src="js/byog-animpause.js?v=30" defer></script>
+  <script src="js/byog-share.js?v=30" defer></script>
+  <script src="js/byog-offlinenote.js?v=30" defer></script>
+  <script src="js/byog-gameinfo.js?v=30" defer></script>
+  <script src="js/byog-tabtitle.js?v=30" defer></script>
+  <script src="js/byog-backtotop.js?v=30" defer></script>
+  <script src="js/byog-printguide.js?v=30" defer></script>
+  <script src="js/byog-favicon.js?v=30" defer></script>
+  <script src="js/byog-filelaunch.js?v=30" defer></script>
+  <script src="js/byog-account-safety.js?v=30" defer></script>
+  <script src="js/byog-accounts.js?v=30" defer></script>
+  <script src="js/byog-account-cloud.js?v=30" defer></script>
+  <script src="js/byog-os-icons.js?v=30" defer></script>
+  <script src="js/byog-os-prefs.js?v=30" defer></script>
+  <script src="js/byog-os-system.js?v=30" defer></script>
+  <script src="js/byog-os-registry.js?v=30" defer></script>
+  <script src="js/byog-os-keys.js?v=30" defer></script>
+  <script src="js/byog-os-a11y.js?v=30" defer></script>
+<script src="js/byog-os-wm.js?v=30" defer></script>
+  <script src="js/byog-os-desktop-env.js?v=30" defer></script>
+  <script src="js/byog-os-launcher.js?v=30" defer></script>
+  <script src="js/byog-os-search.js?v=30" defer></script>
+  <script src="js/byog-os-themes.js?v=30" defer></script>
+  <script src="js/byog-os-notify.js?v=30" defer></script>
+  <script src="js/byog-os-quick.js?v=30" defer></script>
+  <script src="js/byog-os-studio.js?v=30" defer></script>
+  <script src="js/byog-os-files-ops.js?v=30" defer></script>
+  <script src="js/byog-os-files-ui.js?v=30" defer></script>
+  <script src="js/byog-os-apps.js?v=30" defer></script>
+  <script src="js/byog-os-care.js?v=30" defer></script>
+  <script src="js/byog-os-library.js?v=30" defer></script>
+  <script src="js/byog-os-security.js?v=30" defer></script>
+  <script src="js/byog-os-privacy.js?v=30" defer></script>
+  <script src="js/byog-os-appstore.js?v=30" defer></script>
+  <script src="js/byog-os-online.js?v=30" defer></script>
+  <script src="js/byog-os-world.js?v=30" defer></script>
+  <script src="js/byog-os-answers.js?v=30" defer></script>
+  <script src="js/byog-os-widgets.js?v=30" defer></script>
+  <script src="js/byog-os-news.js?v=30" defer></script>
+  <script src="js/byog-os-vault.js?v=30" defer></script>
+  <script src="js/byog-os-shell.js?v=30" defer></script>
+  <script src="js/byog-os-terminal.js?v=30" defer></script>
+  <script src="js/byog-os-archives.js?v=30" defer></script>
+  <script src="js/byog-os-automation.js?v=30" defer></script>
+  <script src="js/byog-os-backup.js?v=30" defer></script>
+  <script src="js/byog-os-settings-app.js?v=30" defer></script>
+  <script src="js/byog-os-browser.js?v=30" defer></script>
+  <script src="js/byog-os-capture.js?v=30" defer></script>
+  <script src="js/byog-os-calendar.js?v=30" defer></script>
+  <script src="js/byog-os-looks.js?v=30" defer></script>
+  <script src="js/byog-os.js?v=30" defer></script>
+  <script src="js/byog-os-shortcuts.js?v=30" defer></script>
+  <script src="js/byog-os-sync.js?v=30" defer></script>
+  <script src="js/byog-os-win10.js?v=30" defer></script>
+  <script src="js/byog-wallpapers.js?v=30" defer></script>
 </head>
 <body>
   <!-- Grain texture overlay -->

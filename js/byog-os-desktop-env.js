@@ -714,7 +714,7 @@
 
   function makeDraggableCard(card, handle, onMoveEnd) {
     handle.addEventListener('pointerdown', function (e) {
-      if (e.button !== 0 || e.target.closest('button, input, textarea')) return;
+      if (e.button !== 0 || e.target.closest('button, input, textarea') || document.body.classList.contains('byog-os-narrow')) return;
       e.stopPropagation();
       var startX = e.clientX, startY = e.clientY;
       var origX = parseInt(card.style.left, 10) || 0;
@@ -735,22 +735,52 @@
     });
   }
 
+  // Other programs add their own kinds: defineWidget('news', { title, h, fill(body, widget, save) }). fill() keeps its own content fresh; h is the
+  // height to keep free for a card that is filled later.
+  var WIDGETS = { clock: { title: 'Clock' }, calendar: { title: 'Calendar' }, weather: { title: 'Weather' }, sticky: { title: 'Sticky Note' }, 'folder-preview': { title: 'Folder', data: { path: '/Documents' } } };
+  function defineWidget(type, o) {
+    if (!/^[a-z][a-z-]*$/.test(type) || Object.prototype.hasOwnProperty.call(WIDGETS, type) || !o || !o.title || typeof o.fill !== 'function') return false;
+    WIDGETS[type] = o; if (initialized) renderWidgets(); return true;
+  }
+  function widgetTypes() { return Object.keys(WIDGETS).map(function (t) { return { type: t, title: WIDGETS[t].title }; }); }
+  function kind(type) { return Object.prototype.hasOwnProperty.call(WIDGETS, type) ? WIDGETS[type] : null; }
+  function tickClock(body) {
+    var now = new Date(), t = now.toLocaleTimeString(OS.time.locale(), { hour: '2-digit', minute: '2-digit', hour12: !getPref('clock24', false) }), d = now.toLocaleDateString(OS.time.locale(), { weekday: 'long', month: 'short', day: 'numeric' });
+    [t, d].forEach(function (x, i) { if (body.children[i].textContent !== x) body.children[i].textContent = x; });
+  }
+  // What a card shows. One that still fits is left alone, so nothing loses its place, or the cursor, when something else changes.
+  function looksLike(w) {
+    var FS = window.__byogOSFS, path = w.data && w.data.path || '/Documents';
+    return JSON.stringify([w.type, w.title, w.type === 'sticky' ? 0 : w.data, !!getPref('clock24', false), getPref('region.format', ''), w.type === 'folder-preview' && FS && FS.list ? FS.list(path).slice(0, 8).map(function (n) { return n.path; }) : 0]);
+  }
   function renderWidgets() {
     var container = ensureWidgetsHost();
     if (!container) return;
-    container.textContent = '';
-    var list = getPref('desktop.widgets', []) || [];
+    var list = (getPref('desktop.widgets', []) || []).filter(function (w) { return w && w.id && kind(w.type); }), had = {};
+    Array.prototype.forEach.call(container.querySelectorAll('.byog-os-widget-card'), function (c) { had[c.getAttribute('data-widget-id')] = c; });
 
-    list.forEach(function (w) {
+    list.forEach(function (w, at) {
+      var left = (w.x != null ? Math.max(0, Math.min(w.x, window.innerWidth - 120)) : Math.max(20, window.innerWidth - 280)) + 'px', top = (w.y != null ? Math.max(0, Math.min(w.y, window.innerHeight - 100)) : 24) + 'px';
+      var sig = looksLike(w), same = had[w.id];
+      if (same && same._sig === sig) {
+        delete had[w.id];
+        if (same.style.left !== left) same.style.left = left;
+        if (same.style.top !== top) same.style.top = top;
+        var note = w.type === 'sticky' && same.querySelector('textarea');
+        if (note && note !== document.activeElement && note.value !== (w.data && w.data.text || '')) note.value = w.data && w.data.text || '';
+        return;
+      }
       var card = h('section', 'byog-os-widget-card byog-os-widget-card--' + w.type);
+      card._sig = sig;
       card.setAttribute('data-widget-id', w.id);
       card.setAttribute('data-widget-type', w.type);
-      card.style.left = (w.x != null ? w.x : Math.max(20, window.innerWidth - 280)) + 'px';
-      card.style.top = (w.y != null ? w.y : 24) + 'px';
+      card.style.left = left;
+      card.style.top = top;
 
       var head = h('div', 'byog-os-widget-head');
-      var titleText = w.title || (w.type === 'clock' ? 'Clock' : w.type === 'calendar' ? 'Calendar' : w.type === 'sticky' ? 'Sticky Note' : w.type === 'weather' ? 'Weather' : w.type === 'folder-preview' ? ('Folder: ' + ((w.data && w.data.path) || '/Desktop')) : 'Widget');
+      var titleText = w.title || (w.type === 'folder-preview' ? 'Folder: ' + ((w.data && w.data.path) || '/Documents') : kind(w.type).title);
       head.appendChild(h('span', 'byog-os-widget-title', titleText));
+      card.setAttribute('aria-label', titleText);
       var closeBtn = h('button', 'byog-os-widget-close', '×');
       closeBtn.type = 'button';
       closeBtn.setAttribute('aria-label', 'Remove ' + titleText + ' widget');
@@ -760,11 +790,9 @@
 
       var body = h('div', 'byog-os-widget-body');
       if (w.type === 'clock') {
-        var now = new Date();
-        var tEl = h('div', 'byog-os-w-clock-time', now.toLocaleTimeString(OS.time.locale(), { hour: '2-digit', minute: '2-digit', hour12: !getPref('clock24', false) }));
-        var dEl = h('div', 'byog-os-w-clock-date', now.toLocaleDateString(OS.time.locale(), { weekday: 'long', month: 'short', day: 'numeric' }));
-        body.appendChild(tEl);
-        body.appendChild(dEl);
+        body.appendChild(h('div', 'byog-os-w-clock-time'));
+        body.appendChild(h('div', 'byog-os-w-clock-date'));
+        tickClock(body);
       } else if (w.type === 'calendar') {
         OS.calendar.widget(body); // month and today's events, kept up to date there
       } else if (w.type === 'weather') {
@@ -799,19 +827,35 @@
           });
           body.appendChild(ul);
         }
+      } else if (WIDGETS[w.type] && WIDGETS[w.type].fill) {
+        WIDGETS[w.type].fill(body, w, function (data) { updateWidget(w.id, { data: data }); });
       }
       card.appendChild(body);
       makeDraggableCard(card, head, function (nx, ny) {
         updateWidget(w.id, { x: nx, y: ny }, true);
       });
-      container.appendChild(card);
+      if (same) { container.replaceChild(card, same); delete had[w.id]; } else container.appendChild(card);
     });
+    Object.keys(had).forEach(function (id) { had[id].remove(); });
+    deskEl.classList.toggle('has-widgets', !!list.length); // on phones they stand below the icons (css/byog-os-shell.css)
+  }
+
+  // The first spot, from the top right, where a new card covers no other card and no icon.
+  function freeSpot(card, tight) {
+    var box = card.getBoundingClientRect(), dock = OS.launcher && OS.launcher.dockInsets ? OS.launcher.dockInsets() : {}, taken = [];
+    Array.prototype.forEach.call(deskEl.querySelectorAll('.byog-os-widget-card, .byog-os-desk-group, .byog-os-icon, .byog-os-widget'), function (e) { var r = e !== card && e.getBoundingClientRect(), k = kind(e.getAttribute('data-widget-type')); if (r && r.width) taken.push({ left: r.left, right: r.right, top: r.top, bottom: Math.max(r.bottom, r.top + (k && k.h || 0)) }); });
+    var W = Math.max(box.width, 220), H = Math.max(box.height, !tight && kind(card.getAttribute('data-widget-type')).h || 150), end = window.innerHeight - (dock.bottom || 48) - 8;
+    for (var x = window.innerWidth - (dock.right || 0) - W - 24; x > 8; x -= 40) {
+      for (var y = (dock.top || 0) + 24; y + H < end; y += 20) {
+        if (!taken.some(function (r) { return x < r.right + 10 && x + W + 10 > r.left && y < r.bottom + 10 && y + H + 10 > r.top; })) return { x: Math.round(x), y: Math.round(y) };
+      }
+    }
+    return tight ? null : freeSpot(card, true);
   }
 
   function addWidget(type, opts) {
     opts = opts || {};
-    var valid = { clock: 1, calendar: 1, sticky: 1, weather: 1, 'folder-preview': 1 };
-    if (!valid[type]) return null;
+    if (!kind(type)) return null;
     var list = (getPref('desktop.widgets', []) || []).slice();
     var item = {
       id: opts.id || uid('w'),
@@ -819,11 +863,14 @@
       title: opts.title || '',
       x: opts.x != null ? opts.x : Math.max(24, window.innerWidth - 290 - (list.length * 24) % 160),
       y: opts.y != null ? opts.y : 24 + (list.length * 36) % 240,
-      data: opts.data || {}
+      data: opts.data || kind(type).data || {}
     };
     list.push(item);
     setPref('desktop.widgets', list);
     renderWidgets();
+    var card = widgetsHost && Array.prototype.filter.call(widgetsHost.children, function (c) { return c.getAttribute('data-widget-id') === item.id; })[0];
+    if (card && document.body.classList.contains('byog-os-narrow')) card.scrollIntoView({ block: 'nearest' });
+    else if (card && opts.x == null && opts.y == null) { var at = freeSpot(card); if (at) { item.x = at.x; item.y = at.y; updateWidget(item.id, at); } }
     emit('desktop:widgetsChanged', { added: item });
     return item;
   }
@@ -1177,9 +1224,7 @@
 
     // Update clock widgets every 30s
     setInterval(function () {
-      if ((getPref('desktop.widgets', []) || []).some(function (w) { return w.type === 'clock'; })) {
-        renderWidgets();
-      }
+      if (widgetsHost) Array.prototype.forEach.call(widgetsHost.querySelectorAll('.byog-os-widget-card--clock .byog-os-widget-body'), tickClock);
     }, 30000);
 
     emit('desktop:envReady', { version: 1 });
@@ -1210,6 +1255,8 @@
     setWallpaper: setWallpaper,
     nextSlideshow: nextSlideshow,
     stopSlideshow: stopSlideshow,
+    defineWidget: defineWidget,
+    widgetTypes: widgetTypes,
     addWidget: addWidget,
     updateWidget: updateWidget,
     removeWidget: removeWidget,

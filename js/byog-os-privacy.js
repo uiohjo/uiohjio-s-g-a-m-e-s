@@ -13,7 +13,7 @@
   var OS = window.BYOG_OS_KERNEL = window.BYOG_OS_KERNEL || {};
   if (OS.privacy || !OS.prefs) return;
   var P = OS.prefs, MARKS = 'byog-os-browser-bookmarks-v1', PAGES = 'byog-os-browser-history-v1';
-  ['folders', 'programs', 'search', 'browser', 'online'].forEach(function (k) { P.define('privacy.' + k, { type: 'boolean', scope: 'deviceLocal', default: true }); });
+  ['folders', 'programs', 'search', 'browser', 'online', 'news'].forEach(function (k) { P.define('privacy.' + k, { type: 'boolean', scope: 'deviceLocal', default: true }); });
   function h(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function btn(text, fn, cls) { var b = h('button', cls || 'byog-os-tool', text); b.type = 'button'; b.addEventListener('click', fn); return b; }
   function FS() { return window.__byogOSFS; }
@@ -29,6 +29,7 @@
     { id: 'search', title: 'Search history', unit: ['search', 'searches'], keep: 'search', count: function () { return OS.search.getHistory().length; }, clear: function () { OS.search.clearHistory(); } },
     { id: 'browser', title: 'Browser history', unit: ['page', 'pages'], keep: 'browser', count: function () { return stored(PAGES); }, clear: function () { drop(PAGES); } },
     { id: 'online', title: 'Opened in online apps', unit: ['entry', 'entries'], keep: 'online', count: function () { return OS.online.lately(); }, clear: function () { OS.online.forget(); } },
+    { id: 'news', title: 'Read in News', unit: ['story', 'stories'], keep: 'news', count: function () { return OS.news ? OS.news.lately() : 0; }, clear: function () { if (OS.news) OS.news.forget(); } },
     { id: 'notes', title: 'Notification history', unit: ['notification', 'notifications'], count: function () { return OS.notify.list().length; }, clear: function () { OS.notify.clear(); } },
     { id: 'library', title: 'Program history', unit: ['entry', 'entries'], count: function () { return OS.library.history().length; }, clear: function () { OS.library.clearHistory(); } },
     { id: 'marks', title: 'Browser bookmarks', unit: ['bookmark', 'bookmarks'], made: true, count: function () { return stored(MARKS); }, clear: function () { drop(MARKS); } }

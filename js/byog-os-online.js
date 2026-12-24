@@ -179,7 +179,7 @@
         var e = document.createElement(n.tagName), v;
         if (n.tagName === 'IMG') {
           v = (n.getAttribute('src') || '').replace(/^\/\//, 'https://');
-          if (!/^https:\/\/upload\.wikimedia\.org\//.test(v)) return;
+          if (!/^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(v)) return;
           e.src = v; e.alt = n.getAttribute('alt') || ''; e.loading = 'lazy'; e.referrerPolicy = 'no-referrer';
           ['width', 'height'].forEach(function (k) { var x = +n.getAttribute(k); if (x > 0 && x < 2000) e[k] = x; });
         } else if (n.tagName === 'A') {
@@ -233,7 +233,7 @@
       var mine = s.turn, wait = s.say('Loading today\u2019s page\u2026'), d = new Date(), two = function (n) { return (n < 10 ? '0' : '') + n; };
       json(id, 'https://en.wikipedia.org/api/rest_v1/feed/featured/' + d.getFullYear() + '/' + two(d.getMonth() + 1) + '/' + two(d.getDate())).then(function (f) {
         if (mine !== s.turn) return; wait.remove();
-        var card = function (x) { var t = x && x.titles && str(x.titles.normalized) || x && str(x.title).replace(/_/g, ' '); return t && { k: t, t: t, m: str(x.description || x.extract, 120), pic: x.thumbnail && /^https:\/\/upload\.wikimedia\.org\//.test(x.thumbnail.source) ? x.thumbnail.source : '' }; }, go = function (x) { article(x.k); };
+        var card = function (x) { var t = x && x.titles && str(x.titles.normalized) || x && str(x.title).replace(/_/g, ' '); return t && { k: t, t: t, m: str(x.description || x.extract, 120), pic: x.thumbnail && /^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(x.thumbnail.source) ? x.thumbnail.source : '' }; }, go = function (x) { article(x.k); };
         s.cards('Today\u2019s featured article', [card(f.tfa)].filter(Boolean), go);
         s.cards('In the news', (f.news || []).map(function (n) { var c = card(n.links && n.links[0]); if (c) c.m = str(new DOMParser().parseFromString(String(n.story), 'text/html').body.textContent, 200); return c; }).filter(Boolean).slice(0, 6), go);
         s.cards('On this day', (f.onthisday || []).slice(0, 6).map(function (n) { var c = card(n.pages && n.pages[0]); if (c) c.m = n.year + ': ' + str(n.text, 160); return c; }).filter(Boolean), go);

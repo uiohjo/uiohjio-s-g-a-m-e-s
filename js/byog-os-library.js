@@ -43,6 +43,7 @@
     archives: { shelf: 'Tools', tags: ['zip', 'files'], description: 'Makes, looks into and unpacks .zip archives.', capabilities: ['files'], required: ['files'], uses: [STORE] },
     automation: { shelf: 'Tools', tags: ['scripts', 'macros', 'files'], description: 'Does repeated work for you: file scripts, batch jobs, macros and your own menu actions.', capabilities: ['files', 'automation'], required: ['files'], uses: [STORE] },
     weather: { shelf: 'Tools', tags: ['forecast', 'places'], description: 'The weather, sunrise and sunset where you are. It also tells the calendar about public holidays.', capabilities: ['web'], online: true, data: { prefs: ['world.'], storage: ['byog-os-world', 'byog-os-sun'], note: 'the place you chose' } },
+    news: { shelf: 'Learn', tags: ['headlines', 'reading'], description: 'Full stories, headlines and discussions from the publishers you choose, with topics, search and saved stories.', capabilities: ['web'], online: true, data: { prefs: ['news.'], storage: ['byog-os-news', 'byog-os-news-read'], note: 'your publishers and saved stories' } },
     settings: { shelf: 'System', tags: ['settings'], description: 'Every setting of the desktop and its programs.' },
     library: { shelf: 'System', tags: ['programs', 'permissions'], description: 'Finds and adds apps, and shows for every program what it does, what it may use and how to fix it.' },
     about: { shelf: 'System', tags: ['credits'], description: 'Credits, licenses and a short overview.' }
