@@ -200,6 +200,14 @@ const tests = {
   async 'retro: runs a game from Files, and refuses what is not one'() { await emulator(['retro', 'loop.nes']); },
   async 'dos: runs a program from Files and a zipped game, and refuses what is not one'() { await emulator(['dos', 'hi.com']); },
 
+  async 'turbowarp: takes Scratch links and numbers, and nothing else'() {
+    const a = await device(), { page } = a; await a.ctx.route((u) => u.host === 'turbowarp.org', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>ok</p>' })); await desktop(page);
+    assert.deepEqual(await page.evaluate(() => ['104', 'https://scratch.mit.edu/projects/104/', 'scratch.mit.edu/projects/104/editor', 'https://turbowarp.org/104', 'https://scratch.mit.edu/users/x', 'https://evil.example/projects/104', '104/../x', 'https://scratch.mit.edu/projects/104x'].map((x) => window.BYOG_OS_KERNEL.online.parse.scratch(x))), ['104', '104', '104', '104', null, null, null, null]);
+    await page.evaluate(() => { const O = window.BYOG_OS_KERNEL; O.online.install('net-turbowarp'); O.registry.open('net-turbowarp'); }); const W = '#byog-os-win-net-turbowarp ';
+    await page.fill(W + 'input[type=search]', 'https://scratch.mit.edu/projects/104/'); await page.keyboard.press('Enter'); assert.equal(await page.getAttribute(W + 'iframe', 'src'), 'https://turbowarp.org/104/embed');
+    await page.click(W + '[aria-label="Start page"]'); await page.click(W + '.byog-os-online-card'); assert.equal(await page.getAttribute(W + 'iframe', 'src'), 'https://turbowarp.org/104/embed'); await a.ctx.close();
+  },
+
   async 'twitch: understands names and links, shows player and chat, and nothing else'() {
     const a = await device(), { page } = a; await a.ctx.route((u) => /(^|\.)twitch\.tv$/.test(u.host), (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>ok</p>' })); await desktop(page);
     assert.deepEqual(await page.evaluate(() => ['Some_One', '@abcd', 'https://www.twitch.tv/abcd', 'twitch.tv/videos/12345678', 'https://twitch.tv/directory', 'https://evil.example/abcd', 'a b', 'https://twitch.tv.evil.example/abcd'].map((x) => window.BYOG_OS_KERNEL.online.parse.twitch(x))), [{ channel: 'some_one' }, { channel: 'abcd' }, { channel: 'abcd' }, { video: '12345678' }, null, null, null, null]);

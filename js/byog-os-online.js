@@ -420,6 +420,20 @@
       s.cards('Watched lately', recents(id), function (x) { open(x.k); });
     };
   }
+  // ===================== TurboWarp: the official player for Scratch projects =====================
+  function scParse(v) {
+    v = v.trim(); if (/^\d{1,12}$/.test(v)) return v;
+    var u; try { u = new URL(/^https?:/i.test(v) ? v : 'https://' + v); } catch (e) { return null; }
+    var m = /^(www\.)?scratch\.mit\.edu$/.test(u.hostname) ? /^\/projects\/(\d{1,12})(\/|$)/.exec(u.pathname) : /^(www\.)?turbowarp\.org$/.test(u.hostname) ? /^\/(\d{1,12})(\/|$)/.exec(u.pathname) : null;
+    return m && m[1];
+  }
+  function turbowarp(win, id) {
+    var s = shell(win, id, 'Scratch project link or number', function (v) {
+      var n = scParse(v); if (!n) { s.fail(new Error('That isn\u2019t a Scratch project.')); return; }
+      s.show('https://turbowarp.org/' + n + '/embed', 'Scratch project ' + n); remember(id, n, 'Project ' + n, 'Scratch');
+    });
+    s.start = function () { s.clear(); s.say('Paste a link to a project from scratch.mit.edu, or type its number. Only shared projects can be played.'); s.cards('Played lately', recents(id), function (x) { s.show('https://turbowarp.org/' + x.k + '/embed', x.t); }); };
+  }
   function simple(url, title) { return function (win, id) { var s = shell(win, id); s.start = function () { s.show(url, title); }; }; }
 
   // ===================== Radio: the open station list of radio-browser.info =====================
@@ -470,7 +484,8 @@
     { id: 'code', title: 'Code', icon: 'img/icons/keyboard.svg', shelf: 'Tools', tags: ['programming', 'text'], copy: 'BSD-3-Clause', engine: 'the Ace editor', link: 'https://github.com/ajaxorg/ace', description: 'Write code with colors, suggestions and search. Opens and saves in Files.', w: 960, h: 640, files: true, mimes: ['text/*'], build: bridged('code', 'Code', { save: true, types: 'txt md js mjs ts jsx tsx json html htm css scss less py java c h cpp hpp cs go rs php rb pl lua sh bat ps1 sql xml svg yml yaml toml ini cfg csv log script kt swift'.split(' ') }) },
     { id: 'retro', title: 'EmulatorJS', icon: 'img/icons/brands/emulatorjs.png', shelf: 'Games', tags: ['retro', 'console'], copy: 'GPL-3.0', link: 'https://github.com/EmulatorJS/EmulatorJS', description: 'Plays your own NES, Game Boy, Game Boy Advance, Master System and Atari 2600 games.', w: 900, h: 680, files: true, build: bridged('retro', 'EmulatorJS', { types: ['nes', 'gb', 'gbc', 'gba', 'sms', 'a26', 'zip'] }) },
     { id: 'dos', title: 'js-dos', icon: 'img/icons/floppy_disk.svg', shelf: 'Games', tags: ['retro', 'dos'], copy: 'GPL-2.0', link: 'https://github.com/caiiiycuk/js-dos', description: 'Runs your own DOS games and programs.', w: 900, h: 680, files: true, build: bridged('dos', 'js-dos', { types: ['zip', 'jsdos', 'exe', 'com'] }) },
-    { id: 'twitch', title: 'Twitch', icon: 'img/icons/television.svg', shelf: 'Media', tags: ['video', 'games', 'live'], big: true, owner: 'Twitch Interactive, Inc.', link: 'https://www.twitch.tv/', description: 'Watch live channels with chat, and recordings.', how: 'Runs through Twitch\u2019s own player and chat for other sites. To write in chat you sign in to Twitch.', w: 1080, h: 620, build: twitch },
+    { id: 'turbowarp', title: 'TurboWarp', icon: 'img/icons/brands/turbowarp.png', shelf: 'Games', tags: ['scratch', 'games', 'projects'], owner: 'TurboWarp', link: 'https://turbowarp.org/', description: 'Plays any shared Scratch project, faster than Scratch itself.', how: 'Runs through TurboWarp\u2019s own player for other sites. It is not connected to Scratch.', w: 820, h: 680, build: turbowarp },
+    { id: 'twitch', title: 'Twitch', icon: 'img/icons/brands/twitch.png', shelf: 'Media', tags: ['video', 'games', 'live'], big: true, owner: 'Twitch Interactive, Inc.', link: 'https://www.twitch.tv/', description: 'Watch live channels with chat, and recordings.', how: 'Runs through Twitch\u2019s own player and chat for other sites. To write in chat you sign in to Twitch.', w: 1080, h: 620, build: twitch },
     { id: 'radio', title: 'Radio', icon: 'img/icons/radio.svg', shelf: 'Media', tags: ['music', 'news'], owner: '', link: 'https://www.radio-browser.info/', description: 'Live radio from around the world.', how: 'Made for Uiohjo OS. The station list comes from radio-browser.info; sound comes straight from each station.', w: 760, h: 600, build: radio }
   ];
   function item(id) { return LIST.filter(function (a) { return PRE + a.id === id; })[0]; }
@@ -507,7 +522,7 @@
   }
   follow(); P.watch('online.apps', function () { setTimeout(follow, 0); });
   OS.online = Object.freeze({
-    catalog: function () { return LIST.map(pub); }, has: has, install: install, remove: remove, frame: frame, wikiNodes: wikiNodes, parse: { twitch: twParse, youtube: ytParse, spotify: spParse },
+    catalog: function () { return LIST.map(pub); }, has: has, install: install, remove: remove, frame: frame, wikiNodes: wikiNodes, parse: { scratch: scParse, twitch: twParse, youtube: ytParse, spotify: spParse },
     lately: function () { return LIST.reduce(function (n, a) { return n + recents(PRE + a.id).length; }, 0); },
     forget: function () { LIST.forEach(function (a) { try { localStorage.removeItem(key(PRE + a.id)); } catch (e) {} }); }
   });

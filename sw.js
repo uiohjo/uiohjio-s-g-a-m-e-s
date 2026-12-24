@@ -108,7 +108,7 @@ var PRECACHE = [
   'img/icons/shopping_bags.svg', 'img/icons/sun_behind_cloud.svg', 'img/icons/radio.svg', 'img/icons/glossy/shopping_bags.svg', 'img/icons/glossy/sun_behind_cloud.svg',
   'img/icons/brands/youtube.svg', 'img/icons/brands/wikipedia.svg', 'img/icons/brands/spotify.svg', 'img/icons/brands/photopea.svg',
   'img/icons/brands/openstreetmap.svg', 'img/icons/brands/geogebra.svg', 'img/icons/brands/internet_archive.svg',
-  'img/icons/brands/minipaint.svg', 'img/icons/brands/svgedit.svg', 'img/icons/brands/audiomass.png', 'img/icons/brands/2048.png', 'img/icons/brands/hextris.svg', 'img/icons/brands/emulatorjs.png', 'img/icons/television.svg', 'img/icons/keyboard.svg', 'img/icons/floppy_disk.svg',
+  'img/icons/brands/minipaint.svg', 'img/icons/brands/svgedit.svg', 'img/icons/brands/audiomass.png', 'img/icons/brands/2048.png', 'img/icons/brands/hextris.svg', 'img/icons/brands/emulatorjs.png', 'img/icons/brands/twitch.png', 'img/icons/brands/turbowarp.png', 'img/icons/keyboard.svg', 'img/icons/floppy_disk.svg',
   'img/icons/crescent_moon.svg',
   'img/icons/desktop_computer.svg',
   'img/icons/file_folder.svg',
