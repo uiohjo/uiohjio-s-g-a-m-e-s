@@ -31,6 +31,9 @@ or endorsed by any of them.
 | `geogebra.svg` | GeoGebra GmbH | Wikimedia Commons, "Geogebra.svg" |
 | `internet_archive.svg` | Internet Archive | Wikimedia Commons, "Internet Archive logo and wordmark.svg" |
 
+The icons of the open-source apps we host come from those apps and stay under the apps' own licenses: `minipaint.svg` (MIT), `svgedit.svg` (MIT),
+`audiomass.png` (MIT), `2048.png` (MIT) and `hextris.svg` (GPL-3.0). Sources and versions are in `hosted-apps/build.py`.
+
 ## Fluent Emoji files
 
 From Fluent Emoji: radio, shopping_bags, sun_behind_cloud, alarm_clock, artist_palette, bell_with_slash, bust_in_silhouette, calendar, camera, clamp, computer_disk, computer_mouse, crescent_moon,

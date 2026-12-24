@@ -281,7 +281,7 @@
       // Installs an offer. Gives true when it is there afterwards.
       function get(o) {
         if (!o.online) return OS.webapps.getApp(app, o.id).then(Boolean);
-        return OS.appKit.dialog(app, { title: 'Install ' + o.title + '?', text: o.how + ' It uses the internet, so ' + (o.owner || 'each station') + ' sees your internet address, as with any website. It can\u2019t see your files or account.' + (o.capabilities.indexOf('files') !== -1 ? ' It asks before it opens a file.' : ''), choices: [{ id: 'yes', label: 'Install', primary: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (x) { return x === 'yes' && OS.online.install(o.id); });
+        return OS.appKit.dialog(app, { title: 'Install ' + o.title + '?', text: o.how + (o.copy ? ' It can\u2019t see your files or account.' : ' It uses the internet, so ' + (o.owner || 'each station') + ' sees your internet address, as with any website. It can\u2019t see your files or account.') + (o.capabilities.indexOf('files') !== -1 ? ' It asks before it opens a file.' : ''), choices: [{ id: 'yes', label: 'Install', primary: true }, { id: 'cancel', label: 'Cancel' }] }).then(function (x) { return x === 'yes' && OS.online.install(o.id); });
       }
       function star(id) {
         var on = isFavorite(id), b = btn(on ? '\u2605' : '\u2606', 'byog-os-tool byog-os-lib-star', function () { setFavorite(id, !isFavorite(id)); });
@@ -348,8 +348,8 @@
       }
       function aboutNet(s, id) {
         var o = OS.online.catalog().filter(function (x) { return x.id === id; })[0];
-        s.appendChild(h('p', 'byog-os-set-note', o.how + ' What you open there goes to ' + (o.owner || 'the station you pick') + ', which also sees your internet address.'));
-        if (o.owner) s.appendChild(h('p', 'byog-os-set-note', 'The name and logo of ' + o.title + ' belong to ' + o.owner + '. Uiohjo OS isn\u2019t connected to them or endorsed by them.'));
+        s.appendChild(h('p', 'byog-os-set-note', o.how + (o.copy ? '' : ' What you open there goes to ' + (o.owner || 'the station you pick') + ', which also sees your internet address.')));
+        if (o.owner && !o.copy) s.appendChild(h('p', 'byog-os-set-note', 'The name and logo of ' + o.title + ' belong to ' + o.owner + '. Uiohjo OS isn\u2019t connected to them or endorsed by them.'));
         s.appendChild(btn('Website', 'byog-os-tool', function () { OS.security.openOutside(o.link); }));
       }
       // The page of something that is not installed yet.

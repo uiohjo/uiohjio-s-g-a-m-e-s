@@ -74,7 +74,7 @@ def js_rep(m):
         for t in sorted(os.listdir(os.path.join(REPO, 'img', 'icons', 'glossy'))):
             js = js.replace("'img/icons/glossy/" + t + "'", "'" + data_uri('img/icons/glossy/' + t) + "'")
     if src == 'js/byog-os-online.js':
-        for t in sorted(set(re.findall(r"'(img/icons/[\w/]+\.svg)'", js))):
+        for t in sorted(set(re.findall(r"'(img/icons/[\w/]+\.(?:svg|png))'", js))):
             js = js.replace("'" + t + "'", "'" + data_uri(t) + "'")
     if src == 'js/byog-play.js':
         js = js.replace("link.href = 'byog.webmanifest';", "/* offline build: no manifest */")

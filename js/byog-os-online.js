@@ -44,11 +44,12 @@
       return r.json();
     }, function () { throw new Error(navigator.onLine === false ? 'You are offline.' : 'The service can\u2019t be reached right now.'); });
   }
+  var HOSTED = 'apps.sueur.info'; // our copies of open-source apps (hosted-apps/): an address of their own, so they cannot reach this page
   function frame(url, title) {
     var u = new URL(url);
-    if (u.protocol !== 'https:' || u.host === location.host || /(^|\.)sueur\.info$/.test(u.hostname)) throw new Error('Not an address for an online app.');
+    if (u.protocol !== 'https:' || u.host === location.host || (/(^|\.)sueur\.info$/.test(u.hostname) && u.host !== HOSTED)) throw new Error('Not an address for an online app.');
     var f = h('iframe', 'byog-os-online-frame'); f.title = title;
-    f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads');
+    f.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads' + (u.host === HOSTED ? ' allow-modals' : '')); // ours may ask "are you sure?"
     f.setAttribute('allow', 'autoplay; encrypted-media; fullscreen; picture-in-picture; clipboard-write'); f.allowFullscreen = true;
     f.referrerPolicy = 'strict-origin-when-cross-origin'; f.src = u.href;
     return f;
@@ -322,6 +323,7 @@
     s.start = function () { f = s.show(ORIGIN + '/', 'Photopea'); };
     s.end = function () { f = null; clearTimeout(wait); wait = null; tell(''); };
   }
+  function hosted(dir, title) { return function (win, id) { var s = shell(win, id); s.start = function () { if (location.protocol === 'file:') s.fail(new Error(title + ' only runs on the website, not in the downloaded copy of Uiohjo OS.')); else s.show('https://' + HOSTED + '/' + dir + '/', title); }; }; }
   function simple(url, title) { return function (win, id) { var s = shell(win, id); s.start = function () { s.show(url, title); }; }; }
 
   // ===================== Radio: the open station list of radio-browser.info =====================
@@ -364,13 +366,18 @@
     { id: 'openstreetmap', title: 'OpenStreetMap', icon: 'img/icons/brands/openstreetmap.svg', shelf: 'Learn', tags: ['maps', 'travel'], big: true, owner: 'the OpenStreetMap Foundation', link: 'https://www.openstreetmap.org/', description: 'The free map of the world. Find a town and look around.', how: 'Runs through OpenStreetMap\u2019s own map for other sites. Place names come from Open-Meteo.', w: 900, h: 620, build: maps },
     { id: 'geogebra', title: 'GeoGebra', icon: 'img/icons/brands/geogebra.svg', tile: true, shelf: 'Learn', tags: ['math', 'school'], big: true, owner: 'GeoGebra GmbH', link: 'https://www.geogebra.org/', description: 'Graphs, geometry and algebra for school and beyond.', how: 'Runs GeoGebra\u2019s own page, free for personal use.', w: 960, h: 640, build: simple('https://www.geogebra.org/graphing', 'GeoGebra') },
     { id: 'archive', title: 'Internet Archive', icon: 'img/icons/brands/internet_archive.svg', tile: true, shelf: 'Media', tags: ['video', 'music', 'reading'], big: true, owner: 'the Internet Archive', link: 'https://archive.org/', description: 'Old films, concerts, books and software, free to watch, hear and read.', how: 'Uses the Archive\u2019s own search and player. People upload to it, so not everything suits children.', w: 940, h: 660, build: archive },
+    { id: 'minipaint', title: 'miniPaint', icon: 'img/icons/brands/minipaint.svg', shelf: 'Create', tags: ['drawing', 'pictures'], copy: 'MIT', link: 'https://github.com/viliusle/miniPaint', description: 'Paint and edit pictures with layers. No ads.', w: 1040, h: 700, build: hosted('minipaint', 'miniPaint') },
+    { id: 'svgedit', title: 'SVG-Edit', icon: 'img/icons/brands/svgedit.svg', shelf: 'Create', tags: ['drawing', 'design'], copy: 'MIT', link: 'https://github.com/SVG-Edit/svgedit', description: 'Draws logos, icons and diagrams that stay sharp at any size.', w: 1040, h: 700, build: hosted('svgedit', 'SVG-Edit') },
+    { id: 'audiomass', title: 'AudioMass', icon: 'img/icons/brands/audiomass.png', tile: true, shelf: 'Create', tags: ['music', 'sound'], copy: 'MIT', link: 'https://github.com/pkalogiros/AudioMass', description: 'Cuts, mixes and cleans up sound, with effects and several tracks.', w: 1040, h: 660, build: hosted('audiomass', 'AudioMass') },
+    { id: '2048', title: '2048', icon: 'img/icons/brands/2048.png', shelf: 'Games', tags: ['puzzle'], copy: 'MIT', link: 'https://github.com/gabrielecirulli/2048', description: 'Slide the tiles and join the numbers until you reach 2048.', w: 560, h: 760, build: hosted('2048', '2048') },
+    { id: 'hextris', title: 'Hextris', icon: 'img/icons/brands/hextris.svg', shelf: 'Games', tags: ['puzzle', 'arcade'], copy: 'GPL-3.0', link: 'https://github.com/Hextris/hextris', description: 'A fast puzzle: turn the hexagon and match falling blocks.', w: 620, h: 700, build: hosted('hextris', 'Hextris') },
     { id: 'radio', title: 'Radio', icon: 'img/icons/radio.svg', shelf: 'Media', tags: ['music', 'news'], owner: '', link: 'https://www.radio-browser.info/', description: 'Live radio from around the world.', how: 'Made for Uiohjo OS. The station list comes from radio-browser.info; sound comes straight from each station.', w: 760, h: 600, build: radio }
   ];
   function item(id) { return LIST.filter(function (a) { return PRE + a.id === id; })[0]; }
   // tile: a white square behind a dark logo, so it shows on dark windows without being changed.
   function picture(a) { var i = a.tile ? 3 : 0; return (i ? '<rect width="24" height="24" rx="3" fill="#fff"/>' : '') + '<image x="' + i + '" y="' + i + '" width="' + (24 - 2 * i) + '" height="' + (24 - 2 * i) + '" href="' + a.icon.replace(/"/g, '&quot;') + '"/>'; }
   function has(id) { return !!item(id) && !!R.get(id); }
-  function pub(a) { return { id: PRE + a.id, title: a.title, icon: picture(a), description: a.description, shelf: a.shelf, tags: a.tags.slice(), big: !!a.big, owner: a.owner, link: a.link, how: a.how, online: true, capabilities: a.files ? ['web', 'files'] : ['web'] }; }
+  function pub(a) { return { id: PRE + a.id, title: a.title, icon: picture(a), description: a.description, shelf: a.shelf, tags: a.tags.slice(), big: !!a.big, owner: a.copy ? 'Uiohjo OS' : a.owner, link: a.link, how: a.copy ? 'Our own copy of a free, open-source app (license: ' + a.copy + '). It can\u2019t send anything to other sites. What it saves goes to your device\u2019s downloads.' : a.how, copy: a.copy || '', online: true, capabilities: a.files ? ['web', 'files'] : ['web'] }; }
   function put(a) {
     var p = pub(a);
     R.describe(p.id, { version: OS.version.os, source: 'online', description: a.description, shelf: a.shelf, tags: a.tags, online: true, capabilities: p.capabilities, data: { storage: [key(p.id)], note: 'its list of what you opened lately' } });
@@ -400,7 +407,7 @@
   }
   follow(); P.watch('online.apps', function () { setTimeout(follow, 0); });
   OS.online = Object.freeze({
-    catalog: function () { return LIST.map(pub); }, has: has, install: install, remove: remove, wikiNodes: wikiNodes, parse: { youtube: ytParse, spotify: spParse },
+    catalog: function () { return LIST.map(pub); }, has: has, install: install, remove: remove, frame: frame, wikiNodes: wikiNodes, parse: { youtube: ytParse, spotify: spParse },
     lately: function () { return LIST.reduce(function (n, a) { return n + recents(PRE + a.id).length; }, 0); },
     forget: function () { LIST.forEach(function (a) { try { localStorage.removeItem(key(PRE + a.id)); } catch (e) {} }); }
   });
