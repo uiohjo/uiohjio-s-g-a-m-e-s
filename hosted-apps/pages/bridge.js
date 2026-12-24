@@ -34,7 +34,8 @@ window.bridge = (function () {
   // The start page: a button that picks a file from the device.
   function picker(accept, open) {
     var i = document.querySelector('input[type=file]'); i.accept = accept;
-    i.addEventListener('change', function () { var f = i.files[0]; if (f) f.arrayBuffer().then(function (b) { open(f.name, new Uint8Array(b)); }); i.value = ''; });
+    function take() { var f = i.files[0]; if (f) f.arrayBuffer().then(function (b) { open(f.name, new Uint8Array(b)); }); i.value = ''; }
+    i.addEventListener('change', take); take(); // a file may have been picked while the page was still loading
   }
   function say(t) { document.getElementById('say').textContent = t; }
   return { on: on, send: send, names: names, unzip: unzip, picker: picker, say: say };

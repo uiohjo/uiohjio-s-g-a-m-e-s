@@ -382,12 +382,14 @@
     window.addEventListener('message', function (e) {
       if (!f || e.source !== f.contentWindow || e.origin !== ORIGIN || !e.data || e.data.uiohjo !== 1) return;
       var m = e.data;
-      if (m.do === 'ready') { up = true; send('look', { dark: dark() }); pass(); }
+      if (m.do === 'ready') { up = true; look(); pass(); }
       else if (m.do === 'busy') busy = true;
       else if (m.do === 'dirty' && o.save) { dirty = !!m.on; paint(); }
       else if (m.do === 'save' && o.save) save();
       else if (m.do === 'text' && got) got(m);
     });
+    function look() { if (up) send('look', { dark: dark() }); }
+    window.addEventListener('byog:theme', look); new MutationObserver(look).observe(win.frame, { attributes: true, attributeFilter: ['data-theme'] });
     win.beforeClose = function () { if (!dirty) return true; leave().then(function (ok) { if (ok) { dirty = false; window.__byogOSDesk.closeWindow(win, true); } }); return false; };
     win.onArg = function (a) { if (a && a.path) files().ready(function () { var n = files().get(a.path); if (n) ask().then(function (ok) { return ok && leave(); }).then(function (ok) { if (ok) open(n); }).catch(oops); }); };
     s.start = function () { if (location.protocol === 'file:') s.fail(new Error(title + ' only runs on the website, not in the downloaded copy of Uiohjo OS.')); else { begin(); paint(); } };
