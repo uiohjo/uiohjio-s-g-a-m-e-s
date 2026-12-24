@@ -273,7 +273,8 @@ body.byog-os .byog-os-svg[data-w10i="editor"] { background-image: url(../img/ico
 body.byog-os .byog-os-svg[data-w10i="photos"] { background-image: url(../img/icons/framed_picture.svg); }
 body.byog-os .byog-os-svg[data-w10i="terminal"] { background-image: url(../img/icons/terminal.svg); }
 body.byog-os .byog-os-svg[data-w10i="calculator"] { background-image: url(../img/icons/calculator.svg); }
-body.byog-os .byog-os-svg[data-w10i="library"] { background-image: url(../img/icons/package.svg); }
+body.byog-os .byog-os-svg[data-w10i="weather"] { background-image: url(../img/icons/sun_behind_cloud.svg); }
+body.byog-os .byog-os-svg[data-w10i="library"] { background-image: url(../img/icons/shopping_bags.svg); }
 body.byog-os .byog-os-svg[data-w10i="calendar"] { background-image: url(../img/icons/calendar.svg); }
 body.byog-os .byog-os-svg[data-w10i="vault"] { background-image: url(../img/icons/locked_with_key.svg); }
 body.byog-os .byog-os-svg[data-w10i="archives"] { background-image: url(../img/icons/clamp.svg); }
@@ -502,8 +503,7 @@ body.byog-os .byog-os-care-can .is-bad strong { color: var(--os-warn); }
 body.byog-os .byog-os-care-can .is-off { color: var(--os-muted); }
 body.byog-os .byog-os-care-list { margin: 0 0 10px; }
 
-/* App Library (js/byog-os-library.js) */
-body.byog-os .byog-os-lib-line { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+/* Storefront (js/byog-os-library.js) */
 body.byog-os .byog-os-market-card { gap: 12px; padding: 12px; }
 body.byog-os .byog-os-market-card > div { flex: 1; min-width: 0; }
 body.byog-os .byog-os-market-card strong { display: block; font-weight: 600; font-size: .92rem; margin-bottom: 3px; }
@@ -517,10 +517,8 @@ body.byog-os .byog-os-webapp-files button { flex: none; display: block; width: 1
 body.byog-os .byog-os-webapp-files strong, body.byog-os .byog-os-webapp-files span { display: block; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 body.byog-os .byog-os-webapp-files span { font-size: .78rem; color: var(--os-muted); }
 body.byog-os .byog-os-lib .byog-os-set-list { max-width: none; }
-body.byog-os .byog-os-lib { height: 100%; box-sizing: border-box; overflow-y: auto; padding: 16px; container-type: inline-size; }
+body.byog-os .byog-os-lib { height: 100%; container-type: inline-size; }
 body.byog-os .byog-os-lib [hidden] { display: none; }
-body.byog-os .byog-os-lib-top { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
-body.byog-os .byog-os-lib-top .byog-os-input { width: min(320px, 100%); box-sizing: border-box; }
 body.byog-os .byog-os-lib-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
 body.byog-os .byog-os-lib-chips [aria-pressed="true"] { background: var(--os-accent); color: var(--os-on-accent); border-color: transparent; }
 body.byog-os .byog-os-lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 8px; }
@@ -717,3 +715,114 @@ body.byog-os.byog-preload-on.byog-preload-wp19.byog-os-themed:not([class*="byog-
 body.byog-os.byog-preload-on.byog-preload-wp19 .byog-w10-lock, body.byog-os.byog-preload-on.byog-preload-wp19 .byog-os-passcode {
   background: linear-gradient(180deg, transparent 55%, rgba(0,0,0,.4)), #000 url(../img/wallpapers/wp19.jpg) center / cover no-repeat;
 }
+
+/* Storefront: sidebar, rows of cards (js/byog-os-library.js) */
+body.byog-os .byog-os-store { display: flex; height: 100%; position: relative; }
+body.byog-os .byog-os-store-nav { flex: 0 0 208px; overflow-y: auto; padding: 10px 0; box-sizing: border-box; background: rgba(var(--os-ink), .05); }
+body.byog-os .byog-os-store-view { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 38px; padding: 8px 14px 8px 11px; border: 0; border-left: 3px solid transparent; background: none; color: var(--os-text); font: inherit; font-size: .9rem; text-align: left; cursor: pointer; }
+body.byog-os .byog-os-store-view .byog-os-svg { flex: 0 0 18px; width: 18px; height: 18px; }
+body.byog-os .byog-os-store-view:hover { background: rgba(var(--os-ink), .08); }
+body.byog-os .byog-os-store-view[aria-current] { border-left-color: var(--os-accent); background: rgba(var(--os-ink), .1); font-weight: 600; }
+body.byog-os .byog-os-store-view.is-split { margin-top: 13px; }
+body.byog-os .byog-os-store-main { flex: 1; min-width: 0; overflow-y: auto; padding: 14px 20px 24px; box-sizing: border-box; }
+body.byog-os .byog-os-store-top { display: flex; gap: 8px; margin-bottom: 14px; }
+body.byog-os .byog-os-store-top .byog-os-input { flex: 0 1 340px; min-width: 0; box-sizing: border-box; }
+body.byog-os .byog-os-store-fold { display: none; flex: 0 0 auto; padding: 0 9px; }
+body.byog-os .byog-os-store-fold .byog-os-svg { width: 18px; height: 18px; }
+body.byog-os .byog-os-store-row { margin-bottom: 20px; }
+body.byog-os .byog-os-store-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+body.byog-os .byog-os-store-row h2, body.byog-os .byog-os-market > h2 { margin: 0; font-size: 1.15rem; font-weight: 600; outline: none !important; }
+body.byog-os .byog-os-store-all { flex: 0 0 auto; padding: 4px 2px; border: 0; background: none; color: var(--os-accent-ink); font: inherit; font-size: .86rem; cursor: pointer; }
+body.byog-os .byog-os-store-all:hover { text-decoration: underline; }
+body.byog-os .byog-os-store .byog-os-lib-card { align-items: center; min-height: 72px; }
+body.byog-os .byog-os-store .byog-os-lib-open { align-items: center; align-self: stretch; }
+body.byog-os .byog-os-store .byog-os-lib-open .byog-os-svg { width: 40px; height: 40px; }
+body.byog-os .byog-os-store .byog-os-lib-open span span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+body.byog-os .byog-os-store .byog-os-lib-star { margin: 0 6px 0 0; }
+body.byog-os .byog-os-store .byog-os-store-get { flex: 0 0 auto; margin-right: 12px; }
+body.byog-os .byog-os-store .byog-os-svg > svg:has(> image) { width: 100%; height: 100%; }
+@container (max-width: 700px) {
+  body.byog-os .byog-os-store-fold { display: inline-flex; align-items: center; }
+  body.byog-os .byog-os-store-nav { display: none; position: absolute; z-index: 3; top: 0; bottom: 0; left: 0; width: 230px; background: var(--os-win-bg, var(--os-panel)); box-shadow: 4px 0 18px rgba(0,0,0,.35); }
+  body.byog-os .byog-os-store.is-nav .byog-os-store-nav { display: block; }
+  body.byog-os .byog-os-store-main { padding: 12px; }
+}
+
+/* Online apps (js/byog-os-online.js) */
+body.byog-os .byog-os-online { display: flex; flex-direction: column; height: 100%; }
+body.byog-os .byog-os-online [hidden] { display: none; }
+body.byog-os .byog-os-online-bar { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 1px solid var(--os-line); }
+body.byog-os .byog-os-online-bar .byog-os-input { flex: 1; min-width: 0; }
+body.byog-os .byog-os-online-bar svg { display: block; width: 18px; height: 18px; }
+body.byog-os .byog-os-online-bar .byog-os-set-note { margin: 0 4px; }
+body.byog-os .byog-os-online-tabs { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 10px 0; }
+body.byog-os .byog-os-online-tabs [aria-pressed="true"] { background: var(--os-accent); color: var(--os-on-accent); border-color: transparent; }
+body.byog-os .byog-os-online-stage { flex: 1; min-height: 0; overflow: auto; padding: 14px 16px; box-sizing: border-box; }
+body.byog-os .byog-os-online-stage.is-frame { padding: 0; overflow: hidden; background: #000; }
+body.byog-os .byog-os-online-frame { display: block; width: 100%; height: 100%; border: 0; }
+body.byog-os .byog-os-online-h { margin: 16px 0 8px; font-size: 1rem; font-weight: 600; }
+body.byog-os .byog-os-online-stage > :first-child { margin-top: 0; }
+body.byog-os .byog-os-online-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap: 8px; }
+body.byog-os .byog-os-online-card { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 10px; border: 0; background: rgba(var(--os-ink), .05); color: var(--os-text); font: inherit; text-align: left; cursor: pointer; }
+body.byog-os .byog-os-online-card:hover { background: rgba(var(--os-ink), .1); }
+body.byog-os .byog-os-online-card img { flex: 0 0 72px; width: 72px; height: 54px; object-fit: cover; }
+body.byog-os .byog-os-online-card > span { min-width: 0; }
+body.byog-os .byog-os-online-card strong, body.byog-os .byog-os-online-card span span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+body.byog-os .byog-os-online-card strong { font-size: .9rem; font-weight: 600; }
+body.byog-os .byog-os-online-card span span { margin-top: 2px; font-size: .8rem; line-height: 1.35; color: var(--os-muted); }
+body.byog-os .byog-os-online-now { flex: 0 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 12px; border-top: 1px solid var(--os-line); }
+body.byog-os .byog-os-online-now strong { flex: 1 1 160px; min-width: 0; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.byog-os .byog-os-online-now audio { flex: 1 1 240px; max-width: 420px; height: 36px; }
+body.byog-os .byog-os-wiki { max-width: 860px; margin: 0 auto; font-size: .95rem; line-height: 1.6; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+body.byog-os .byog-os-wiki h1 { margin: 0 0 12px; font-size: 1.8rem; font-weight: 400; outline: none; }
+body.byog-os .byog-os-wiki h2 { clear: both; margin: 26px 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--os-line); font-size: 1.3rem; font-weight: 400; }
+body.byog-os .byog-os-wiki h3, body.byog-os .byog-os-wiki h4 { margin: 18px 0 6px; font-size: 1.05rem; font-weight: 600; }
+body.byog-os .byog-os-wiki a { color: var(--os-accent-ink); text-decoration: none; }
+body.byog-os .byog-os-wiki a:hover, body.byog-os .byog-os-wiki a:focus-visible { text-decoration: underline; }
+body.byog-os .byog-os-wiki img { max-width: 100%; height: auto; }
+body.byog-os .byog-os-wiki figure { float: right; clear: right; width: 230px; max-width: 45%; margin: 4px 0 12px 16px; font-size: .82rem; line-height: 1.4; color: var(--os-muted); }
+body.byog-os .byog-os-wiki table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 12px 0; font-size: .86rem; line-height: 1.4; }
+body.byog-os .byog-os-wiki th, body.byog-os .byog-os-wiki td { padding: 5px 8px; border: 1px solid var(--os-line); text-align: left; vertical-align: top; }
+body.byog-os .byog-os-wiki table.is-info { float: right; clear: right; width: 290px; max-width: 48%; margin: 0 0 14px 18px; background: rgba(var(--os-ink), .05); }
+body.byog-os .byog-os-wiki .is-hint { font-style: italic; color: var(--os-muted); }
+body.byog-os .byog-os-wiki .is-ref { font-size: .72em; vertical-align: super; line-height: 0; }
+@container (max-width: 560px) { body.byog-os .byog-os-wiki table.is-info, body.byog-os .byog-os-wiki figure { float: none; width: auto; max-width: none; margin: 12px 0; } }
+body.byog-os .byog-os-online-stage { container-type: inline-size; }
+
+/* Weather, and what the desktop knows about the day (js/byog-os-world.js) */
+body.byog-os .byog-os-sym { display: inline-flex; flex: 0 0 auto; width: 20px; height: 20px; }
+body.byog-os .byog-os-sym svg { display: block; width: 100%; height: 100%; }
+body.byog-os #byog-os-weather-btn { order: 10; width: auto; gap: 7px; margin-left: auto; padding: 0 10px; color: var(--w10-text); font-size: .8rem; }
+body.byog-os:not(.byog-os-narrow) #byog-os-dock #byog-os-weather-btn { flex: 0 0 auto; width: auto; }
+body.byog-os #byog-os-weather-btn:not([hidden]) { display: inline-flex; align-items: center; }
+body.byog-os #byog-os-weather-btn:not([hidden]) ~ #byog-os-account-chip { margin-left: 0; }
+body.byog-os.byog-os-narrow #byog-os-weather-btn, body.byog-os:is([data-dock-pos="left"], [data-dock-pos="right"]) #byog-os-weather-btn { display: none; }
+body.byog-os .byog-os-widget-tip.has-world > :not(.byog-os-widget-world) { display: none; }
+.byog-w10-lock-world { margin-top: 12px; max-width: 80vw; font-size: clamp(1rem, 1.8vw, 1.3rem); }
+body.byog-os .byog-os-weather { display: flex; flex-direction: column; height: 100%; }
+body.byog-os .byog-os-weather-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px; container-type: inline-size; }
+body.byog-os .byog-os-weather-body h2 { margin: 0 0 4px; font-size: 1.3rem; font-weight: 400; }
+body.byog-os .byog-os-weather-now { display: flex; align-items: center; gap: 16px; }
+body.byog-os .byog-os-weather-now .byog-os-sym { width: 60px; height: 60px; color: var(--os-accent-ink); }
+body.byog-os .byog-os-weather-now > strong { font-size: 3.2rem; font-weight: 300; line-height: 1; }
+body.byog-os .byog-os-weather-now p { margin: 0; font-size: .92rem; }
+body.byog-os .byog-os-weather-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 18px 0 0; }
+body.byog-os .byog-os-weather-facts div { padding: 9px 12px; background: rgba(var(--os-ink), .05); }
+body.byog-os .byog-os-weather-facts dt { font-size: .78rem; color: var(--os-muted); }
+body.byog-os .byog-os-weather-facts dd { margin: 3px 0 0; font-size: 1rem; }
+body.byog-os .byog-os-weather-hours { display: flex; gap: 4px; margin: 0; padding: 0 0 8px; list-style: none; overflow-x: auto; }
+body.byog-os .byog-os-weather-hours li { flex: 0 0 62px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 9px 0; background: rgba(var(--os-ink), .05); font-size: .82rem; }
+body.byog-os .byog-os-weather-hours small { min-height: 1.2em; color: var(--os-muted); }
+body.byog-os .byog-os-weather-days { margin: 0 0 14px; padding: 0; list-style: none; }
+body.byog-os .byog-os-weather-days li { display: flex; align-items: center; gap: 12px; padding: 9px 4px; border-bottom: 1px solid var(--os-line); font-size: .9rem; }
+body.byog-os .byog-os-weather-days .is-day { flex: 0 0 100px; }
+body.byog-os .byog-os-weather-days .is-text { flex: 1; min-width: 0; color: var(--os-muted); }
+body.byog-os .byog-os-weather-days .is-temp { white-space: nowrap; }
+body.byog-os .byog-os-w-weather { display: flex; align-items: center; gap: 12px; width: 100%; padding: 6px 2px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+body.byog-os .byog-os-w-weather .byog-os-sym { width: 34px; height: 34px; }
+body.byog-os .byog-os-w-weather strong { font-size: 1.7rem; font-weight: 400; }
+body.byog-os .byog-os-w-weather > span > span { display: block; font-size: .82rem; }
+body.byog-os .byog-os-cal-holiday { margin: 0 0 6px; font-size: .88rem; font-weight: 600; color: var(--os-accent-ink); }
+body.byog-os .byog-os-cal-sky { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: .84rem; color: var(--os-muted); }
+body.byog-os .byog-os-cal-day.is-holiday:not(.is-today):not(.is-selected) .byog-os-cal-num { color: var(--os-accent-ink); font-weight: 600; }
+body.byog-os .byog-os-cal-free { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .7rem; color: var(--os-accent-ink); }

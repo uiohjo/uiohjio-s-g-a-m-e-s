@@ -15,7 +15,25 @@ No AI-generated images are used. Do not draw new symbols by hand: copy them from
 
 The `glossy/` folder holds the "Color" style of the same Fluent Emoji icons, under the same license.
 
-From Fluent Emoji: alarm_clock, artist_palette, bell_with_slash, bust_in_silhouette, calendar, camera, clamp, computer_disk, computer_mouse, crescent_moon,
+## Logos of online apps
+
+`brands/` holds the logos of the services that the online apps in Storefront run. They are the official files, unchanged, and **not** under
+the MIT License above. Each name and logo is a trademark of its owner and is used only to point to that service; Uiohjo OS isn't connected to
+or endorsed by any of them.
+
+| File | Owner | Taken from |
+| --- | --- | --- |
+| `youtube.svg` | Google LLC | Wikimedia Commons, "YouTube full-color icon (2017).svg" |
+| `wikipedia.svg` | Wikimedia Foundation | Wikimedia Commons, "Wikipedia-logo-v2.svg" |
+| `spotify.svg` | Spotify AB | Wikimedia Commons, "Spotify icon.svg" |
+| `photopea.svg` | Photopea | github.com/photopea/photopea, `logo.svg` |
+| `openstreetmap.svg` | OpenStreetMap Foundation; drawn by Ken Vermette, CC BY-SA | Wikimedia Commons, "Openstreetmap logo.svg" |
+| `geogebra.svg` | GeoGebra GmbH | Wikimedia Commons, "Geogebra.svg" |
+| `internet_archive.svg` | Internet Archive | Wikimedia Commons, "Internet Archive logo and wordmark.svg" |
+
+## Fluent Emoji files
+
+From Fluent Emoji: radio, shopping_bags, sun_behind_cloud, alarm_clock, artist_palette, bell_with_slash, bust_in_silhouette, calendar, camera, clamp, computer_disk, computer_mouse, crescent_moon,
 desktop_computer, file_folder, framed_picture, gear, globe_with_meridians, headphone, inbox_tray, information, laptop, locked, locked_with_key, magic_wand, memo,
 package, page_facing_up, puzzle_piece, red_circle, speaker_high_volume, star, sun, video_game, wheelchair_symbol.
 

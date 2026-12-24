@@ -91,6 +91,26 @@ async function browserServer(html) {
   const srv = await start({ port: 0, origins: [SITE], allow: [at], data });
   return { U: 'http://' + at, srv, code: 'http://127.0.0.1:' + srv.port + '#' + addKey('max', data), async done() { await srv.close().catch(() => {}); web.close(); web.closeAllConnections(); fs.rmSync(data, { recursive: true, force: true }); } };
 }
+// A device whose outside services answer from here. `asked` lists every address that was contacted, except the account server and what the classic page itself loads (fonts, a Drive video).
+async function outside(options = DESKTOP, api = null) {
+  const d = await device(options, api), asked = [], now = new Date(), key = (x) => x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0');
+  const sec = Math.floor(now / 1000), noon = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), 6) / 1000, hours = [...Array(48).keys()], days = [...Array(8).keys()];
+  const answer = (u) => {
+    if (u.host === 'geocoding-api.open-meteo.com') return { results: [{ name: 'Testville', latitude: 12.34567, longitude: -45.67891, country: 'Nowhere', country_code: 'US' }, { name: 'Testville', latitude: 1, longitude: 2, country: 'Elsewhere', country_code: 'FR' }] };
+    if (u.host === 'api.open-meteo.com') return { utc_offset_seconds: 0, current: { temperature_2m: 10, apparent_temperature: 8, relative_humidity_2m: 50, weather_code: 0, wind_speed_10m: 16, is_day: 1 }, hourly: { time: hours.map((i) => sec - (sec % 3600) + i * 3600), temperature_2m: hours.map(() => 10), weather_code: hours.map(() => 0), precipitation_probability: hours.map(() => 0), is_day: hours.map(() => 1) }, daily: { time: days.map((i) => noon + i * 86400), weather_code: days.map(() => 3), temperature_2m_max: days.map(() => 20), temperature_2m_min: days.map(() => 0), precipitation_probability_max: days.map(() => 5), sunrise: days.map((i) => noon + i * 86400), sunset: days.map((i) => noon + 36000 + i * 86400) } };
+    if (u.host === 'date.nager.at') return [{ date: key(now), name: 'Test Day', global: true }, { date: key(now), name: 'Only somewhere', global: false }];
+    if (u.pathname === '/oembed') return { title: 'A video', author_name: 'Someone' };
+    if (u.pathname.startsWith('/api/rest_v1/feed')) return { tfa: { titles: { normalized: 'Today article' }, extract: 'About today' } };
+    if (u.searchParams.get('list') === 'search') return { query: { search: [{ title: 'Moon', snippet: 'The <b>Moon</b>' }] } };
+    if (u.searchParams.get('action') === 'parse') return { parse: { title: u.searchParams.get('page'), text: '<p>Text about it, see <a href="/wiki/Earth">Earth</a>.</p>' } };
+  };
+  await d.ctx.route((u) => /^https?:/.test(u.protocol) && u.origin !== SITE && u.origin !== API, (route) => {
+    const u = new URL(route.request().url()), out = answer(u);
+    if (!/^(fonts\.(googleapis|gstatic)|drive\.google)\.com$/.test(u.host)) asked.push(u.href);
+    return out ? route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: JSON.stringify(out) }) : /embed/.test(u.pathname) ? route.fulfill({ status: 200, contentType: 'text/html', body: '<p>player' }) : route.abort();
+  });
+  return { ...d, asked };
+}
 function ok(cond, what) { if (!cond) throw new Error(what); }
 
 // Web apps (js/byog-os-appstore.js). appFrame() is the app's own page, two frames down.
@@ -116,6 +136,88 @@ async function addFile(page, name, text, answer = 'yes') {
 const openApp = (page, id) => page.evaluate((x) => window.BYOG_OS_KERNEL.registry.open(x), id);
 
 const tests = {
+  async 'storefront: online apps install, run in a frame, follow the account and stop when not allowed'() {
+    const api = makeApi(), a = await outside(DESKTOP, api), { page } = a;
+    const signup = (p, path) => p.evaluate((u) => window.BYOGAccounts.request(u, 'POST', { username: 'storey', password: 'a-good-password-1' }).then((x) => x.ok), path);
+    await desktop(page); await signup(page, '/signup'); await desktop(page);
+    await openApp(page, 'library');
+    ok(await page.evaluate(() => { const O = window.BYOG_OS_KERNEL; return O.online.catalog().length > 7 && !O.registry.list().some((d) => /^net-/.test(d.id)); }), 'an online app came preinstalled');
+    assert.deepEqual(a.asked, [], 'something went online by itself');
+    await page.click('[data-get-app="net-youtube"]'); await page.click('.byog-os-dlg [data-choice="yes"]'); await page.waitForFunction(() => window.BYOG_OS_KERNEL.registry.get('net-youtube'));
+    await openApp(page, 'net-youtube'); const win = '#byog-os-win-net-youtube ', field = win + '.byog-os-online-bar input', put = async (v) => { await page.fill(field, v); await page.press(field, 'Enter'); };
+    await put('https://example.com/watch?v=aaaaaaaaaaa'); ok(!(await page.$(win + 'iframe')), 'another site was opened');
+    await put('https://youtu.be/aaaaaaaaaaa?t=1m5s'); await page.waitForSelector(win + 'iframe');
+    const f = await page.$eval(win + 'iframe', (e) => [e.src, e.getAttribute('sandbox')]);
+    ok(f[0].startsWith('https://www.youtube-nocookie.com/embed/aaaaaaaaaaa?') && /start=65/.test(f[0]) && !/top-navigation/.test(f[1]), f.join());
+    await page.waitForFunction(() => /A video/.test(localStorage.getItem('byog-os-online-net-youtube')));
+    await page.evaluate(() => window.BYOG_OS_KERNEL.grants.set('net-youtube', 'web', false)); await page.waitForSelector(win + 'iframe', { state: 'detached' });
+    await page.evaluate(() => window.BYOG_OS_KERNEL.grants.set('net-youtube', 'web', true)); await page.waitForSelector(win + '.byog-os-online-card');
+    await page.click(win + '.byog-os-online-card'); await page.waitForSelector(win + 'iframe');
+    await page.evaluate(() => window.__byogOSDesk.close('net-youtube')); await page.waitForSelector(win + 'iframe', { state: 'detached' });
+    await page.waitForFunction(() => window.BYOG_OS_KERNEL.prefs.get('online.apps').length === 1); await page.evaluate(() => window.__byogOSSync.now());
+    // The second device gets the app, but not the permission or the list of what was watched.
+    const b = await outside(DESKTOP, api); await desktop(b.page); await signup(b.page, '/login'); await desktop(b.page);
+    await b.page.waitForFunction(() => window.BYOG_OS_KERNEL.registry.get('net-youtube'), null, { timeout: 15000 });
+    ok(await b.page.evaluate(() => !window.BYOG_OS_KERNEL.grants.check('net-youtube', 'web') && !localStorage.getItem('byog-os-online-net-youtube')), 'permission or history came along');
+    // Removing it takes the list along.
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('library', 'net-youtube')); await page.click('#byog-os-lib-remove'); await page.click('.byog-os-dlg [data-choice="yes"]');
+    await page.waitForFunction(() => !window.BYOG_OS_KERNEL.registry.get('net-youtube') && !localStorage.getItem('byog-os-online-net-youtube'));
+    assert.deepEqual([a.errors, b.errors], [[], []]); await a.ctx.close(); await b.ctx.close();
+  },
+  async 'storefront: links are read strictly, and Wikipedia pages cannot bring code along'() {
+    const a = await outside(), { page } = a; await desktop(page);
+    const got = await page.evaluate(() => {
+      const O = window.BYOG_OS_KERNEL.online, y = O.parse.youtube, s = O.parse.spotify, id = 'A1b2C3d4E5f6G7h8I9j0K1';
+      const box = document.createElement('div');
+      box.appendChild(O.wikiNodes('<script>window.bad=1</' + 'script><style>*{display:none}</style><p onclick="bad=1" style="position:fixed" id="byog-os-dock">Hi <a href="javascript:bad=1">x</a><a href="/wiki/Moon_landing#a" onfocus="bad=1">m</a><a href="https://example.com/">o</a></p><img src="https://evil.example/x.png" onerror="window.bad=1"><img src="//upload.wikimedia.org/a.png" onload="window.bad=1"><iframe srcdoc="x"></iframe><svg onload="window.bad=1"><a href="x">t</a></svg><form action="https://evil.example"><input></form>'));
+      document.body.appendChild(box); const all = [...box.querySelectorAll('*')], html = box.innerHTML; box.remove();
+      return { yt: [y('youtube.com/shorts/aaaaaaaaaaa').id, y('https://www.youtube.com/playlist?list=PL1234567890').list, y('https://youtube.com.evil.example/watch?v=aaaaaaaaaaa'), y('javascript:alert(1)')],
+        sp: [s('https://open.spotify.com/intl-de/album/' + id + '?si=x'), s('https://open.spotify.com.evil.example/album/' + id), s('spotify:track:' + id)],
+        tags: all.map((e) => e.tagName).join(), attrs: [...new Set(all.flatMap((e) => e.getAttributeNames()))].sort().join(), html, wiki: box.querySelector('[data-wiki]').dataset.wiki };
+    });
+    assert.deepEqual(got.yt, ['aaaaaaaaaaa', 'PL1234567890', null, null]);
+    assert.deepEqual(got.sp, ['album/A1b2C3d4E5f6G7h8I9j0K1', null, 'track/A1b2C3d4E5f6G7h8I9j0K1']);
+    assert.equal(got.tags, 'P,A,A,IMG', got.html); assert.equal(got.attrs, 'alt,class,data-id,data-out,data-wiki,href,loading,referrerpolicy,src'); assert.equal(got.wiki, 'Moon landing'); ok(!/evil|bad=/.test(got.html), got.html);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.online.install('net-wikipedia')); await openApp(page, 'net-wikipedia');
+    const w = '#byog-os-win-net-wikipedia ', q = w + '.byog-os-online-bar input';
+    await page.waitForSelector(w + '[data-k="Today article"]'); await page.fill(q, 'moon'); await page.press(q, 'Enter'); await page.click(w + '[data-k="Moon"]');
+    await page.click(w + 'article [data-wiki="Earth"]'); await page.waitForFunction(() => (document.querySelector('#byog-os-win-net-wikipedia article h1') || {}).textContent === 'Earth');
+    ok(await page.isVisible(w + '>> text=CC BY-SA 4.0'), 'no license'); await page.click(w + '[aria-label="Back"]'); await page.waitForFunction(() => { const e = document.querySelector('#byog-os-win-net-wikipedia article h1'); return e && e.textContent === 'Moon'; });
+    ok(await page.evaluate(() => !window.bad), 'code ran'); assert.deepEqual(a.errors, []); await a.ctx.close();
+  },
+  async 'weather: silent until a place is chosen, then on the desktop, calendar, taskbar and lock screen, and forgotten on request'() {
+    for (const o of [DESKTOP, { ...devices['iPhone 13'], defaultBrowserType: undefined }]) {
+      const a = await outside({ ...o, locale: 'en-US' }), { page } = a, phone = o !== DESKTOP; await desktop(page);
+      await page.evaluate(() => window.BYOG_OS_KERNEL.world.tick()); await openApp(page, 'weather'); await page.waitForSelector('text=Where are you?'); assert.deepEqual(a.asked, [], 'asked before a place was chosen');
+      const q = '.byog-os-weather-body', f = '.byog-os-weather .byog-os-online-bar input'; await page.fill(f, 'Testville'); await page.press(f, 'Enter'); await page.click(q + ' .byog-os-online-card'); await page.waitForSelector('.byog-os-weather-now');
+      ok(/50\u00b0/.test(await page.textContent('.byog-os-weather-now')), 'not Fahrenheit for the US'); ok(await page.$$eval('.byog-os-weather-hours li', (l) => l.length) === 24, 'hours');
+      ok(await page.evaluate(() => { const e = document.querySelector('.byog-os-weather'); return e.scrollWidth <= e.clientWidth; }), 'too wide');
+      ok(a.asked.some((u) => /latitude=12\.35&longitude=-?45\.68/.test(u)), 'the place was not rounded: ' + a.asked.join(' '));
+      await page.evaluate(() => window.BYOG_OS_KERNEL.prefs.set('world.units', 'c')); await page.waitForFunction(() => /10\u00b0/.test(document.querySelector('.byog-os-weather-now').textContent));
+      const seen = await page.evaluate(() => { const O = window.BYOG_OS_KERNEL, d = new Date(), k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); return [O.world.holidays(k).join(), O.world.brief(), document.querySelector('.byog-os-widget-world').textContent, document.getElementById('byog-os-weather-btn').hidden]; });
+      ok(seen[0] === 'Test Day' && /Test Day/.test(seen[1]) && seen[1] === seen[2] && !seen[3], JSON.stringify(seen));
+      if (!phone) {
+        ok(await page.isVisible('#byog-os-weather-btn'), 'not in the taskbar');
+        await page.evaluate(() => { window.BYOG_OS_KERNEL.desktop.addWidget('weather'); window.__byogOSDesk.close('weather'); });
+        ok(/10\u00b0/.test(await page.textContent('.byog-os-w-weather')), 'widget'); await page.click('#byog-os-clock-btn'); ok(await page.isVisible('.byog-os-cal-holiday'), 'no holiday in the day view');
+      }
+      await page.evaluate(() => window.BYOG_OS_KERNEL.power.sleep()); await page.waitForFunction(() => /10\u00b0.*Test Day/.test((document.querySelector('.byog-w10-lock-world') || {}).textContent)); await page.reload({ waitUntil: 'domcontentloaded' }); await ready(page);
+      // Without the permission nothing is asked; forgetting the place leaves nothing behind.
+      const n = a.asked.length; await page.evaluate(async () => { const O = window.BYOG_OS_KERNEL; O.grants.set('weather', 'web', false); await O.world.refresh(true); }); assert.equal(a.asked.length, n, 'asked without permission');
+      ok(await page.evaluate(async () => { const O = window.BYOG_OS_KERNEL; await O.world.setPlace(null); return !O.world.now() && !O.world.brief() && !localStorage.getItem('byog-os-world') && !localStorage.getItem('byog-os-sun') && document.getElementById('byog-os-weather-btn').hidden; }), 'the place was not forgotten');
+      assert.deepEqual(a.errors, []); await a.ctx.close();
+    }
+  },
+  async 'theme: dark after sunset follows the sun of the chosen place, and the device when it is not known'() {
+    const { ctx, page, errors } = await device({ ...DESKTOP, colorScheme: 'dark' }); await desktop(page);
+    const at = (up, down) => page.evaluate(([u, d]) => { if (u === null) localStorage.removeItem('byog-os-sun'); else localStorage.setItem('byog-os-sun', JSON.stringify([[Date.now() + u * 6e4, Date.now() + d * 6e4]])); window.BYOG_THEME.refresh(); return window.BYOG_THEME.isLight(); }, [up, down]);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.themes.setMode('sun'));
+    assert.deepEqual([await at(-60, 60), await at(-600, -5), await at(5, 600), await at(null), await at(-60 - 1440 * 12, 60 - 1440 * 12)], [true, false, false, false, true]);
+    ok(await page.evaluate(() => { const t = window.BYOG_OS_KERNEL.themes, was = localStorage.getItem('byog-theme'); window.BYOG_THEME.refresh(); return t.mode() === 'sun' && window.BYOG_OS_KERNEL.looks.capture().mode === 'sun' && localStorage.getItem('byog-theme') === was; }), 'mode');
+    await page.reload({ waitUntil: 'domcontentloaded' }); ok(await page.evaluate(() => document.documentElement.classList.contains('byog-light')), 'not light after a reload');
+    await ready(page); await page.evaluate(() => window.BYOG_OS_KERNEL.themes.setMode('auto')); ok(!(await page.evaluate(() => window.BYOG_THEME.isLight())), 'automatic no longer follows the device');
+    assert.deepEqual(errors, []); await ctx.close();
+  },
   async 'web apps: a change just before the page closes is not lost, and leaves nothing behind'() {
     const { ctx, page, errors } = await device(); await desktop(page); await getApp(page, 'checklist'); const lost = [];
     const start = async () => { await page.evaluate(() => window.BYOG_OS_KERNEL.webapps.ready); await openApp(page, 'web-checklist'); return appFrame(page, 'Checklist'); };
@@ -493,7 +595,7 @@ const tests = {
   },
   async 'artwork: symbols come only from the credited set, one per app, and old sample pictures still count as samples'() {
     // Allowed outside js/byog-os-icons.js: the site logo, the pointers and the sample pictures, all listed in CREDITS.md.
-    const allowed = /^\s*(logo|arrow|hand|text): |path: '\/Pictures\//;
+    const allowed = /^\s*(logo|arrow|hand|text): |path: '\/Pictures\/|function picture\(a\)/; // picture(): a plain white tile behind a dark logo
     const drawn = fs.readdirSync(path.join(ROOT, 'js')).filter((f) => /^byog-os/.test(f) && f !== 'byog-os-icons.js')
       .flatMap((f) => fs.readFileSync(path.join(ROOT, 'js', f), 'utf8').split('\n').filter((l) => /<(path|circle|rect|ellipse|polygon) [a-z]/.test(l) && !allowed.test(l)).map((l) => f + ': ' + l.trim().slice(0, 80)));
     assert.deepEqual(drawn, []);
@@ -524,7 +626,7 @@ const tests = {
   async 'offline file holds the current desktop scripts'() {
     const built = fs.readFileSync(fileURLToPath(OFFLINE), 'utf8');
     const stale = [...fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/src="(js\/byog-os[^"]+)"/g)].map((m) => m[1])
-      .filter((f) => !fs.readFileSync(path.join(ROOT, f), 'utf8').split(/'img\/icons\/glossy\/[^']+'/).every((part) => built.includes(part)));
+      .filter((f) => !fs.readFileSync(path.join(ROOT, f), 'utf8').split(/'img\/icons\/[\w/]+\.svg'/).every((part) => built.includes(part)));
     ok(!stale.length, 'rebuild it, out of date: ' + stale.join(', '));
   },
 
@@ -2041,12 +2143,12 @@ const tests = {
     await page.fill('#byog-os-lib-find', 'spreads'); ok(await page.isVisible('text=No program matches.'), 'no empty message');
     await page.fill('#byog-os-lib-find', 'commands'); ok(await shown() === 'terminal', 'search: ' + await shown());
     await page.fill('#byog-os-lib-find', '');
-    await page.click('.byog-os-lib-chips >> text=Media'); ok(await shown() === 'music,photos', 'shelf: ' + await shown());
+    await page.click('#byog-os-store-nav [data-view="Media"]'); ok(/^net-youtube.*music.*photos|music.*photos/.test(await shown()) && !/terminal/.test(await shown()), 'shelf: ' + await shown());
     await page.click('[data-star="photos"]');
     await page.waitForSelector('[data-star="photos"][aria-pressed="true"]');
     ok(await page.evaluate(() => document.activeElement.getAttribute('data-star')) === 'photos', 'the keyboard focus got lost');
-    await page.click('.byog-os-lib-chips >> text=Favorites'); ok(await shown() === 'photos', 'favorites: ' + await shown());
-    await page.click('.byog-os-lib-open'); await page.click('.byog-os-lib-page >> text=#pictures'); ok(await shown() === 'photos', 'tag: ' + await shown());
+    await page.click('#byog-os-store-nav [data-view="Favorites"]'); ok(await shown() === 'photos', 'favorites: ' + await shown());
+    await page.click('.byog-os-lib-open'); await page.click('.byog-os-lib-page >> text=#pictures'); ok(await shown() === 'net-photopea,photos', 'tag: ' + await shown());
     await page.evaluate(() => window.BYOG_OS_KERNEL.launcher.open());
     ok(await page.$$eval('.byog-os-launcher-grid--favorites [data-app]', (l) => l.map((x) => x.dataset.app).join()) === 'photos', 'not in the Start menu');
     await page.click('.byog-os-launcher-grid--favorites [data-app]', { button: 'right' });

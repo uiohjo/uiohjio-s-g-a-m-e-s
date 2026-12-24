@@ -14,6 +14,8 @@
  * setting on this page and on the desktop. It never changes "byog-theme", which keeps the last choice made by
  * hand: account sync sends that value, and two devices must not keep flipping each other.
  *
+ * With "theme.sun" on as well, automatic mode is dark from sunset to sunrise instead of following the device.
+ *
  * Additive only. Plain JS, no build step.
  */
 (function () {
@@ -35,9 +37,19 @@
   function isAuto() {
     try { return (JSON.parse(localStorage.getItem('byog-os-prefs:synced') || '{}') || {})['theme.auto'] === true; } catch (e) { return false; }
   }
+  // "Dark after sunset" (pref "theme.sun"): the times come from js/byog-os-world.js. Null when they are not known.
+  function byTheSun() {
+    try {
+      if ((JSON.parse(localStorage.getItem('byog-os-prefs:synced') || '{}') || {})['theme.sun'] !== true) return null;
+      var days = JSON.parse(localStorage.getItem('byog-os-sun') || '[]'), t = Date.now(), last = days[days.length - 1];
+      if (!last || !(last[0] > 0) || !(last[1] > last[0]) || t < days[0][0] - 864e5) return null;
+      while (t > last[1]) t -= 864e5; // older than a week: yesterday's times are close enough
+      return days.some(function (d) { return t >= d[0] && t < d[1]; });
+    } catch (e) { return null; }
+  }
   function isLight() { return root.classList.contains('byog-light'); }
   function refresh() {
-    var next = isAuto() && mq ? mq.matches : readPref(), was = isLight();
+    var sun = isAuto() ? byTheSun() : null, next = sun !== null ? sun : isAuto() && mq ? mq.matches : readPref(), was = isLight();
     root.classList.toggle('byog-light', next);
     if (paintBtn) paintBtn();
     if (next !== was) window.dispatchEvent(new CustomEvent('byog:theme'));

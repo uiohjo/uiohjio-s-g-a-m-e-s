@@ -58,7 +58,7 @@
     PARTS.forEach(function (k) {
       if (!Object.prototype.hasOwnProperty.call(look, k)) return;
       var v = look[k];
-      if (k === 'mode') { if (v === 'light' || v === 'dark' || v === 'auto') out.mode = v; }
+      if (k === 'mode') { if (v === 'light' || v === 'dark' || v === 'auto' || v === 'sun') out.mode = v; }
       else if (k === 'accent') { if (typeof v === 'string' && (HEX.test(v) || OS.themes.list().some(function (t) { return t.id === v; }))) out.accent = v.toLowerCase(); }
       else if (k === 'wall') { v = cleanWall(v); if (v) out.wall = v; }
       else if (k === 'apps') { if (v && typeof v === 'object') out.apps = OS.themes.cleanApps(v); }

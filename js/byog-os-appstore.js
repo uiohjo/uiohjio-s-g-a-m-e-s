@@ -5,7 +5,9 @@
  *   ready                 a promise: the installed apps are registered
  *   has(id) / from(id)    id is the registry id, 'web-<app id>'
  *   install(app, pkg) / remove(id) / checkUpdate(id) / update(id, found) / clearData(id) / problems(id) / mend(id) / stop()
- *   market(box, app, open)   draws the "Get apps" page of the App Library; returns a function that draws it again
+ *   listing()             a promise: the marketplace apps, [{ id, m }]
+ *   getApp(app, id)       asks, then installs one of them; gives its id, or null
+ *   market(box, app, open)   draws the "Made for Uiohjo" page of Storefront; returns a function that draws it again
  *
  * A web app is one self-contained page, kept in this browser (IndexedDB byog-os-webapps) and never on the desktop's own page.
  *
@@ -28,7 +30,7 @@
   if (OS.webapps || !OS.registry || !OS.library) return;
   var R = OS.registry, P = OS.prefs, DB = 'byog-os-webapps', PRE = 'web-', FORMAT = 'uiohjo-app-1';
   var MAX_HTML = 3e6, MAX_ICON = 9e4, MAX_DATA = 1e6, MAX_SAVE = 5e6, FOLDER = '/Documents/Apps';
-  var SHELVES = ['Games', 'Media', 'Work', 'Tools'], CAPS = ['files', 'web', 'clipboard', 'notifications'];
+  var SHELVES = ['Games', 'Media', 'Learn', 'Create', 'Work', 'Tools'], CAPS = ['files', 'web', 'clipboard', 'notifications'];
   var apps = Object.create(null); // registry id: { m: manifest, html, hash, from, added, updated }
   var frames = [], stopped = false;
   function h(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -375,7 +377,7 @@
   function allow(f, cap) {
     if (OS.grants.check(f.id, cap)) return Promise.resolve(true);
     if (apps[f.id].m.capabilities.indexOf(cap) === -1 || f.no[cap]) return Promise.resolve(false);
-    return K().dialog(f.win, { title: 'Let ' + apps[f.id].m.name + ' ' + ASKS[cap] + '?', text: (cap === 'files' ? 'You pick each other file it opens. Its own folder is ' + FOLDER + '/' + folder(f.id) + '. ' : cap === 'web' ? 'It can then send what you enter in it to any site. ' : '') + 'You can change this in App Library.', choices: [{ id: 'yes', label: 'Allow', primary: true }, { id: 'cancel', label: 'Not now' }] }).then(function (x) {
+    return K().dialog(f.win, { title: 'Let ' + apps[f.id].m.name + ' ' + ASKS[cap] + '?', text: (cap === 'files' ? 'You pick each other file it opens. Its own folder is ' + FOLDER + '/' + folder(f.id) + '. ' : cap === 'web' ? 'It can then send what you enter in it to any site. ' : '') + 'You can change this in Storefront.', choices: [{ id: 'yes', label: 'Allow', primary: true }, { id: 'cancel', label: 'Not now' }] }).then(function (x) {
       if (x !== 'yes') { f.no[cap] = true; return false; }
       if (!apps[f.id] || !f.win.open) return false;
       OS.grants.set(f.id, cap, true); return OS.grants.check(f.id, cap);
@@ -519,7 +521,7 @@
     .observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme', 'style'], subtree: true });
   P.watch('apps.grants', function () { frames.slice().forEach(function (f) { if (OS.grants.check(f.id, 'web') !== f.web) f.mount(); }); });
 
-  // ===================== I7: the marketplace, a page of the App Library =====================
+  // ===================== I7: the marketplace, a page of Storefront =====================
   function market(box, app, show) {
     var list = null, bad = '', say = h('p', 'byog-os-set-note'), grid = h('div', 'byog-os-lib-grid'), row = h('div', 'byog-os-set-row'), file = h('input'), told = 0;
     say.id = 'byog-os-market-say'; say.setAttribute('role', 'status');
@@ -579,6 +581,8 @@
   }).catch(function () {});
   OS.webapps = Object.freeze({
     ready: ready, has: has, from: function (id) { return apps[id] ? fromText(apps[id].from) : ''; }, canUpdate: function (id) { return !!apps[id] && apps[id].from.kind !== 'file'; }, folder: function (id) { return FOLDER + '/' + folder(id); },
+    listing: function () { return catalog().then(function (l) { return l.map(function (a) { return { id: PRE + a.m.id, m: a.m, icon: iconOf(a.m) }; }); }); },
+    getApp: function (app, id) { return catalog().then(function (l) { var a = l.filter(function (x) { return PRE + x.m.id === id; })[0]; if (!a) throw new Error('That app is no longer in the marketplace.'); return fetchMarket(a); }).then(function (p) { return install(app, p); }); },
     install: install, remove: remove, checkUpdate: checkUpdate, askUpdate: askUpdate, update: update, clearData: clearData, problems: problems, mend: mend, market: market, adopt: adopt, settle: flush, pickFile: function (win, name) { return pick({ win: win, name: name }); },
     stop: function () { stopped = true; frames.slice().forEach(function (f) { f.el.remove(); }); frames.length = 0; }
   });

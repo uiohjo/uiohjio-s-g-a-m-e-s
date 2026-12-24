@@ -320,7 +320,7 @@
     });
   }
   function fetchLink(url) {
-    if (!OS.security.checkPermission('calendar', 'web')) return Promise.reject(new Error('Calendar can\u2019t use the internet. You can allow it in App Library.'));
+    if (!OS.security.checkPermission('calendar', 'web')) return Promise.reject(new Error('Calendar can\u2019t use the internet. You can allow it in Storefront.'));
     url = String(url).trim().replace(/^webcals?:\/\//i, 'https://');
     if (!/^https?:\/\/[^\s/]+/i.test(url)) return Promise.reject(new Error('Enter the full link, starting with https:// or webcal://.'));
     return fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' }).then(function (r) {
@@ -351,6 +351,8 @@
       c.setAttribute('data-date', key); c.tabIndex = key === tabDay ? 0 : -1;
       c.appendChild(h('span', 'byog-os-cal-num', String(date.getDate())));
       c.setAttribute('aria-label', date.toLocaleDateString(OS.time.locale(), { weekday: 'long', month: 'long', day: 'numeric' }) + (evs.length ? ', ' + evs.length + (evs.length === 1 ? ' event' : ' events') : ''));
+      var free = OS.world ? OS.world.holidays(key) : [];
+      if (free.length) { c.classList.add('is-holiday'); c.setAttribute('aria-label', c.getAttribute('aria-label') + ', ' + free.join(', ')); if (o.big) c.appendChild(h('span', 'byog-os-cal-free', free[0])); }
       if (key === today) { c.classList.add('is-today'); c.setAttribute('aria-current', 'date'); }
       if (sel) { c.classList.toggle('is-selected', key === sel); c.setAttribute('aria-pressed', String(key === sel)); }
       var dots = h('span', 'byog-os-cal-dots');
@@ -377,6 +379,9 @@
   function agenda(el, day, onPick, empty) {
     var list = onDay(events(midnight(day), addDays(day, 1)), day);
     el.textContent = '';
+    var free = OS.world ? OS.world.holidays(dayKey(day)) : [], sky = OS.world && OS.world.day(dayKey(day));
+    free.forEach(function (x) { el.appendChild(h('p', 'byog-os-cal-holiday', x)); });
+    if (sky) { var s = h('p', 'byog-os-cal-sky'); s.appendChild(OS.world.sym(sky.icon)); s.appendChild(h('span', '', sky.text + ', ' + sky.hi + ' / ' + sky.lo)); el.appendChild(s); }
     if (!list.length) el.appendChild(h('p', 'byog-os-cal-none', empty || 'Nothing planned.'));
     list.forEach(function (e) {
       var b = btn('byog-os-cal-item'); b.style.setProperty('--cal', e.color);
@@ -430,6 +435,7 @@
     if (now !== last) { last = now; changed(); }
   }
   FS.ready(function () { check(); FS.watch(check); setInterval(function () { remind(); if (dayKey(new Date()) !== today) { today = dayKey(new Date()); changed(); } }, 20000); setTimeout(remind, 3000); });
+  OS.events.on('world:change', function () { widgets = widgets.filter(function (w) { if (w.isConnected) fillWidget(w); return w.isConnected; }); });
   ['calendar.hidden', 'clock24', 'region.format', 'region.weekStart'].forEach(function (k) { P.watch(k, changed); });
 
   // ===================== The app =====================
@@ -561,6 +567,7 @@
     bToday.addEventListener('click', function () { pickDay(new Date()); });
     file.addEventListener('change', function () { var x = file.files && file.files[0]; file.value = ''; if (x) x.text().then(function (t) { return bring(t, x.name); }).catch(oops); });
     OS.events.on('calendar:changed', function () { if (app.open) paint(); });
+    OS.events.on('world:change', function () { if (app.open) paint(); });
     if (window.ResizeObserver) new ResizeObserver(function (r) { var w = r[0].contentRect.width; root.classList.toggle('is-narrow', w < 720); root.classList.toggle('is-phone', w < 480); }).observe(root);
     app.onOpen = function () { FS.ready(paint); };
     app.onArg = function (a) {

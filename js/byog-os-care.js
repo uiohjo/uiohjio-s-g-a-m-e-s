@@ -20,7 +20,7 @@
   var DBS = ['byog-os-files', 'byog-os-shortcuts', 'byog-os-layouts', 'byog-os-webapps', 'byog-recent', 'byog-last-game', 'byog-saves'];
   var OURS = /^(byog|sp_)/; // this address can also hold other people's pages, whose data is not ours to touch
   // Things people made. A restore point or a settings reset leaves them alone.
-  var KEEP = ['apps.favorites', 'desktop.widgets', 'desktop.customShortcuts', 'desktop.groups', 'launcher.customShortcuts', 'files.favorites', 'files.smartFolders', 'files.lastCwd', 'theme.profiles', 'launcher.frecency', 'search.history', 'wm.workspaces', 'automation.macros', 'automation.actions'];
+  var KEEP = ['apps.favorites', 'online.apps', 'desktop.widgets', 'desktop.customShortcuts', 'desktop.groups', 'launcher.customShortcuts', 'files.favorites', 'files.smartFolders', 'files.lastCwd', 'theme.profiles', 'launcher.frecency', 'search.history', 'wm.workspaces', 'automation.macros', 'automation.actions'];
   function h(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function btn(text, fn, cls) { var b = h('button', cls || 'byog-os-btn byog-os-btn--ghost', text); b.type = 'button'; b.addEventListener('click', fn); return b; }
   function K() { return OS.appKit; }
@@ -120,7 +120,7 @@
           { id: 'games', bytes: r[1].games, count: r[1].recentCount, note: 'Recent games and the last one you played, so they open without the file.' },
           { id: 'saves', bytes: r[1].saves, count: r[1].saveCount, note: 'For ' + plural(r[1].saveCount, 'game', 'games') + '.' },
           { id: 'shortcuts', bytes: r[2].bytes, count: r[2].count, note: plural(r[2].count, 'game', 'games') + ' on the desktop. Remove one from its right-click menu.' },
-          { id: 'webapps', bytes: r[6].bytes, count: r[6].count, note: 'Apps you installed and what they saved. Remove one in App Library.' },
+          { id: 'webapps', bytes: r[6].bytes, count: r[6].count, note: 'Apps you installed and what they saved. Remove one in Storefront.' },
           { id: 'offline', bytes: r[4].bytes, count: r[4].count, note: plural(r[4].count, 'file', 'files') + ' that let the site open without internet.' },
           { id: 'settings', bytes: t.bytes + r[3].bytes, count: t.count, note: 'History can be cleared under Privacy.' }
         ].map(function (p, i) { p.title = PARTS[i][1]; return p; })

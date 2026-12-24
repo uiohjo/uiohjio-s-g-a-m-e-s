@@ -69,7 +69,7 @@
     return { draft: d, lines: out, ok: ok, want: want, changes: ok ? d.changes() : [] };
   }
   async function script(text, o) {
-    if (!OS.security.checkPermission(ME, 'files')) throw new Error('Automation may not use your files (see its page in App Library).');
+    if (!OS.security.checkPermission(ME, 'files')) throw new Error('Automation may not use your files (see its page in Storefront).');
     var saved = o.key && own(P.get('automation.folders'), o.key), dirs = o.files && o.files.length ? o.files.map(parent) : [o.cwd], r;
     if (saved && saved.text === text && Array.isArray(saved.dirs)) saved.dirs.forEach(function (id) { var n = FS().getById(id); if (n && n.type === 'dir' && !FS().isTrashed(n.path)) dirs.push(n.path); });
     for (;;) {
@@ -144,7 +144,7 @@
   async function play(id) {
     var m = macros().filter(function (x) { return x.id === id; })[0]; if (!m) return false;
     if (playing || rec) { tell('Not now', rec ? 'Stop recording first.' : 'Another macro is still running.'); return false; }
-    if (!OS.security.checkPermission(ME, 'automation')) { tell('Macros are turned off', 'Automation may not open other programs. You can change that on its page in App Library.'); return false; }
+    if (!OS.security.checkPermission(ME, 'automation')) { tell('Macros are turned off', 'Automation may not open other programs. You can change that on its page in Storefront.'); return false; }
     if (!m.steps.length) { tell(m.name, 'This macro has no steps yet.'); return false; }
     var all = P.get('automation.allowed'), now = JSON.stringify(m.steps);
     playing = true;
@@ -193,7 +193,7 @@
   function act(a, nodes) {
     return Promise.resolve().then(function () {
       if (a.act === 'script') return scriptOn(FS().getById(a.arg), nodes.map(function (n) { return n.path; }));
-      if (!OS.security.checkPermission(ME, 'automation')) throw new Error('Automation may not open other programs. You can change that on its page in App Library.');
+      if (!OS.security.checkPermission(ME, 'automation')) throw new Error('Automation may not open other programs. You can change that on its page in Storefront.');
       if (a.act === 'open') { if (!OS.registry.get(a.arg)) throw new Error('That program is not here.'); return nodes.slice(0, 1).forEach(function (n) { OS.registry.open(a.arg, { path: n.path }); }); }
       if (!OS.keys.execute(a.arg)) throw new Error('That command is not here.');
     }).catch(function (e) { tell(a.name + ' did not work', e && e.message || String(e)); });

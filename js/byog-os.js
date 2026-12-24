@@ -444,10 +444,11 @@
       if (s && s.id && !SPECS[s.id] && s.id !== 'portal' && s.id !== 'music' && typeof s.build === 'function') { SPECS[s.id] = s; ORDER.push(s.id); }
     });
   }
-  // Web apps (js/byog-os-appstore.js) come and go while the desktop runs. They have no desktop icon.
+  // Apps from Storefront (js/byog-os-appstore.js, js/byog-os-online.js) come and go while the desktop runs. They have no desktop icon.
+  function comes(d) { return d.source === 'web' || d.source === 'online'; }
   var addDockApp = null;
   if (OS && OS.registry) OS.registry.watch(function (kind, d) {
-    if (d.source !== 'web') return;
+    if (!comes(d)) return;
     if (kind === 'registered' && !SPECS[d.id]) {
       SPECS[d.id] = d; ORDER.push(d.id);
       if (built) { apps[d.id] = makeApp(d.id, d.title, d.icon); if (addDockApp) addDockApp(apps[d.id]); }
@@ -558,7 +559,7 @@
     full.addEventListener('click', function () { openCal({ date: OS.calendar.dayKey(calDay) }); });
     [today, fresh, full].forEach(function (b) { foot.appendChild(b); });
     calEl.appendChild(foot);
-    OS.events.on('calendar:changed', function () { if (!calEl.hidden) paintCal(); });
+    ['calendar:changed', 'world:change'].forEach(function (k) { OS.events.on(k, function () { if (!calEl.hidden) paintCal(); }); });
     prev.addEventListener('click', function () { shiftCal(-1); });
     next.addEventListener('click', function () { shiftCal(1); });
     flyouts.push({ el: calEl, btn: anchor, hide: function () { calEl.hidden = true; anchor.classList.remove('is-active'); } });
@@ -931,6 +932,7 @@
       OS && OS.desktop && { label: 'Add widget ›', fn: function () { deskSub(x, y, 'Add widget', [
         { label: 'Clock widget', fn: function () { OS.desktop.addWidget('clock'); } },
         { label: 'Calendar widget', fn: function () { OS.desktop.addWidget('calendar'); } },
+        { label: 'Weather widget', fn: function () { OS.desktop.addWidget('weather'); } },
         { label: 'Sticky Note', fn: function () { OS.desktop.addWidget('sticky'); } },
         { label: 'Folder Preview (/Documents)', fn: function () { OS.desktop.addWidget('folder-preview', { data: { path: '/Documents' } }); } }
       ]); } },
@@ -1106,7 +1108,7 @@
       if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && !e.target.closest('.byog-os-icon')) { e.preventDefault(); deskMenu(40, 40); }
     });
 
-    appList().filter(function (app) { return SPECS[app.id] ? SPECS[app.id].source !== 'web' : true; }).forEach(function (app) {
+    appList().filter(function (app) { return !SPECS[app.id] || !comes(SPECS[app.id]); }).forEach(function (app) {
       var b = btn('byog-os-icon');
       b.classList.add('byog-os-app-icon');
       b.setAttribute('data-app', app.id);
@@ -1211,6 +1213,8 @@
     chipEl = btn('byog-os-dock-chip');
     chipEl.id = 'byog-os-account-chip';
     chipEl.addEventListener('click', openAccount);
+    var skyBtn = btn('byog-os-dock-btn byog-os-dock-weather', null, 'Weather'); skyBtn.id = 'byog-os-weather-btn'; skyBtn.hidden = true;
+    skyBtn.addEventListener('click', function () { openApp('weather'); });
     var quickBtn = btn('byog-os-dock-btn byog-os-dock-quick', null, 'Quick settings');
     quickBtn.id = 'byog-os-quick-btn';
     quickBtn.setAttribute('data-tip', 'Quick settings');
@@ -1222,6 +1226,7 @@
     bellBtn.appendChild(badge);
     dockEl.appendChild(bellBtn);
     dockEl.appendChild(quickBtn);
+    dockEl.appendChild(skyBtn);
     dockEl.appendChild(chipEl);
     clockEl = h('time', 'byog-os-clock');
     var clockBtn = btn('byog-os-clock-btn', null, 'Calendar');

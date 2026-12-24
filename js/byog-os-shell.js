@@ -143,7 +143,7 @@
   function size(n) { var d = String(n.data || ''), m = /^data:[^,]*;base64,/.exec(d); return m ? Math.floor((d.length - m[0].length) * 3 / 4) : isText(n) ? new Blob([d]).size : d.length; }
   function when(n) { return n.mtime ? new Date(n.mtime).toLocaleString(OS.time ? OS.time.locale() : undefined, { dateStyle: 'medium', timeStyle: 'short' }) : ''; }
   function pad(t, n, left) { t = String(t); while (t.length < n) t = left ? ' ' + t : t + ' '; return t; }
-  function mayStart(c) { if (!OS.security.checkPermission(c.app, 'automation')) fail('Terminal may not open programs (see its page in App Library)'); }
+  function mayStart(c) { if (!OS.security.checkPermission(c.app, 'automation')) fail('Terminal may not open programs (see its page in Storefront)'); }
 
   var CMDS = Object.create(null);
   function add(name, def) { CMDS[name] = { usage: def[0], help: def[1], fn: def[2], live: !!(def[3] && def[3].live) }; }
