@@ -172,6 +172,9 @@ async function emulator(only) {
     await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('net-dos')); const f = await (await page.waitForSelector('#byog-os-win-net-dos iframe')).contentFrame(); await f.waitForSelector('#start');
     await f.setInputFiles('input[type=file]', { name: 'game.zip', mimeType: 'application/zip', buffer: fs.readFileSync(zip) }); fs.unlinkSync(zip); await f.click('#pick button:has-text("HI.COM")'); await f.waitForSelector('body[data-playing]', { timeout: 40000 });
   }
+  // A file picked while the page still loads is not lost
+  const p2 = await a.ctx.newPage(); let let_go; const wait = new Promise((r) => { let_go = r; }); await p2.route(/\/bridge\.js$/, async (r) => { await wait; await r.fallback(); });
+  await p2.goto('https://apps.sueur.info/' + only[0] + '/', { waitUntil: 'commit' }); await p2.waitForSelector('#start label'); await p2.setInputFiles('input[type=file]', { name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('no') }); let_go(); await p2.waitForFunction(() => /isn’t a/.test(document.getElementById('say').textContent)); await p2.close();
   // The test browser may not keep the screen on; that alone is fine
   assert.deepEqual(asked, []); assert.deepEqual(errors.filter((e) => !/wake ?lock/i.test(e)), []); await a.ctx.close();
 }
@@ -184,6 +187,9 @@ const tests = {
     ok(await page.evaluate(() => !window.BYOG_OS_KERNEL.security.checkPermission('net-code', 'files')), 'files must be asked for');
     await page.click(W + '[data-choice="yes"]'); const f = await (await page.waitForSelector(W + 'iframe')).contentFrame();
     await f.waitForFunction(() => window.ed && window.ed.getValue().includes('let x')); ok(/javascript/.test(await f.evaluate(() => window.ed.session.$modeId)) && await note() === 'a.js', await note());
+    // Shown only in the right colors, which follow the desktop while it is open
+    const colors = () => f.evaluate(() => getComputedStyle(document.getElementById('ed')).visibility + ' ' + window.ed.getTheme() + ' ' + document.getElementById('ed').classList.contains('ace_dark'));
+    assert.equal(await colors(), 'visible ace/theme/tomorrow_night true'); await page.evaluate(() => window.BYOG_THEME.set(true)); await f.waitForFunction(() => /chrome/.test(window.ed.getTheme())); assert.equal(await colors(), 'visible ace/theme/chrome false'); await page.evaluate(() => window.BYOG_THEME.set(false)); await f.waitForFunction(() => /night/.test(window.ed.getTheme()));
     await f.evaluate(() => { window.ed.navigateFileEnd(); window.ed.insert('x++;'); }); await page.waitForFunction((w) => /edited/.test(document.querySelector(w).textContent), W + '[role=status]');
     await page.evaluate(() => window.__byogOSFS.move('/Documents/a.js', '/Documents/b.js')); // the open file is known by its id
     await page.click('#byog-os-code-save'); await page.waitForFunction(() => /x\+\+/.test(window.__byogOSFS.get('/Documents/b.js').data)); assert.equal(await data('/Documents/b.js'), 'let x = 1;\r\nlet y;\r\nx++;'); assert.equal(await data('/Documents/a.js'), null);
@@ -407,7 +413,7 @@ const tests = {
     ok(await page.locator(W + '.byog-os-auto-steps li').count() === 2, await page.textContent(W + '.byog-os-auto-body')); await K(() => window.BYOG_OS_KERNEL.registry.open('automation')); await page.click('#byog-os-auto-stop'); await page.fill(W + '.byog-os-dlg input', 'Morning'); await page.click(W + '.byog-os-dlg [data-choice="ok"]'); await page.waitForSelector(W + '[data-macro]');
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     const shown = (id) => K((x) => { const w = document.getElementById('byog-os-win-' + x); return !!w && !w.hidden; }, id), shut = () => K(() => { for (const a of ['calculator', 'files']) { const w = document.querySelector('#byog-os-win-' + a + ' .byog-os-winbtn--close, #byog-os-win-' + a + ' [aria-label^="Close"]'); if (w) w.click(); } });
-    await shut(); await page.waitForTimeout(500); ok(!(await shown('calculator')), 'still open');
+    await shut(); for (let i = 0; i < 50 && await shown('calculator'); i++) await page.waitForTimeout(100); ok(!(await shown('calculator')), 'still open');
     const id = await K(() => window.BYOG_OS_KERNEL.automation.macros()[0].id), run = () => K((x) => { window.BYOG_OS_KERNEL.keys.execute('macro.' + x); }, id);
     await run(); await page.waitForSelector('#byog-os-ask'); ok(/1\. Open Calculator/.test(await page.textContent('#byog-os-ask')) && !(await shown('calculator')), 'started unasked'); await page.click('#byog-os-ask [data-choice="no"]'); await page.waitForTimeout(300); ok(!(await shown('calculator')), 'ran after Cancel');
     await run(); await page.click('#byog-os-ask [data-choice="always"]'); await page.waitForFunction(() => { const f = document.getElementById('byog-os-win-files'); return f && !f.hidden; }); ok(await shown('calculator'), 'step 1'); await page.waitForTimeout(400);

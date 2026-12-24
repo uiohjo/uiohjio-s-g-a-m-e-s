@@ -1,11 +1,11 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Code</title>
-<style>html, body { margin: 0; height: 100%; overflow: hidden; } #ed { position: absolute; inset: 0; }</style><div id="ed"></div>
-<script src="bridge.js"></script><script src="ace/ace.js"></script><script src="ace/ext-modelist.js"></script><script src="ace/ext-language_tools.js"></script><script src="ace/ext-searchbox.js"></script><script>
+<style>html, body { margin: 0; height: 100%; overflow: hidden; } #ed { position: absolute; inset: 0; visibility: hidden; } /* until it is known whether the desktop is light or dark */</style><div id="ed"></div>
+<script src="bridge.js"></script><script src="ace/ace.js"></script><script src="ace/ext-modelist.js"></script><script src="ace/ext-language_tools.js"></script><script src="ace/ext-searchbox.js"></script><script src="ace/theme-tomorrow_night.js"></script><script src="ace/theme-chrome.js"></script><script>
 var ed = ace.edit('ed'), rev = 0, dirty = false, quiet = false;
 ed.setOptions({ fontSize: 14, scrollPastEnd: 0.5, enableBasicAutocompletion: true, enableLiveAutocompletion: true, showPrintMargin: false, useSoftTabs: true, tabSize: 2, theme: 'ace/theme/tomorrow_night' });
 function mark(on) { if (on !== dirty) { dirty = on; bridge.send('dirty', { on: on }); } }
 ed.session.on('change', function () { rev++; if (!quiet) mark(true); });
-bridge.on.look = function (m) { ed.setTheme(m.dark ? 'ace/theme/tomorrow_night' : 'ace/theme/chrome'); };
+bridge.on.look = function (m) { ed.setTheme(m.dark ? 'ace/theme/tomorrow_night' : 'ace/theme/chrome'); document.getElementById('ed').style.visibility = 'visible'; };
 bridge.on.name = function (m) { ed.session.setMode(ace.require('ace/ext/modelist').getModeForPath(String(m.name)).mode); };
 bridge.on.open = function (m) {
   quiet = true; ed.session.setValue(m.bytes ? new TextDecoder('utf-8', { ignoreBOM: true }).decode(m.bytes) : ''); quiet = false; dirty = true; mark(false);
