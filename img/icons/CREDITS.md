@@ -28,15 +28,17 @@ or endorsed by any of them.
 | `spotify.svg` | Spotify AB | Wikimedia Commons, "Spotify icon.svg" |
 | `photopea.svg` | Photopea | github.com/photopea/photopea, `logo.svg` |
 | `openstreetmap.svg` | OpenStreetMap Foundation; drawn by Ken Vermette, CC BY-SA | Wikimedia Commons, "Openstreetmap logo.svg" |
+| `twitch.png` | Twitch Interactive, Inc. | Twitch brand package, "Glitch" flat purple |
+| `turbowarp.png` | TurboWarp (GPL-3.0) | turbowarp.org |
 | `geogebra.svg` | GeoGebra GmbH | Wikimedia Commons, "Geogebra.svg" |
 | `internet_archive.svg` | Internet Archive | Wikimedia Commons, "Internet Archive logo and wordmark.svg" |
 
 The icons of the open-source apps we host come from those apps and stay under the apps' own licenses: `minipaint.svg` (MIT), `svgedit.svg` (MIT),
-`audiomass.png` (MIT), `2048.png` (MIT) and `hextris.svg` (GPL-3.0). Sources and versions are in `hosted-apps/build.py`.
+`audiomass.png` (MIT), `2048.png` (MIT), `hextris.svg` (GPL-3.0) and `emulatorjs.png` (GPL-3.0). Sources and versions are in `hosted-apps/build.py`.
 
 ## Fluent Emoji files
 
-From Fluent Emoji: radio, shopping_bags, sun_behind_cloud, alarm_clock, artist_palette, bell_with_slash, bust_in_silhouette, calendar, camera, clamp, computer_disk, computer_mouse, crescent_moon,
+From Fluent Emoji: floppy_disk, keyboard, radio, shopping_bags, sun_behind_cloud, alarm_clock, artist_palette, bell_with_slash, bust_in_silhouette, calendar, camera, clamp, computer_disk, computer_mouse, crescent_moon,
 desktop_computer, file_folder, framed_picture, gear, globe_with_meridians, headphone, inbox_tray, information, laptop, locked, locked_with_key, magic_wand, memo,
 package, page_facing_up, puzzle_piece, red_circle, speaker_high_volume, star, sun, video_game, wheelchair_symbol.
 

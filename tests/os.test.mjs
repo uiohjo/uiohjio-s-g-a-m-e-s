@@ -135,16 +135,91 @@ async function addFile(page, name, text, answer = 'yes') {
 }
 const openApp = (page, id) => page.evaluate((x) => window.BYOG_OS_KERNEL.registry.open(x), id);
 
+// Answers for apps.sueur.info with what hosted-apps/build.py made, with its real policy; only the site's address differs.
+async function hostedSite(ctx) {
+  const out = path.join(ROOT, 'hosted-apps/out');
+  if (!fs.existsSync(path.join(out, 'dos/index.html'))) execFileSync('python3', [path.join(ROOT, 'hosted-apps/build.py')]);
+  const policy = fs.readFileSync(path.join(out, '_headers'), 'utf8').match(/Content-Security-Policy: (.*)/)[1];
+  ok(/frame-ancestors https:\/\/sueur\.info /.test(policy) && !/\*|http:/.test(policy), policy);
+  await ctx.route((u) => u.host === 'apps.sueur.info', (route) => {
+    let p = decodeURIComponent(new URL(route.request().url()).pathname); if (p.endsWith('/')) p += 'index.html'; const f = path.join(out, p);
+    if (!fs.existsSync(f)) return route.fulfill({ status: 404, body: '' });
+    let body = fs.readFileSync(f); if (/\/bridge\.js$/.test(p)) body = Buffer.from(body.toString().replace("'https://sueur.info'", "'" + SITE + "'"));
+    return route.fulfill({ status: 200, contentType: { ...TYPES, '.png': 'image/png', '.json': 'application/json', '.wasm': 'application/wasm', '.mjs': 'text/javascript' }[path.extname(f)] || 'application/octet-stream', headers: { 'content-security-policy': policy.replace(/frame-ancestors .*/, 'frame-ancestors ' + SITE) }, body });
+  });
+}
+
+// Runs one of our emulator pages with a file from Files.
+async function emulator(only) {
+  const a = await device(), { page, errors } = a, asked = []; await hostedSite(a.ctx); await desktop(page);
+  page.on('request', (q) => { const u = new URL(q.url()); if (/^http/.test(u.protocol) && u.origin !== SITE && !/^(apps|api)\.sueur\.info$/.test(u.host)) asked.push(q.url()); });
+  // A tiny NES program that only loops, and a DOS program that prints and waits
+  const nes = Buffer.alloc(16 + 16384 + 8192, 0xea); nes.write('NES\x1a', 0, 'latin1'); nes.fill(0, 4, 16); nes[4] = 1; nes[5] = 1; nes.set([0x4c, 0, 0xc0], 16); nes.set([0, 0xc0, 0, 0xc0, 0, 0xc0], 16 + 16378);
+  const com = Buffer.from([0xb4, 9, 0xba, 0x0d, 1, 0xcd, 0x21, 0xb4, 0, 0xcd, 0x16, 0xcd, 0x20, ...Buffer.from('UIOHJO$')]);
+  await page.evaluate(async ([n, c]) => { const F = window.__byogOSFS, O = window.BYOG_OS_KERNEL; await F.create('/Documents/loop.nes', 'data:application/octet-stream;base64,' + n, 'application/octet-stream'); await F.create('/Documents/hi.com', 'data:application/octet-stream;base64,' + c, 'application/octet-stream'); ['net-retro', 'net-dos'].forEach((x) => { O.online.install(x); O.grants.set(x, 'files', true); }); }, [nes.toString('base64'), com.toString('base64')]);
+  for (const [id, file] of [only]) {
+    await page.evaluate((x) => window.BYOG_OS_KERNEL.registry.open('net-' + x), id); const W = '#byog-os-win-net-' + id + ' '; const f = await (await page.waitForSelector(W + 'iframe')).contentFrame(); await f.waitForSelector('#start');
+    await f.setInputFiles('input[type=file]', { name: 'note.txt', mimeType: 'text/plain', buffer: Buffer.from('no') }); await f.waitForFunction(() => /isn’t a/.test(document.getElementById('say').textContent));
+    await page.click('#byog-os-' + id + '-open'); await page.click(W + '.byog-os-webapp-files button:has-text("' + file + '")'); await f.waitForSelector('body[data-playing]', { timeout: 40000 });
+    ok(await f.evaluate(() => !!document.querySelector('#run canvas')), 'no picture');
+    // Another file while one runs starts the page afresh
+    await page.click('#byog-os-' + id + '-open'); await page.click(W + '.byog-os-webapp-files button:has-text("' + file + '")'); const g = await (await page.waitForSelector(W + 'iframe')).contentFrame(); ok(g !== f, 'the old page stayed'); await g.waitForSelector('body[data-playing]', { timeout: 40000 });
+    await page.evaluate((x) => window.__byogOSDesk.close('net-' + x), id); await page.waitForSelector(W, { state: 'hidden' });
+  }
+  if (only[0] === 'dos') {
+    // A zipped game whose folders are not listed: asks what starts it, then unpacks and runs it
+    const zip = path.join(os.tmpdir(), 'byog-dos-' + process.pid + '.zip'); execFileSync('python3', ['-c', 'import zipfile,sys\nz=zipfile.ZipFile(sys.argv[1],"w",zipfile.ZIP_DEFLATED)\nz.writestr("GAME/SUB/HI.COM",bytes.fromhex(sys.argv[2]))\nz.close()', zip, com.toString('hex')]);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('net-dos')); const f = await (await page.waitForSelector('#byog-os-win-net-dos iframe')).contentFrame(); await f.waitForSelector('#start');
+    await f.setInputFiles('input[type=file]', { name: 'game.zip', mimeType: 'application/zip', buffer: fs.readFileSync(zip) }); fs.unlinkSync(zip); await f.click('#pick button:has-text("HI.COM")'); await f.waitForSelector('body[data-playing]', { timeout: 40000 });
+  }
+  // The test browser may not keep the screen on; that alone is fine
+  assert.deepEqual(asked, []); assert.deepEqual(errors.filter((e) => !/wake ?lock/i.test(e)), []); await a.ctx.close();
+}
+
 const tests = {
+  async 'code: opens, edits and saves files, follows a rename, and asks before losing changes'() {
+    const a = await device(), { page, errors } = a; await hostedSite(a.ctx); await desktop(page);
+    await page.evaluate(async () => { const F = window.__byogOSFS; await F.create('/Documents/a.js', 'let x = 1;\r\nlet y;\r\n', 'text/plain'); const O = window.BYOG_OS_KERNEL; O.online.install('net-code'); O.registry.open('net-code', { path: '/Documents/a.js' }); });
+    const W = '#byog-os-win-net-code ', note = () => page.textContent(W + '.byog-os-online-bar [role=status]'), data = (p) => page.evaluate((q) => { const n = window.__byogOSFS.get(q); return n && n.data; }, p);
+    ok(await page.evaluate(() => !window.BYOG_OS_KERNEL.security.checkPermission('net-code', 'files')), 'files must be asked for');
+    await page.click(W + '[data-choice="yes"]'); const f = await (await page.waitForSelector(W + 'iframe')).contentFrame();
+    await f.waitForFunction(() => window.ed && window.ed.getValue().includes('let x')); ok(/javascript/.test(await f.evaluate(() => window.ed.session.$modeId)) && await note() === 'a.js', await note());
+    await f.evaluate(() => { window.ed.navigateFileEnd(); window.ed.insert('x++;'); }); await page.waitForFunction((w) => /edited/.test(document.querySelector(w).textContent), W + '[role=status]');
+    await page.evaluate(() => window.__byogOSFS.move('/Documents/a.js', '/Documents/b.js')); // the open file is known by its id
+    await page.click('#byog-os-code-save'); await page.waitForFunction(() => /x\+\+/.test(window.__byogOSFS.get('/Documents/b.js').data)); assert.equal(await data('/Documents/b.js'), 'let x = 1;\r\nlet y;\r\nx++;'); assert.equal(await data('/Documents/a.js'), null);
+    await page.waitForFunction((w) => document.querySelector(w).textContent === 'b.js', W + '[role=status]');
+    await page.click('#byog-os-code-new'); await f.waitForFunction(() => window.ed.getValue() === ''); await f.evaluate(() => window.ed.insert('<p>hi</p>')); await page.waitForFunction((w) => /Untitled.*edited/.test(document.querySelector(w).textContent), W + '[role=status]');
+    await page.evaluate(() => window.__byogOSDesk.close('net-code')); await page.click(W + '[data-choice="cancel"]'); ok(await page.isVisible(W), 'cancel must keep the window');
+    await page.click('#byog-os-code-save'); await page.fill(W + '.byog-os-dlg input', 'page.html'); await page.click(W + '[data-choice="ok"]'); await page.waitForFunction(() => window.__byogOSFS.exists('/Documents/page.html')); assert.equal(await data('/Documents/page.html'), '<p>hi</p>');
+    // Another page cannot speak for it, and a folder limit holds
+    await page.evaluate(() => window.postMessage({ uiohjo: 1, do: 'dirty', on: true }, '*')); await page.waitForTimeout(100); ok(!/edited/.test(await note()), 'a stranger was believed');
+    ok(await f.evaluate(() => { let n = 0; const old = window.ed.getValue(); window.postMessage({ uiohjo: 1, do: 'open', name: 'x', bytes: null }, '*'); return new Promise((r) => setTimeout(() => r(window.ed.getValue() === old && !n), 100)); }), 'the page listened to itself');
+    ok(!errors.length, errors.join(' | ')); await a.ctx.close();
+  },
+
+  async 'retro: runs a game from Files, and refuses what is not one'() { await emulator(['retro', 'loop.nes']); },
+  async 'dos: runs a program from Files and a zipped game, and refuses what is not one'() { await emulator(['dos', 'hi.com']); },
+
+  async 'turbowarp: takes Scratch links and numbers, and nothing else'() {
+    const a = await device(), { page } = a; await a.ctx.route((u) => u.host === 'turbowarp.org', (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>ok</p>' })); await desktop(page);
+    assert.deepEqual(await page.evaluate(() => ['104', 'https://scratch.mit.edu/projects/104/', 'scratch.mit.edu/projects/104/editor', 'https://turbowarp.org/104', 'https://scratch.mit.edu/users/x', 'https://evil.example/projects/104', '104/../x', 'https://scratch.mit.edu/projects/104x'].map((x) => window.BYOG_OS_KERNEL.online.parse.scratch(x))), ['104', '104', '104', '104', null, null, null, null]);
+    await page.evaluate(() => { const O = window.BYOG_OS_KERNEL; O.online.install('net-turbowarp'); O.registry.open('net-turbowarp'); }); const W = '#byog-os-win-net-turbowarp ';
+    await page.fill(W + 'input[type=search]', 'https://scratch.mit.edu/projects/104/'); await page.keyboard.press('Enter'); assert.equal(await page.getAttribute(W + 'iframe', 'src'), 'https://turbowarp.org/104/embed');
+    await page.click(W + '[aria-label="Start page"]'); await page.click(W + '.byog-os-online-card'); assert.equal(await page.getAttribute(W + 'iframe', 'src'), 'https://turbowarp.org/104/embed'); await a.ctx.close();
+  },
+
+  async 'twitch: understands names and links, shows player and chat, and nothing else'() {
+    const a = await device(), { page } = a; await a.ctx.route((u) => /(^|\.)twitch\.tv$/.test(u.host), (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>ok</p>' })); await desktop(page);
+    assert.deepEqual(await page.evaluate(() => ['Some_One', '@abcd', 'https://www.twitch.tv/abcd', 'twitch.tv/videos/12345678', 'https://twitch.tv/directory', 'https://evil.example/abcd', 'a b', 'https://twitch.tv.evil.example/abcd'].map((x) => window.BYOG_OS_KERNEL.online.parse.twitch(x))), [{ channel: 'some_one' }, { channel: 'abcd' }, { channel: 'abcd' }, { video: '12345678' }, null, null, null, null]);
+    await page.evaluate(() => { const O = window.BYOG_OS_KERNEL; O.online.install('net-twitch'); O.registry.open('net-twitch'); }); const W = '#byog-os-win-net-twitch ', srcs = () => page.$$eval(W + 'iframe', (l) => l.map((x) => x.src));
+    await page.fill(W + 'input[type=search]', 'abcd'); await page.keyboard.press('Enter'); await page.waitForSelector(W + '.byog-os-twitch-chat');
+    const l = await srcs(); ok(l.length === 2 && l[0].startsWith('https://player.twitch.tv/?channel=abcd&parent=127.0.0.1') && l[1].startsWith('https://www.twitch.tv/embed/abcd/chat?parent=127.0.0.1'), l.join(' '));
+    await page.click(W + '.byog-os-online-bar button:has-text("Chat")'); ok((await srcs()).length === 1, 'chat off'); await page.fill(W + 'input[type=search]', 'twitch.tv/videos/12345678'); await page.keyboard.press('Enter'); ok((await srcs()).join() === 'https://player.twitch.tv/?video=v12345678&parent=127.0.0.1', (await srcs()).join());
+    await page.click(W + '[aria-label="Start page"]'); ok((await srcs()).length === 0 && (await page.$$(W + '.byog-os-online-card')).length === 2, 'start page'); await a.ctx.close();
+  },
+
   async 'hosted apps: run from their own address with nothing going out, and only that address is allowed'() {
-    const out = path.join(ROOT, 'hosted-apps/out'), a = await device(), { page } = a, asked = [];
-    if (!fs.existsSync(path.join(out, '_headers'))) execFileSync('python3', [path.join(ROOT, 'hosted-apps/build.py')]);
-    const policy = fs.readFileSync(path.join(out, '_headers'), 'utf8').match(/Content-Security-Policy: (.*)/)[1];
-    ok(/frame-ancestors https:\/\/sueur\.info /.test(policy) && !/\*|http:/.test(policy), policy);
-    await a.ctx.route((u) => u.host === 'apps.sueur.info', (route) => {
-      let p = decodeURIComponent(new URL(route.request().url()).pathname); if (p.endsWith('/')) p += 'index.html'; const f = path.join(out, p);
-      return fs.existsSync(f) ? route.fulfill({ status: 200, contentType: { ...TYPES, '.png': 'image/png', '.json': 'application/json' }[path.extname(f)] || 'application/octet-stream', headers: { 'content-security-policy': policy.replace(/frame-ancestors .*/, 'frame-ancestors ' + SITE) }, body: fs.readFileSync(f) }) : route.fulfill({ status: 404, body: '' });
-    });
+    const a = await device(), { page } = a, asked = []; await hostedSite(a.ctx);
     await desktop(page); page.on('request', (q) => { const u = new URL(q.url()); if (/^http/.test(u.protocol) && u.origin !== SITE && !/^(apps|api)\.sueur\.info$/.test(u.host)) asked.push(q.url()); });
     const looks = { minipaint: '#canvas_minipaint', svgedit: '#svgcanvas', audiomass: '.pk_app', 2048: '.tile', hextris: '#startBtn' };
     await page.evaluate((l) => l.forEach((id) => { window.BYOG_OS_KERNEL.online.install('net-' + id); window.BYOG_OS_KERNEL.registry.open('net-' + id); }), Object.keys(looks));
