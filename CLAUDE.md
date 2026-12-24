@@ -5,7 +5,7 @@ Bring-your-own-game site plus a browser desktop. Static HTML/CSS/JS, no framewor
 - Primary branch: `BYOG`. GitHub Pages serves the live site (https://sueur.info/) from it, so **a push to BYOG is a production release**. Work on a feature branch; merge only with the owner's OK.
 - Approved scope: https://uiohjo-os-master-roadmap-and-ntei.pages.grok.bot/ (123 features, M3-M11). Expand a milestone's section to see its spec. It loads its content in an iframe, so use a real browser, not curl.
 - Order of authority: roadmap for future features, source code for what exists, README/DESIGN for intent (both predate M2-M6).
-- Status: M1-M10 and M8.5 (outside the roadmap: Browser as an actual browser) shipped. The browser server runs on the owner's own machine. Next: M11, the last milestone on the roadmap.
+- Status: M1-M10 and M8.5 (outside the roadmap: Browser as an actual browser) shipped. The browser server was never set up and further Browser work is dropped. M10.5 (outside the roadmap: Storefront, online apps, Weather) is in progress. After it: M11, the last milestone on the roadmap.
 - The live Worker is `byog-accounts` (api.sueur.info); its code equals `worker/src/index.js`, its settings differ from `worker/wrangler.toml`. How to update it: `worker/README.md`.
 
 ## Never break
@@ -40,7 +40,9 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 | `OS.capture` (screenshot, recording to `/Pictures`) | `js/byog-os-capture.js` |
 | `OS.calendar` (events, .ics, reminders; month grid shared by the app, flyout and widget) | `js/byog-os-calendar.js`, `css/byog-os-events.css` |
 | `OS.settings` (the Settings app, its index for search) | `js/byog-os-settings-app.js` |
-| `OS.library` (App Library, favorites, repair, reset, history), `OS.grants` (what each program may use) | `js/byog-os-library.js` |
+| `OS.online` (online apps for Storefront: YouTube, Wikipedia and so on) | `js/byog-os-online.js`, `img/icons/brands/` |
+| `OS.world` (place, weather, sun, holidays; the Weather program) | `js/byog-os-world.js` |
+| `OS.library` (Storefront, id `library`; favorites, repair, reset, history), `OS.grants` (what each program may use) | `js/byog-os-library.js` |
 | `OS.webapps` (web apps in a closed frame, their broker, updates, marketplace) | `js/byog-os-appstore.js`, `apps/` |
 | Browser app (tabs, server connection, simple iframe view) | `js/byog-os-browser.js`, `browser-server/` |
 | `OS.privacy` (dashboard, what is recorded, clearing) | `js/byog-os-privacy.js` |
@@ -82,6 +84,10 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 - A new list of what someone did needs an entry in `LISTS` in `js/byog-os-privacy.js`, and asks `OS.privacy.records(kind)` before it writes.
 - Web apps: registry ids start with `web-`. They run in two nested frames with sandbox `allow-scripts allow-forms` and a strict CSP on the outer one; the CSP is what keeps an app from sending data out by navigating, so never drop a rule from `policy()` or add `allow-same-origin`, popups or top navigation. Every request goes through `OPS`, which checks the sender frame and `OS.grants` on the page's side. Package values are untrusted: use only what `clean()` returns.
 - Web apps load from IndexedDB after the page: wait for `OS.webapps.ready`. They come and go while the desktop runs, so do not cache `OS.registry.list()`. They stay on the device; pins and favorites sync.
+- Online apps: registry ids start with `net-`, the list is in `js/byog-os-online.js`. Add one only if it does its main job inside its window through an official embed or open data, never as a link out. Logos are official files, unchanged, in `img/icons/brands/` and `CREDITS.md`. `frame()` is the only place that may use `allow-same-origin`, and only for another host over https; never use it for files, games or web apps. Text from a service goes in as text or through `wikiNodes()`.
+- `online.apps` syncs, permission does not: on a second device the app asks again.
+- Nothing asks the internet about weather before a person chose a place (`world.place`: this device only, rounded, never in a backup or the report). Holidays, weather and sun reach other parts through `OS.world` and `world:change`. `js/byog-theme.js` reads the sun times from `byog-os-sun`.
+- Tests answer outside services with `outside()`; never let a test use the real ones.
 - Marketplace: edit `apps/src/<id>/`, raise `version`, run `python3 apps/build.py`, add a new package to `sw.js`. The format is in `apps/README.md`. A test fails when a package does not match its source.
 - Repair builds a program's window again, so `build()` must cope with running twice.
 - Opening a file: `openNode` in `js/byog-os-apps.js` follows `mime.defaults` through `OS.registry.chosenFor(type, ext)`. Offer only programs whose `mimeTypes` cover the type; another one could overwrite the file.

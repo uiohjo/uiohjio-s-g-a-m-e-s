@@ -4,7 +4,7 @@ An app is one web page with everything in it: no other files, no scripts from el
 
 ## Try your own
 
-Open App Library, choose **Get apps**, then **Install from file** and pick a single `.html` page. For a name, icon, permissions and updates, make a package:
+Open Storefront, choose **Made for Uiohjo**, then **Install from file** and pick a single `.html` page. For a name, icon, permissions and updates, make a package:
 
 ```json
 {
@@ -34,7 +34,7 @@ Open App Library, choose **Get apps**, then **Install from file** and pick a sin
 - `localStorage` with `getItem`, `setItem`, `removeItem`, `clear`, `key` and `length`: up to 1 MB, kept in this browser.
 - `uiohjo.files.open({ types: ['txt'] })`: the person picks a file. Gives `{ name, text }`, `{ name, dataUrl }`, or `null`.
 - `uiohjo.files.save(name, textOrDataUrl)`: saves into `/Documents/Apps/<app name>`, replacing a file of the same name. Gives `{ path }`. With `{ folder: path }` as a third argument it saves into a folder the person added for the app.
-- `uiohjo.files.list()`: the folders the app may use, `[{ path, change }]`: its own, and those added on its page in App Library. `uiohjo.files.list(path)`: `[{ name, path, folder }]`. `uiohjo.files.read(path)`: a file in them, like `open`.
+- `uiohjo.files.list()`: the folders the app may use, `[{ path, change }]`: its own, and those added on its page in Storefront. `uiohjo.files.list(path)`: `[{ name, path, folder }]`. `uiohjo.files.read(path)`: a file in them, like `open`.
 - `uiohjo.copy(text)`: puts text on the clipboard (`clipboard`). Call it from a click.
 - `uiohjo.notify(title, body)`: at most one every three seconds, while the app is open.
 - `uiohjo.can.web`: whether it may use the internet (`https:` and `wss:` connections, pictures and media).

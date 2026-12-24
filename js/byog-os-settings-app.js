@@ -64,6 +64,7 @@
         { key: 'desktop.showIcons', id: 'showicons', label: 'Show desktop icons', keywords: 'hide', set: function (v) { OS.desktop.setShowIcons(v); } },
         { key: 'desktop.wallpaperMode', name: 'wallMode', label: 'Wallpaper mode', keywords: 'background', options: [['preset', 'Preset'], ['solid', 'Solid Color'], ['gradient', 'Gradient'], ['slideshow', 'Slideshow']], set: function (v) { OS.desktop.setWallpaper({ mode: v }); } },
         { button: 'Add a clock widget', run: function () { OS.desktop.addWidget('clock'); } },
+        { button: 'Add a weather widget', keywords: 'forecast', run: function () { OS.desktop.addWidget('weather'); } },
         { button: 'Add a sticky note', keywords: 'widget', run: function () { OS.desktop.addWidget('sticky'); } },
         { build: layoutsPart, finds: [['Desktop layouts', '#byog-os-set-savelayout', 'save load profile widgets icons']] }
       ] },
@@ -82,7 +83,7 @@
     ] },
     { id: 'personalization', t: 'Personalization', d: 'Theme, background, icons, taskbar', secs: [
       { t: 'Appearance', items: [
-        { name: 'mode', label: 'Theme (also changes the Game Portal page)', keywords: 'dark light mode automatic', options: [['dark', 'Dark'], ['light', 'Light'], ['auto', 'Automatic (follows this device)']], get: function () { return OS.themes.mode(); }, set: function (v) { OS.themes.setMode(v); } },
+        { name: 'mode', label: 'Theme (also changes the Game Portal page)', keywords: 'dark light mode automatic', options: [['dark', 'Dark'], ['light', 'Light'], ['auto', 'Automatic (follows this device)'], ['sun', 'Dark after sunset (needs a place in Weather)']], get: function () { return OS.themes.mode(); }, set: function (v) { OS.themes.setMode(v); } },
         { build: function (box, ctx) { OS.themes.settingsUI(box, ctx.syncers); }, finds: [['Accent color', '.byog-os-swatch', 'theme colour'], ['Custom color', '#byog-os-set-accent', 'accent colour'], ['Title bar of the active window', '#byog-os-set-titlebar', 'color colour'], ['Transparency and blur', '#byog-os-set-glass', 'glass see-through']] },
         { key: 'a11y.animationIntensity', name: 'fxmotion', label: 'Animations', keywords: 'motion intensity effects speed', options: [['none', 'Off'], ['subtle', 'Quick'], ['full', 'Full']] },
         { name: 'wall', label: 'Wallpaper', keywords: 'background picture desktop photo', options: function () { return A.walls.map(function (w) { return [w.id, w.label]; }).concat([['photo', 'Photo']]); }, get: function () { return A.get('wall', 'glow'); }, set: setWall },
@@ -104,7 +105,7 @@
       ] }
     ] },
     { id: 'apps', t: 'Apps', d: 'Program settings, defaults, startup', secs: [
-      { t: 'Program settings', items: [{ build: appsPart }, { button: 'Open App Library', id: 'openlibrary', keywords: 'favorites repair reset history versions compatibility', run: function () { A.open('library'); } }] },
+      { t: 'Program settings', items: [{ build: appsPart }, { button: 'Open Storefront', id: 'openlibrary', keywords: 'favorites repair reset history versions compatibility', run: function () { A.open('library'); } }] },
       { t: 'Default programs', keywords: 'open with file type extension mime', items: [
         { note: 'Which program opens a file when you double-click it. To choose for one kind of file ending, right-click a file and pick Open with.' },
         { build: defaultsPart, finds: [['Open pictures with', '#byog-os-set-open-image', 'photos default program'], ['Open videos with', '#byog-os-set-open-video', 'default program'], ['Open music and sounds with', '#byog-os-set-open-audio', 'default program'], ['Open games and web pages with', '#byog-os-set-open-text-html', 'html default program'], ['Open text with', '#byog-os-set-open-text', 'editor default program'], ['Open calendars with', '#byog-os-set-open-text-calendar', 'ics default program']] }
@@ -154,6 +155,7 @@
       { t: 'Language and region', items: [
         { key: 'region.format', id: 'region', label: 'Dates and times', keywords: 'language locale country format', options: regions, select: true },
         { key: 'region.weekStart', id: 'weekstart', label: 'First day of the week', keywords: 'calendar monday sunday', options: [['sunday', 'Sunday'], ['monday', 'Monday'], ['saturday', 'Saturday']] },
+        { button: 'Your place, for weather, sunset and holidays', id: 'place', keywords: 'location town city sunrise holiday', run: function () { OS.registry.open('weather'); } },
         { note: 'Uiohjo OS itself is in English for now. This changes how dates, days and months are written.' }
       ] }
     ] },

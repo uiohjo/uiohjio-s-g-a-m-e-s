@@ -380,6 +380,7 @@
     var d = new Date();
     lockEl.querySelector('.byog-w10-lock-time').textContent = d.toLocaleTimeString(window.BYOG_OS_KERNEL.time.locale(), { hour: 'numeric', minute: '2-digit', hour12: !(window.BYOG_OS_KERNEL && window.BYOG_OS_KERNEL.prefs.get('clock24', false)) }).replace(/\s?[AP]M$/i, '');
     lockEl.querySelector('.byog-w10-lock-date').textContent = d.toLocaleDateString(window.BYOG_OS_KERNEL.time.locale(), { weekday: 'long', month: 'long', day: 'numeric' });
+    var out = window.BYOG_OS_KERNEL.world; lockEl.querySelector('.byog-w10-lock-world').textContent = out ? out.lines().join(' \u00b7 ') : '';
   }
   // sleeping: shown over a desktop that stays signed in (js/byog-os-system.js).
   function showLock(sleeping) {
@@ -389,7 +390,7 @@
       lockEl = mk('div', 'byog-w10-lock'); lockEl.id = 'byog-os-w10-lock';
       lockEl.setAttribute('role', 'button'); lockEl.tabIndex = 0;
       var info = mk('div', 'byog-w10-lock-info');
-      info.appendChild(mk('div', 'byog-w10-lock-time')); info.appendChild(mk('div', 'byog-w10-lock-date'));
+      info.appendChild(mk('div', 'byog-w10-lock-time')); info.appendChild(mk('div', 'byog-w10-lock-date')); info.appendChild(mk('div', 'byog-w10-lock-world'));
       lockEl.appendChild(info);
       lockEl.appendChild(mk('div', 'byog-w10-lock-hint', 'Click, tap, swipe up or press a key'));
       var y0 = null;

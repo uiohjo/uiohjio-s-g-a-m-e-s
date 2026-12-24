@@ -11,7 +11,7 @@
  *   A3  Unified desktop files, folders, app shortcuts, custom shortcuts, and
  *       legacy byog-os-shortcuts game shortcut migration
  *   A4  Wallpapers: presets, VFS photos, solid colors, gradients, slideshows
- *   A5  Modular desktop widgets (clock, calendar, sticky notes, folder previews)
+ *   A5  Modular desktop widgets (clock, calendar, weather, sticky notes, folder previews)
  *       and desktop icon grouping (fences)
  *   A6  Saved desktop layouts & customization profiles (IndexedDB + fallback)
  *   A7  Desktop marquee lasso multi-selection wired into M2 Files Ops
@@ -748,7 +748,7 @@
       card.style.top = (w.y != null ? w.y : 24) + 'px';
 
       var head = h('div', 'byog-os-widget-head');
-      var titleText = w.title || (w.type === 'clock' ? 'Clock' : w.type === 'calendar' ? 'Calendar' : w.type === 'sticky' ? 'Sticky Note' : w.type === 'folder-preview' ? ('Folder: ' + ((w.data && w.data.path) || '/Desktop')) : 'Widget');
+      var titleText = w.title || (w.type === 'clock' ? 'Clock' : w.type === 'calendar' ? 'Calendar' : w.type === 'sticky' ? 'Sticky Note' : w.type === 'weather' ? 'Weather' : w.type === 'folder-preview' ? ('Folder: ' + ((w.data && w.data.path) || '/Desktop')) : 'Widget');
       head.appendChild(h('span', 'byog-os-widget-title', titleText));
       var closeBtn = h('button', 'byog-os-widget-close', '×');
       closeBtn.type = 'button';
@@ -766,6 +766,8 @@
         body.appendChild(dEl);
       } else if (w.type === 'calendar') {
         OS.calendar.widget(body); // month and today's events, kept up to date there
+      } else if (w.type === 'weather') {
+        OS.world.widget(body); // kept up to date there
       } else if (w.type === 'sticky') {
         var ta = h('textarea', 'byog-os-w-sticky-text');
         ta.setAttribute('aria-label', 'Sticky note text');
@@ -807,7 +809,7 @@
 
   function addWidget(type, opts) {
     opts = opts || {};
-    var valid = { clock: 1, calendar: 1, sticky: 1, 'folder-preview': 1 };
+    var valid = { clock: 1, calendar: 1, sticky: 1, weather: 1, 'folder-preview': 1 };
     if (!valid[type]) return null;
     var list = (getPref('desktop.widgets', []) || []).slice();
     var item = {

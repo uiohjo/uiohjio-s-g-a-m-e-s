@@ -18,7 +18,7 @@
  */
 'use strict';
 
-var VERSION = 'v24';
+var VERSION = 'v25';
 var CACHE = 'byog-offline-' + VERSION;
 var PREFIX = 'byog-offline-';
 
@@ -69,7 +69,7 @@ var PRECACHE = [
   'js/byog-os-library.js',
   'js/byog-os-security.js',
   'js/byog-os-privacy.js',
-  'js/byog-os-appstore.js', 'js/byog-os-vault.js', 'js/byog-os-backup.js',
+  'js/byog-os-appstore.js', 'js/byog-os-online.js', 'js/byog-os-world.js', 'js/byog-os-vault.js', 'js/byog-os-backup.js',
   'js/byog-os-shell.js', 'js/byog-os-terminal.js', 'js/byog-os-archives.js', 'js/byog-os-automation.js',
   'apps/catalog.json', 'apps/timer.json', 'apps/checklist.json', 'apps/converter.json',
   'js/byog-os-settings-app.js',
@@ -105,6 +105,9 @@ var PRECACHE = [
   'img/icons/glossy/calendar.svg', 'img/icons/glossy/package.svg', 'img/icons/glossy/locked_with_key.svg', 'img/icons/glossy/clamp.svg', 'img/icons/glossy/magic_wand.svg',
   'img/icons/computer_disk.svg',
   'img/icons/computer_mouse.svg', 'img/icons/globe_with_meridians.svg', 'img/icons/locked.svg', 'img/icons/locked_with_key.svg', 'img/icons/puzzle_piece.svg', 'img/icons/clamp.svg', 'img/icons/magic_wand.svg',
+  'img/icons/shopping_bags.svg', 'img/icons/sun_behind_cloud.svg', 'img/icons/radio.svg', 'img/icons/glossy/shopping_bags.svg', 'img/icons/glossy/sun_behind_cloud.svg',
+  'img/icons/brands/youtube.svg', 'img/icons/brands/wikipedia.svg', 'img/icons/brands/spotify.svg', 'img/icons/brands/photopea.svg',
+  'img/icons/brands/openstreetmap.svg', 'img/icons/brands/geogebra.svg', 'img/icons/brands/internet_archive.svg',
   'img/icons/crescent_moon.svg',
   'img/icons/desktop_computer.svg',
   'img/icons/file_folder.svg',

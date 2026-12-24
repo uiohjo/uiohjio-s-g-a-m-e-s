@@ -343,7 +343,7 @@
   function guardFS(id) {
     var F = FS();
     function inside(p) { if (!checkPermission(id, 'files', { path: p })) refuse(p, false); }
-    function refuse(p, look) { throw new Error(p + ': ' + OS.registry.get(id).title + (look ? ' may look here but not change anything' : ' may not use this folder') + ' (see its page in App Library)'); }
+    function refuse(p, look) { throw new Error(p + ': ' + OS.registry.get(id).title + (look ? ' may look here but not change anything' : ' may not use this folder') + ' (see its page in Storefront)'); }
     function on(p) { return p === '/' || mayPath(id, p, false) || roots(id).some(function (d) { return within(d, p); }); } // the way to an allowed folder shows, its other contents do not
     function need(p, write) {
       if (write ? checkPermission(id, 'files', { path: p, write: true }) : OS.grants.check(id, 'files') && on(p)) return;
@@ -377,7 +377,7 @@
       back.appendChild(card); win.body.appendChild(back); paint(); setTimeout(function () { find.focus(); }, 0);
     });
   }
-  function foldersUI(id, win) { // on the program's page in App Library
+  function foldersUI(id, win) { // on the program's page in Storefront
     var box = h('div', 'byog-os-scope'), title = OS.registry.get(id).title;
     box.setAttribute('role', 'group'); box.setAttribute('aria-label', 'Folders');
     function toggle(label, on, key, fn) { var l = h('label', 'byog-os-check'), i = h('input'); i.type = 'checkbox'; i.checked = on; i.setAttribute('data-scope', key); i.addEventListener('change', function () { fn(i.checked); paint(); box.querySelector('[data-scope="' + key + '"]').focus(); }); l.appendChild(i); l.appendChild(h('span', '', label)); box.appendChild(l); }

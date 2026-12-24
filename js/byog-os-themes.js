@@ -21,6 +21,7 @@
   var BLUE = '#0078d7'; // the default look, used while no color was ever picked
 
   P.define('theme.auto', { type: 'boolean', scope: 'accountSynced', default: false });
+  P.define('theme.sun', { type: 'boolean', scope: 'accountSynced', default: false }); // with theme.auto: dark after sunset
   P.define('theme.accent', { type: 'string', scope: 'accountSynced', default: '', validate: function (v) { return v === '' || HEX.test(v); } });
   P.define('theme.window', { type: 'string', scope: 'accountSynced', default: '', validate: function (v) { return v === '' || v === 'accent' || HEX.test(v); } });
   P.define('theme.apps', { type: 'object', scope: 'accountSynced', default: {} }); // { app id: { mode: 'light' | 'dark', accent: '#rrggbb' } }
@@ -73,9 +74,9 @@
 
   // ===================== Light, dark, automatic (G1) =====================
   function site() { return window.BYOG_THEME; }
-  function mode() { return P.get('theme.auto') ? 'auto' : site().isLight() ? 'light' : 'dark'; }
+  function mode() { return P.get('theme.auto') ? (P.get('theme.sun') ? 'sun' : 'auto') : site().isLight() ? 'light' : 'dark'; }
   function setMode(m) {
-    if (m === 'auto') P.set('theme.auto', true);
+    if (m === 'auto' || m === 'sun') { P.set('theme.sun', m === 'sun'); P.set('theme.auto', true); }
     else site().set(m === 'light');
   }
 
@@ -127,7 +128,7 @@
   }
 
   if (clearMQ && clearMQ.addEventListener) clearMQ.addEventListener('change', apply);
-  P.watch('theme.auto', function () { site().refresh(); });
+  ['theme.auto', 'theme.sun'].forEach(function (k) { P.watch(k, function () { site().refresh(); }); });
   site().refresh();
 
   // ===================== Settings: added to the Appearance section =====================

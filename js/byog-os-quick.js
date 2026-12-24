@@ -156,7 +156,7 @@
     return v.row;
   }
   var TILES = [
-    { id: 'dark', t: 'Dark mode', on: function () { return !window.BYOG_THEME.isLight(); }, sub: function () { return OS.themes && OS.themes.mode() === 'auto' ? 'Automatic' : ''; }, fn: function () { window.BYOG_THEME.set(!window.BYOG_THEME.isLight()); } },
+    { id: 'dark', t: 'Dark mode', on: function () { return !window.BYOG_THEME.isLight(); }, sub: function () { return OS.themes && /auto|sun/.test(OS.themes.mode()) ? 'Automatic' : ''; }, fn: function () { window.BYOG_THEME.set(!window.BYOG_THEME.isLight()); } },
     { id: 'night', t: 'Night light', on: night, fn: function () { setNight(!night()); } },
     { id: 'dnd', t: 'Do not disturb', on: function () { return !!P.get('dnd', false); }, fn: function () { P.set('dnd', !P.get('dnd', false)); } },
     { id: 'sound', t: 'Sound effects', on: function () { return host.sfxOn(); }, fn: function () { host.setSfx(!host.sfxOn()); } },
