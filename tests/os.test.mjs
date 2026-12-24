@@ -101,6 +101,9 @@ async function outside(options = DESKTOP, api = null) {
     if (u.host === 'date.nager.at') return [{ date: key(now), name: 'Test Day', global: true }, { date: key(now), name: 'Only somewhere', global: false }];
     if (u.pathname === '/oembed') return { title: 'A video', author_name: 'Someone' };
     if (u.pathname.startsWith('/api/rest_v1/feed')) return { tfa: { titles: { normalized: 'Today article' }, extract: 'About today' } };
+    if (u.host === 'api.frankfurter.dev') return { base: 'EUR', date: '2026-12-23', rates: { USD: 1.25, GBP: 0.8, JPY: 160 } };
+    if (u.host === 'en.wiktionary.org') return /tide$/.test(u.pathname) ? { en: [{ partOfSpeech: 'Noun', language: 'English', definitions: [{ definition: 'The rise of the <a href="/wiki/sea">sea</a>.<img src=x onerror="window.hacked=1">' }, { definition: 'A stream.' }] }] } : null;
+    if (u.searchParams.get('generator') === 'search') return u.searchParams.get('gsrsearch') === 'crowd' ? { error: { code: 'cirrussearch-too-busy-error' } } : { query: { pages: [{ index: 2, title: 'Second', extract: 'Not this one.' }, { index: 1, title: 'Ada Lovelace', extract: 'An English <b>mathematician</b>.' }] } };
     if (u.searchParams.get('list') === 'search') return { query: { search: [{ title: 'Moon', snippet: 'The <b>Moon</b>' }] } };
     if (u.searchParams.get('action') === 'parse') return { parse: { title: u.searchParams.get('page'), text: '<p>Text about it, see <a href="/wiki/Earth">Earth</a>.</p>' } };
   };
@@ -828,6 +831,35 @@ const tests = {
     const got = await page.evaluate(() => Object.fromEntries(window.BYOG_OS_KERNEL.launcher.getRecent().map((r) => [r.id, r.count])));
     ok(got.calculator === 1 && got.about === 1, 'recorded ' + JSON.stringify(got));
     await ctx.close();
+  },
+  async 'answers: what the device knows is answered at once, without the internet'() {
+    const { page, asked } = await outside(); await desktop(page);
+    const say = (q) => page.evaluate((q) => { const O = window.BYOG_OS_KERNEL; O.search.open(q); const b = document.querySelector('.byog-os-search-answer'); return b && b.innerText; }, q);
+    for (const [q, want] of [['10 km in miles', '6.21371 miles'], ['212 f to c', '100 °C'], ['5 pounds in kg', '2.26796 kg'], ['what is 5*8', '= 40'], ['time in tokyo', /\d:\d\d[\s\S]*in Tokyo/], ['days until christmas', /days|Today|Tomorrow/], ['weather', /Choose your town/]]) {
+      const got = await say(q); ok(got && (want.test ? want.test(got) : got.includes(want)), q + ': ' + got);
+    }
+    for (const q of ['files', 'weather settings', 'notes in documents', 'type:file weather paris']) { const got = await say(q); ok(!got, q + ' is no question: ' + got); }
+    await page.waitForTimeout(700); ok(!asked.some((x) => !/fonts/.test(x)), 'nothing was asked online: ' + asked);
+  },
+  async 'answers: online ones ask first, arrive late, show plain text and can be turned off'() {
+    const { page, asked } = await outside(); await desktop(page);
+    const box = page.locator('.byog-os-search-answer'), type = async (q) => { await page.fill('#byog-os-search-input', q); };
+    await page.evaluate(() => window.BYOG_OS_KERNEL.search.open()); await type('20 usd in eur');
+    ok(/Get answers from the internet/.test(await box.innerText()), 'asks first'); await page.waitForTimeout(800); ok(!asked.length, 'nothing sent before: ' + asked);
+    await page.keyboard.press('Enter'); ok(await box.isVisible() && await page.evaluate(() => window.BYOG_OS_KERNEL.prefs.get('search.online')) === 'ask', 'Enter does not agree by itself');
+    await box.getByRole('button', { name: 'Allow' }).click(); await page.waitForFunction(() => /EUR 16\.00/.test((document.querySelector('.byog-os-search-answer') || {}).innerText));
+    ok(/USD 20\.00/.test(await box.innerText()), 'from'); ok(asked.length === 1 && !/20|usd/i.test(asked[0].split('?')[1]), 'the amount stays here: ' + asked);
+    await type('100 gbp to usd'); await page.waitForFunction(() => /USD 156\.25/.test((document.querySelector('.byog-os-search-answer') || {}).innerText)); ok(asked.length === 1, 'one table is enough: ' + asked);
+    asked.length = 0; for (const q of ['define t', 'define ti', 'define tid', 'define tide']) await type(q);
+    await page.waitForFunction(() => /Noun: The rise of the sea\./.test((document.querySelector('.byog-os-search-answer') || {}).innerText)); ok(asked.length === 1, 'only the finished word is sent: ' + asked);
+    ok(!await box.locator('img, a').count() && !await page.evaluate(() => window.hacked), 'plain text only');
+    await type('who is ada lovelace'); await page.waitForFunction(() => /Ada Lovelace/.test((document.querySelector('.byog-os-search-answer') || {}).innerText)); ok((await box.innerText()).includes('<b>mathematician</b>'), 'tags stay text');
+    await type('what is a crowd'); await page.waitForFunction(() => /Wikipedia is busy/.test((document.querySelector('.byog-os-search-answer') || {}).innerText));
+    await type('weather testville'); await page.waitForFunction(() => /Now in Testville/.test((document.querySelector('.byog-os-search-answer') || {}).innerText)); ok(/50°|10°/.test(await box.innerText()), await box.innerText());
+    ok(!await page.isVisible('.byog-os-search-preview') && await box.getByRole('button', { name: 'Make this my town' }).isVisible(), 'shown once, with its button');
+    ok(await page.evaluate(() => !window.BYOG_OS_KERNEL.world.place()), 'asking about a place does not choose it');
+    await type('weather testville'); await type('files'); await page.waitForTimeout(700); ok(!await box.count(), 'an old answer does not come back');
+    await page.evaluate(() => window.BYOG_OS_KERNEL.prefs.set('search.online', 'off')); asked.length = 0; await type('define tide'); await page.waitForTimeout(700); ok(!await box.count() && !asked.length, 'off is off: ' + asked);
   },
   async 'search: every settings result opens its own section'() {
     const { ctx, page } = await device();

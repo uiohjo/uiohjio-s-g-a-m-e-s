@@ -548,6 +548,19 @@ body.byog-os .byog-os-search-row:hover,
 body.byog-os .byog-os-search-row.is-active {
   background: rgba(var(--os-rgb), 0.28);
 }
+body.byog-os .byog-os-search-answer { margin: 0 0 6px; padding: 2px 2px 10px; border-radius: 8px; background: rgba(var(--os-ink), 0.06); }
+body.byog-os .byog-os-search-answer .byog-os-search-row { cursor: default; background: none; font: inherit; align-items: flex-start; }
+body.byog-os .byog-os-search-split.is-answer { grid-template-columns: 1fr; }
+body.byog-os .byog-os-search-split.is-answer .byog-os-search-list { border-right: 0; }
+body.byog-os .byog-os-search-split.is-answer .byog-os-search-preview { display: none; }
+body.byog-os .byog-os-search-answer .byog-os-search-row-title { font-size: 1.25rem; white-space: normal; overflow-wrap: anywhere; }
+body.byog-os .byog-os-search-answer .byog-os-search-row-sub { font-size: 0.8125rem; line-height: 1.45; color: var(--os-text); white-space: normal; overflow-wrap: anywhere; }
+body.byog-os .byog-os-search-answer > :not(.byog-os-search-row) { margin: 6px 12px 0 46px; }
+body.byog-os .byog-os-search-answer .byog-os-search-row-icon { width: 26px; height: 26px; }
+body.byog-os .byog-os-search-answer > p { font-size: 0.8125rem; line-height: 1.45; }
+body.byog-os .byog-os-search-answer > small { display: block; font-size: 0.6875rem; color: var(--os-muted); }
+body.byog-os .byog-os-search-answer .byog-os-search-row-icon svg { width: 26px; height: 26px; display: block; }
+body.byog-os .byog-os-search-preview-icon svg { width: 24px; height: 24px; display: block; }
 body.byog-os .byog-os-search-row-icon {
   font-size: 18px;
   flex: 0 0 auto;

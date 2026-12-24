@@ -240,7 +240,7 @@
         s.cards('Read by many yesterday', (f.mostread && f.mostread.articles || []).slice(0, 8).map(card).filter(Boolean), go);
       }).catch(function (e) { if (mine === s.turn) wait.textContent = 'Today\u2019s page didn\u2019t load. ' + e.message + ' You can still try a search.'; });
     };
-    win.onArg = function (a) { if (typeof a === 'string' && a) setTimeout(function () { if (may(id)) search(a); }, 20); };
+    win.onArg = function (a) { var t = a && typeof a.article === 'string' && a.article; if (t || typeof a === 'string' && a) setTimeout(function () { if (may(id)) { if (t) article(t); else search(a); } }, 20); };
   }
 
   // ===================== OpenStreetMap: the official embed, plus a place search =====================

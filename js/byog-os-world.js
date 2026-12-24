@@ -6,9 +6,10 @@
  *   now()            { temp, text, icon } or null            day(key)   { hi, lo, text, icon, rain } or null, key 'YYYY-MM-DD'
  *   holidays(key)    names of that day's public holidays     lines()    short sentences for the lock screen
  *   brief()          one sentence for the desktop's card     widget(el) fills the weather widget
+ *   at(p)            the weather of any other place, not kept     clock(ms)  a time of day at the chosen place
  *   refresh(force)   event: 'world:change'
  *
- * Nothing goes online before a person chooses a place. Every request asks the Weather program's 'web' permission.
+ * Nothing goes online before a person chooses a place, or allows answers in search and asks there about one (js/byog-os-answers.js). Every request asks the Weather program's 'web' permission.
  * Weather and place names: Open-Meteo (CC BY 4.0, free for non-commercial use, no key). Holidays: Nager.Date.
  * Both see the rounded place or the country, and the internet address, as any website does.
  * localStorage 'byog-os-sun' holds [on, [[sunrise, sunset], ...]] for js/byog-theme.js, which runs before everything else.
@@ -101,6 +102,15 @@
       keep(); told(); return true;
     }).catch(function () { return true; }); // the weather still counts; holidays are tried again next time
   }
+  // The weather of any other place, for answers in search. Nothing about it is kept.
+  function at(p) {
+    return get('https://api.open-meteo.com/v1/forecast?latitude=' + (Math.round(p.lat * 100) / 100) + '&longitude=' + (Math.round(p.lon * 100) / 100) + '&timezone=auto&forecast_days=2&current=temperature_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max').then(function (d) {
+      var c = d && d.current, D = d && d.daily;
+      if (!c || num(c.temperature_2m) === null || !D || !Array.isArray(D.temperature_2m_max)) throw new Error('The weather service sent something unreadable.');
+      var n = look(num(c.weather_code), c.is_day === 0 ? 0 : 1), of = function (i) { var l = look(num(D.weather_code[i])); return { hi: deg(num(D.temperature_2m_max[i])), lo: deg(num(D.temperature_2m_min[i])), text: l.text, icon: l.icon, rain: num(D.precipitation_probability_max[i]) || 0 }; };
+      return Object.assign({ temp: deg(c.temperature_2m), now: n.text, nowIcon: n.icon, next: of(1) }, of(0));
+    });
+  }
   function now() { if (!fresh() || !data.now || data.now.t === null) return null; var l = look(data.now.c, data.now.d); return { temp: deg(data.now.t), text: l.text, icon: l.icon, feels: data.now.f === null ? '' : deg(data.now.f), wind: data.now.w === null ? '' : wind(data.now.w), humidity: data.now.hum }; }
   function day(key) { var d = fresh() && data.days.filter(function (x) { return x.key === key; })[0]; if (!d) return null; var l = look(d.c); return { hi: deg(d.hi), lo: deg(d.lo), text: l.text, icon: l.icon, rain: d.r, up: d.up, down: d.down }; }
   function holidays(key) { var p = place(), y = p && P.get('world.holidays') && data.hol && data.hol.cc === p.cc && data.hol.years[key.slice(0, 4)]; return (y || []).filter(function (x) { return x[0] === key; }).map(function (x) { return x[1]; }); }
@@ -187,7 +197,7 @@
   OS.tasks.add({ id: 'world', title: 'Weather and holidays', note: function () { return place() ? 'Looks every half hour for ' + place().name + '.' : 'Off until you choose a place in Weather.'; } });
   function tick() { paint(); if (window.BYOG_THEME) window.BYOG_THEME.refresh(); if (OS.tasks.on('world') && !document.hidden && navigator.onLine !== false && document.body.classList.contains('byog-os-desk')) refresh(false).catch(function () {}); }
   setInterval(tick, 6e4); document.addEventListener('visibilitychange', function () { if (!document.hidden) tick(); });
-  OS.world = Object.freeze({ place: place, setPlace: setPlace, findPlaces: findPlaces, locate: locate, now: now, day: day, holidays: holidays, lines: lines, brief: brief, widget: widget, refresh: refresh, tick: tick, sym: sym });
+  OS.world = Object.freeze({ place: place, setPlace: setPlace, findPlaces: findPlaces, locate: locate, now: now, day: day, holidays: holidays, lines: lines, brief: brief, at: at, clock: clock, widget: widget, refresh: refresh, tick: tick, sym: sym });
   ['world.units', 'world.taskbar', 'world.holidays', 'clock24', 'region.format'].forEach(function (k) { P.watch(k, function () { setTimeout(function () { told(); if (k === 'world.holidays') tick(); }, 0); }); });
   OS.events.on('grants:change', function (e) { if (e && e.appId === ME) tick(); });
   OS.events.on('calendar:changed', paint);
