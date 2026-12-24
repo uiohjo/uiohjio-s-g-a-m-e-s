@@ -524,7 +524,8 @@
       chain = chain.then(function () { return FS.mkdir('/Desktop/.shortcuts'); }).catch(function () {});
     }
     chain = chain.then(function () {
-      if (FS.get('/Desktop/.shortcuts') && FS.setMeta) {
+      var dir = FS.get('/Desktop/.shortcuts');
+      if (dir && !(dir.meta && dir.meta.hidden) && FS.setMeta) { // only once: every write also syncs
         return FS.setMeta('/Desktop/.shortcuts', { hidden: true, description: 'Unified game shortcut descriptors' });
       }
     }).catch(function () {});

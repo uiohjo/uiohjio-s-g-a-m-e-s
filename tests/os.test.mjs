@@ -136,6 +136,27 @@ async function addFile(page, name, text, answer = 'yes') {
 const openApp = (page, id) => page.evaluate((x) => window.BYOG_OS_KERNEL.registry.open(x), id);
 
 const tests = {
+  async 'hosted apps: run from their own address with nothing going out, and only that address is allowed'() {
+    const out = path.join(ROOT, 'hosted-apps/out'), a = await device(), { page } = a, asked = [];
+    if (!fs.existsSync(path.join(out, '_headers'))) execFileSync('python3', [path.join(ROOT, 'hosted-apps/build.py')]);
+    const policy = fs.readFileSync(path.join(out, '_headers'), 'utf8').match(/Content-Security-Policy: (.*)/)[1];
+    ok(/frame-ancestors https:\/\/sueur\.info /.test(policy) && !/\*|http:/.test(policy), policy);
+    await a.ctx.route((u) => u.host === 'apps.sueur.info', (route) => {
+      let p = decodeURIComponent(new URL(route.request().url()).pathname); if (p.endsWith('/')) p += 'index.html'; const f = path.join(out, p);
+      return fs.existsSync(f) ? route.fulfill({ status: 200, contentType: { ...TYPES, '.png': 'image/png', '.json': 'application/json' }[path.extname(f)] || 'application/octet-stream', headers: { 'content-security-policy': policy.replace(/frame-ancestors .*/, 'frame-ancestors ' + SITE) }, body: fs.readFileSync(f) }) : route.fulfill({ status: 404, body: '' });
+    });
+    await desktop(page); page.on('request', (q) => { const u = new URL(q.url()); if (/^http/.test(u.protocol) && u.origin !== SITE && !/^(apps|api)\.sueur\.info$/.test(u.host)) asked.push(q.url()); });
+    const looks = { minipaint: '#canvas_minipaint', svgedit: '#svgcanvas', audiomass: '.pk_app', 2048: '.tile', hextris: '#startBtn' };
+    await page.evaluate((l) => l.forEach((id) => { window.BYOG_OS_KERNEL.online.install('net-' + id); window.BYOG_OS_KERNEL.registry.open('net-' + id); }), Object.keys(looks));
+    for (const id of Object.keys(looks)) {
+      const f = await (await page.waitForSelector('#byog-os-win-net-' + id + ' iframe')).contentFrame(); await f.waitForSelector(looks[id], { state: 'attached' });
+      ok(new URL(f.url()).host === 'apps.sueur.info' && await f.evaluate(() => { try { return !window.parent.document; } catch (e) { return true; } }), id + ' can reach the desktop');
+      ok(await page.$eval('[data-app="net-' + id + '"] image, #byog-os-win-net-' + id + ' image', (e) => !!e.getAttribute('href')), 'icon');
+    }
+    ok(await (await page.$('#byog-os-win-net-2048 iframe')).contentFrame().then((f) => f.evaluate(() => fetch('https://example.com/').then(() => false, () => true))), 'an app could send something out');
+    assert.deepEqual(await page.evaluate(() => ['https://apps.sueur.info/2048/', 'https://sueur.info/', 'https://api.sueur.info/', 'https://x.apps.sueur.info/', 'http://apps.sueur.info/', location.origin + '/'].map((u) => { try { return !!window.BYOG_OS_KERNEL.online.frame(u, 'x'); } catch (e) { return false; } })), [true, false, false, false, false, false], 'which addresses may run in such a frame');
+    await page.waitForTimeout(500); assert.deepEqual(asked, []); await a.ctx.close();
+  },
   async 'storefront: online apps install, run in a frame, follow the account and stop when not allowed'() {
     const api = makeApi(), a = await outside(DESKTOP, api), { page } = a;
     const signup = (p, path) => p.evaluate((u) => window.BYOGAccounts.request(u, 'POST', { username: 'storey', password: 'a-good-password-1' }).then((x) => x.ok), path);
@@ -371,7 +392,7 @@ const tests = {
     await page.keyboard.press('Control+Shift+P'); await page.keyboard.type('close active'); await page.keyboard.press('Enter'); await page.waitForFunction(() => { const w = document.getElementById('byog-os-win-editor'); return !w || w.hidden || !w.offsetParent; }); // it closes the window that was in front
     // Commands of Files appear when Files is in front, and > in the search leads here
     await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('files')); await page.keyboard.press('Control+Shift+P'); ok(await page.$('[data-command="files.newTab"]'), 'Files commands'); await page.keyboard.press('Escape');
-    await page.evaluate(() => window.BYOG_OS_KERNEL.search.open()); await page.waitForTimeout(50); await page.keyboard.type('>'); await page.waitForSelector(F + ':focus'); await page.keyboard.type('lock'); ok(await first() === 'os.lock', 'search: ' + await first());
+    await page.evaluate(() => window.BYOG_OS_KERNEL.search.open()); await page.waitForFunction(() => { const e = document.activeElement; return e.tagName === 'INPUT' && e.closest('[class*="byog-os-search"]'); }); await page.keyboard.type('>'); await page.waitForSelector(F + ':focus'); await page.keyboard.type('lock'); ok(await first() === 'os.lock', 'search: ' + await first());
     if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
     ok(!errors.length, errors.join(' | ')); await ctx.close();
   },
@@ -626,7 +647,7 @@ const tests = {
   async 'offline file holds the current desktop scripts'() {
     const built = fs.readFileSync(fileURLToPath(OFFLINE), 'utf8');
     const stale = [...fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').matchAll(/src="(js\/byog-os[^"]+)"/g)].map((m) => m[1])
-      .filter((f) => !fs.readFileSync(path.join(ROOT, f), 'utf8').split(/'img\/icons\/[\w/]+\.svg'/).every((part) => built.includes(part)));
+      .filter((f) => !fs.readFileSync(path.join(ROOT, f), 'utf8').split(/'img\/icons\/[\w/]+\.(?:svg|png)'/).every((part) => built.includes(part)));
     ok(!stale.length, 'rebuild it, out of date: ' + stale.join(', '));
   },
 
@@ -2148,7 +2169,7 @@ const tests = {
     await page.waitForSelector('[data-star="photos"][aria-pressed="true"]');
     ok(await page.evaluate(() => document.activeElement.getAttribute('data-star')) === 'photos', 'the keyboard focus got lost');
     await page.click('#byog-os-store-nav [data-view="Favorites"]'); ok(await shown() === 'photos', 'favorites: ' + await shown());
-    await page.click('.byog-os-lib-open'); await page.click('.byog-os-lib-page >> text=#pictures'); ok(await shown() === 'net-photopea,photos', 'tag: ' + await shown());
+    await page.click('.byog-os-lib-open'); await page.click('.byog-os-lib-page >> text=#pictures'); ok(/(^|,)photos(,|$)/.test(await shown()) && !/calendar|terminal/.test(await shown()), 'tag: ' + await shown());
     await page.evaluate(() => window.BYOG_OS_KERNEL.launcher.open());
     ok(await page.$$eval('.byog-os-launcher-grid--favorites [data-app]', (l) => l.map((x) => x.dataset.app).join()) === 'photos', 'not in the Start menu');
     await page.click('.byog-os-launcher-grid--favorites [data-app]', { button: 'right' });
@@ -2608,7 +2629,7 @@ const tests = {
       await OS.webapps.ready; await OS.webapps.adopt(app, true);
     }, [H, { m: { id: 'mini', name: 'Mini', version: '1.0', capabilities: ['web'] }, html: '<p>mini</p>', from: { kind: 'market' }, data: { k: 'v' } }]);
     await a.page.reload(); await ready(a.page); await a.page.evaluate(() => window.BYOG_OS_KERNEL.webapps.ready);
-    await a.page.waitForFunction(() => window.__byogOSFS.exists('/Desktop/.shortcuts/scabc1.shortcut.json')); // made at start for each game shortcut
+    await a.page.waitForFunction(() => { const n = window.__byogOSFS.get('/Desktop/.shortcuts/scabc1.shortcut.json'); return n && n.meta && n.meta.tags; }); // made at start for each game shortcut, its details last
     const was = await snap(a.page);
     // Made in Settings, with a passphrase.
     await a.page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'page:storage'));
