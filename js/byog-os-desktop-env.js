@@ -1035,8 +1035,8 @@
     };
   }
 
-  function saveLayout(name) {
-    var snap = captureSnapshot(name);
+  function saveLayout(name, more) { // more: what js/byog-os-workspaces.js adds
+    var snap = Object.assign(captureSnapshot(name), more || {});
     return openLayoutDb().then(function (db) {
       if (!db) {
         var map = readFallbackLayouts();

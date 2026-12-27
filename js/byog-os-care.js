@@ -17,10 +17,10 @@
   if (OS.care || !OS.prefs) return;
   var P = OS.prefs;
   var OPEN_KEY = 'byog-os-open', POINTS_KEY = 'byog-os-restore', CACHE = 'byog-offline-', MAX_POINTS = 5;
-  var DBS = ['byog-os-files', 'byog-os-shortcuts', 'byog-os-layouts', 'byog-os-webapps', 'byog-recent', 'byog-last-game', 'byog-saves'];
+  var DBS = ['byog-os-files', 'byog-os-shortcuts', 'byog-os-layouts', 'byog-os-webapps', 'byog-os-index', 'byog-recent', 'byog-last-game', 'byog-saves'];
   var OURS = /^(byog|sp_)/; // this address can also hold other people's pages, whose data is not ours to touch
   // Things people made. A restore point or a settings reset leaves them alone.
-  var KEEP = ['apps.favorites', 'news.saved', 'online.apps', 'desktop.widgets', 'desktop.customShortcuts', 'desktop.groups', 'launcher.customShortcuts', 'files.favorites', 'files.smartFolders', 'files.lastCwd', 'theme.profiles', 'launcher.frecency', 'search.history', 'wm.workspaces', 'automation.macros', 'automation.actions'];
+  var KEEP = ['apps.favorites', 'news.saved', 'online.apps', 'desktop.widgets', 'desktop.customShortcuts', 'desktop.groups', 'launcher.customShortcuts', 'files.favorites', 'files.smartFolders', 'files.lastCwd', 'theme.profiles', 'launcher.frecency', 'search.history', 'wm.workspaces', 'workspaces.saved', 'style.previous', 'automation.macros', 'automation.actions'];
   function h(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function btn(text, fn, cls) { var b = h('button', cls || 'byog-os-btn byog-os-btn--ghost', text); b.type = 'button'; b.addEventListener('click', fn); return b; }
   function K() { return OS.appKit; }
@@ -30,18 +30,6 @@
   function signedIn() { var u = desk().user(); return !!(u && u.username); }
   function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
   function ls(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-
-  // ===================== Script errors since the page opened =====================
-  var errors = [];
-  function keep(e) {
-    var r = e.reason || e.error || {}, at = /([\w.-]+\.js):(\d+)/.exec(e.filename ? e.filename + ':' + e.lineno : String(r.stack || ''));
-    // Quoted text and addresses can hold file names or other private things.
-    var text = String(e.message || r.message || r).replace(/https?:\S+/g, '(address)').replace(/(["'\u201c\u2018`]).*?["'\u201d\u2019`]/g, '(name)').slice(0, 160);
-    errors.push(text + (at ? ' [' + at[1] + ':' + at[2] + ']' : ''));
-    if (errors.length > 20) errors.shift();
-  }
-  window.addEventListener('error', function (e) { if (e.message) keep(e); });
-  window.addEventListener('unhandledrejection', keep);
 
   // ===================== H3: storage =====================
   function database(name, fn) { // never creates one that is not there: that would break its owner
@@ -243,6 +231,7 @@
     add('Programs', !broken.length, broken.length ? broken.map(function (d) { return d.title; }).join(', ') + ' can\u2019t start.' : plural(OS.registry.list().length, 'program', 'programs') + ' ready.');
     var s = window.__byogOSSync ? window.__byogOSSync.status() : '';
     add('Account sync', !/couldn\u2019t/.test(s), !s ? 'Not signed in.' : /couldn\u2019t/.test(s) ? 'The last try didn\u2019t work. It tries again by itself.' : 'Working.');
+    var errors = OS.crash.since();
     add('Scripts', !errors.length, errors.length ? plural(errors.length, 'error', 'errors') + ' since the page opened. The report lists them.' : 'No errors since the page opened.');
     var est = navigator.storage && navigator.storage.estimate ? navigator.storage.estimate().catch(function () { return {}; }) : Promise.resolve({});
     return Promise.all([offlineState(), est]).then(function (r) {
@@ -264,7 +253,7 @@
       return ['Uiohjo OS report, ' + new Date().toISOString(), ''].concat(systemRows().map(line), [''], browserRows().map(line), ['Browser string: ' + navigator.userAgent, '', 'This browser can do'],
         features().map(function (f) { return (f[1] ? 'Yes  ' : 'No   ') + f[0]; }), ['', 'Health check'], r[0].map(function (c) { return (c.ok ? 'OK       ' : 'Problem  ') + c.title + ': ' + c.text; }),
         ['', 'Storage'], r[1].parts.map(function (p) { return p.title + ': ' + size(p.bytes); }), ['Used in total: ' + size(r[1].used), '', 'Settings that were changed (names only)'],
-        Object.keys(P.exportSynced()).concat(Object.keys(P.exportLocal())).sort(), ['', 'Script errors'], errors.length ? errors : ['None']).join('\n') + '\n';
+        Object.keys(P.exportSynced()).concat(Object.keys(P.exportLocal())).sort(), ['', 'Script errors'], OS.crash.since().length ? OS.crash.since() : ['None']).join('\n') + '\n';
     });
   }
 

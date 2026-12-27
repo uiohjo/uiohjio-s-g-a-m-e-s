@@ -214,5 +214,5 @@
     [row, say, file].forEach(function (x) { box.appendChild(x); });
   }
 
-  OS.backup = Object.freeze({ make: make, read: read, restore: restore, ui: ui });
+  OS.backup = Object.freeze({ make: make, read: read, restore: restore, ui: ui, calm: calm, cells: cells });
 })();

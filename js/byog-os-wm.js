@@ -154,7 +154,7 @@
       wsState.active = activeOk ? saved.active : wsState.list[0].id;
       wsState.layouts = (saved.layouts && typeof saved.layouts === 'object') ? saved.layouts : {};
       wsState.list.forEach(function (x) {
-        var m = /^ws-(d+)$/.exec(x.id);
+        var m = /^ws-(\d+)$/.exec(x.id);
         if (m) wsSeq = Math.max(wsSeq, parseInt(m[1], 10) + 1);
       });
     }
@@ -694,12 +694,13 @@
     emit('window:maximize', { id: win.id, max: win.max });
   }
 
-  function tileWorkspace(preset) {
+  function tileWorkspace(preset, opts) { // quiet: done by the system (js/byog-os-workspaces.js), so nothing is remembered or said
     if (isNarrow()) return false;
+    var quiet = !!(opts && opts.quiet);
     var presets = ['halves', 'thirds', 'main-side', 'quad'];
     var p = preset || (OS.prefs ? OS.prefs.get('wm.tilingPreset', 'halves') : 'halves');
     if (presets.indexOf(p) === -1) p = 'halves';
-    if (OS.prefs) OS.prefs.set('wm.tilingPreset', p);
+    if (OS.prefs && !quiet) OS.prefs.set('wm.tilingPreset', p);
     var zonesMap = {
       halves: ['left', 'right'],
       thirds: ['third-left', 'third-center', 'third-right'],
@@ -708,12 +709,14 @@
     };
     var zones = zonesMap[p];
     var vis = allWins().filter(isVisibleWin).sort(function (a, b) { return (b.z || 0) - (a.z || 0); });
+    if (quiet) vis = vis.filter(function (w) { return !w.pip && !w.fullscreen && !w.alwaysOnTop; });
     if (!vis.length) return false;
     closeSnapAssist();
     vis.forEach(function (w, i) {
       var z = zones[i % zones.length];
       snap(w, z, { assist: false });
     });
+    if (quiet) { focus(vis[0]); return true; }
     emit('workspace:tile', { workspaceId: wsState.active, preset: p, count: vis.length });
     announce('Tiled ' + vis.length + ' window' + (vis.length === 1 ? '' : 's') + ' (' + p + ')');
     return true;
@@ -891,6 +894,26 @@
     if (vis.length > 0) return minimizeAll();
     if (isShowingDesktop()) return restoreShowDesktop();
     return 0;
+  }
+
+  // ===================== For saved workspaces (js/byog-os-workspaces.js) =====================
+  function windowState(win) {
+    var W = Math.max(1, vw()), H = Math.max(1, vh() - dockSpace()), g = win.geo || { x: 0, y: 0, w: W / 2, h: H / 2 };
+    return { rx: g.x / W, ry: g.y / H, rw: g.w / W, rh: g.h / H, max: !!win.max, min: !!win.min, snap: win.snapZone || null, top: !!win.alwaysOnTop };
+  }
+  function applyWindowState(win, st) {
+    if (win.pip) exitPip(win);
+    if (win.fullscreen) exitFullscreen(win);
+    if (!isNarrow()) {
+      var W = vw(), H = Math.max(120, vh() - dockSpace()), z = st.snap && !st.max ? zoneRect(st.snap) : null;
+      win.geo = { x: Math.round(st.rx * W), y: Math.round(st.ry * H), w: Math.min(W, Math.max(win.minW || 300, Math.round(st.rw * W))), h: Math.min(H, Math.max(win.minH || 220, Math.round(st.rh * H))) };
+      win.max = !!st.max; win.snapped = z ? { x: win.geo.x, y: win.geo.y, w: win.geo.w, h: win.geo.h } : null; win.snapZone = z ? st.snap : null;
+      if (z) { win.geo = { x: z.x, y: z.y, w: z.w, h: z.h }; win.frame.setAttribute('data-snap', st.snap); } else win.frame.removeAttribute('data-snap');
+      if (win.bMax) win.bMax.setAttribute('aria-label', (win.max ? 'Restore ' : 'Maximize ') + win.title);
+    }
+    if (!!win.alwaysOnTop !== !!st.top) setAlwaysOnTop(win, !!st.top);
+    place(win); focus(win); saveBounds(win);
+    if (st.min) host.minimize(win, true);
   }
 
   // ===================== Virtual Desktops (C8, C9, C10) =====================
@@ -1839,6 +1862,7 @@
     restoreShowDesktop: restoreShowDesktop,
     toggleShowDesktop: toggleShowDesktop,
     isShowingDesktop: isShowingDesktop,
+    windowState: windowState, applyWindowState: applyWindowState, minimize: function (win) { host.minimize(win, true); },
     listWorkspaces: listWorkspaces,
     getActiveWorkspace: getActiveWorkspace,
     createWorkspace: createWorkspace,

@@ -308,6 +308,11 @@
       r.setAttribute('data-theme', t.mode); r.style.setProperty('--accent', t.accent); r.style.setProperty('--on-accent', t.onAccent);
     }
     ['RTCPeerConnection', 'webkitRTCPeerConnection', 'WebTransport'].forEach(function (n) { put(n, undefined); }); // these ignore the page's connection rules
+    var logs = 0; setInterval(function () { logs = 0; }, 1000);
+    function log(level, list) { if (++logs > 50) return; var t = Array.prototype.map.call(list, function (v) { if (typeof v === 'string') return v; if (v instanceof Error) return v.name + ': ' + v.message; try { return JSON.stringify(v) || String(v); } catch (e) { return String(v); } }).join(' '); post({ op: 'log', level: level, text: t.slice(0, 1000) }); }
+    ['log', 'info', 'warn', 'error', 'debug'].forEach(function (n) { var real = console[n]; console[n] = function () { try { log(n, arguments); } catch (e) {} return real.apply(console, arguments); }; });
+    window.addEventListener('error', function (e) { if (e.message) log('error', [e.message + (e.lineno ? ' (line ' + e.lineno + ')' : '')]); });
+    window.addEventListener('unhandledrejection', function (e) { log('error', [e.reason]); });
     put('localStorage', area(cfg.data, true)); put('sessionStorage', area([], false));
     put('uiohjo', Object.freeze({
       // files.open({ types: ['txt'] }): the person picks one. Gives { name, text } or { name, dataUrl }, or null when they cancel.
@@ -483,6 +488,7 @@
       });
     }
   };
+  var said = [];
   function sender(e) { return frames.filter(function (f) { try { return e.source && f.el.contentWindow && f.el.contentWindow.frames[0] === e.source; } catch (x) { return false; } })[0]; }
   window.addEventListener('message', function (e) {
     var d = e.data;
@@ -490,6 +496,10 @@
     var f = sender(e);
     if (!f) return;
     if (d.op === 'front') { if (!f.win.frame.classList.contains('is-focused')) OS.wm.focus(f.win); return; }
+    if (d.op === 'log') { // its console, for Developer Tools: text only, and only so much
+      if (['log', 'info', 'warn', 'error', 'debug'].indexOf(d.level) === -1 || typeof d.text !== 'string') return;
+      said.push({ id: f.id, level: d.level, text: d.text.slice(0, 1000) }); if (said.length > 300) said.shift(); OS.events.emit('webapp:log', { id: f.id }); return;
+    }
     if (d.op === 'keep') {
       if (d.k === null) keep(f.id, null);
       else if (typeof d.k === 'string' && (d.v === null || typeof d.v === 'string') && d.k.length + (d.v || '').length <= MAX_DATA) keep(f.id, d.k, d.v);
@@ -580,6 +590,7 @@
     return catchUp();
   }).catch(function () {});
   OS.webapps = Object.freeze({
+    logs: function () { return said.slice(); },
     ready: ready, has: has, from: function (id) { return apps[id] ? fromText(apps[id].from) : ''; }, canUpdate: function (id) { return !!apps[id] && apps[id].from.kind !== 'file'; }, folder: function (id) { return FOLDER + '/' + folder(id); },
     listing: function () { return catalog().then(function (l) { return l.map(function (a) { return { id: PRE + a.m.id, m: a.m, icon: iconOf(a.m) }; }); }); },
     getApp: function (app, id) { return catalog().then(function (l) { var a = l.filter(function (x) { return PRE + x.m.id === id; })[0]; if (!a) throw new Error('That app is no longer in the marketplace.'); return fetchMarket(a); }).then(function (p) { return install(app, p); }); },

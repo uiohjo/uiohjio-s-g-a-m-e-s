@@ -84,6 +84,7 @@ const look = async (d) => { await d.page.evaluate(() => window.BYOG_OS_KERNEL.pe
 const told = (d, title) => d.page.evaluate((t) => window.BYOG_OS_KERNEL.notify.list().filter((n) => n.title === t).length, title);
 async function until(fn, text, ms = 14000) { const end = Date.now() + ms; for (;;) { if (await fn()) return; assert.ok(Date.now() < end, text); await new Promise((r) => setTimeout(r, 200)); } }
 // Opens the desktop as a resumed session, so boot and sign-in are skipped. `seed` fills localStorage first.
+async function streamText(d) { const c = []; for await (const x of await d.createReadStream()) c.push(x); return Buffer.concat(c).toString(); }
 async function desktop(page, url = SITE + '/', seed = {}) {
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await page.evaluate((s) => {
@@ -3035,6 +3036,131 @@ const tests = {
     assert.deepEqual([a.errors, b.errors], [[], []]);
     await a.ctx.close(); await b.ctx.close();
   },
+  async 'workspaces: programs, files, tabs, positions and desktops come back, also after a reload'() {
+    const { ctx, page, errors } = await device(); await desktop(page);
+    const id = await page.evaluate(async () => {
+      const OS = window.BYOG_OS_KERNEL, W = OS.wm, F = window.__byogOSFS, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      await F.create('/Documents/plan.txt', 'the plan', 'text/plain'); await F.mkdir('/Documents/Trip');
+      OS.registry.open('editor', { path: '/Documents/plan.txt' }); OS.registry.open('calculator'); await wait(300);
+      W.snap('editor', 'left', { assist: false }); W.toggleMax('calculator');
+      const two = W.createWorkspace('Trip work'); W.switchWorkspace(two.id);
+      OS.registry.open('files', { tabs: [{ path: '/Pictures' }, { path: '/Documents/Trip' }, { view: '/Trash' }], tab: 1 }); await wait(300);
+      W.applyWindowState(W.getWindow('files'), { rx: 0.25, ry: 0.1, rw: 0.5, rh: 0.5 });
+      const w = OS.workspaces.save('Holiday'); window.__box = (({ offsetLeft: x, offsetTop: y, offsetWidth: width, offsetHeight: height }) => ({ x, y, width, height }))(W.getWindow('files').frame);
+      sessionStorage.setItem('box', JSON.stringify(window.__box)); await F.move('/Documents/plan.txt', '/Documents/better plan.txt'); return w.id;
+    });
+    await page.evaluate(() => { const OS = window.BYOG_OS_KERNEL; OS.registry.open('about'); OS.registry.open('news'); });
+    const check = async () => {
+      await page.evaluate((x) => window.BYOG_OS_KERNEL.workspaces.restore(x), id); await page.waitForTimeout(700);
+      const r = await page.evaluate(() => { const OS = window.BYOG_OS_KERNEL, W = OS.wm; return {
+        spaces: W.listWorkspaces().map((s) => [s.name, s.windowCount, s.active]), open: W.listWindows({ open: true }).map((w) => w.id).sort(), tabs: W.getWindow('files').where(), snap: W.getWindow('editor').snapZone, max: W.getWindow('calculator').max,
+        text: document.querySelector('#byog-os-win-editor textarea').value, where: W.getWindow('editor').where(), box: (({ offsetLeft: x, offsetTop: y, offsetWidth: width, offsetHeight: height }) => ({ x, y, width, height }))(W.getWindow('files').frame), was: JSON.parse(sessionStorage.getItem('box')), hidden: [W.getWindow('editor').frame.hidden, W.getWindow('files').frame.hidden] }; });
+      assert.deepEqual(r.spaces, [['Desktop 1', 2, false], ['Trip work', 1, true]]); assert.deepEqual(r.open, ['calculator', 'editor', 'files']);
+      assert.deepEqual(r.tabs, { tabs: [{ path: '/Pictures' }, { path: '/Documents/Trip' }, { view: '/Trash' }], tab: 1 });
+      assert.equal(r.snap, 'left'); assert.equal(r.max, true); assert.equal(r.text, 'the plan'); assert.equal(r.where.path, '/Documents/better plan.txt'); assert.deepEqual(r.hidden, [true, false]);
+      for (const k of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(r.box[k] - r.was[k]) < 3, k + ' ' + r.box[k] + ' ' + r.was[k]);
+    };
+    await check();
+    // New desktops after a reload do not reuse an id (they did once)
+    await desktop(page); assert.equal(await page.evaluate(() => { const W = window.BYOG_OS_KERNEL.wm; W.createWorkspace(); const l = W.listWorkspaces().map((s) => s.id); return new Set(l).size === l.length; }), true);
+    await check();
+    // Unsaved text is asked about, and staying is respected
+    await page.evaluate((x) => { const OS = window.BYOG_OS_KERNEL, v = OS.workspaces.list().find((w) => w.id === x); v.space.desktops.forEach((d) => { d.windows = d.windows.filter((w) => w.app === 'files'); }); OS.wm.switchWorkspace(OS.wm.listWorkspaces()[0].id); const t = document.querySelector('#byog-os-win-editor textarea'); t.value = 'changed'; t.dispatchEvent(new Event('input')); window.__p = OS.workspaces.open(v.space); }, id);
+    assert.deepEqual((await page.evaluate(() => window.__p)).kept.length, 1); assert.equal(await page.evaluate(() => document.querySelector('#byog-os-win-editor textarea').value), 'changed');
+    assert.deepEqual(await page.evaluate(() => window.BYOG_OS_KERNEL.workspaces.clean({ active: 99, desktops: [{ name: '<b>', windows: [{ app: '../x' }, { app: 'files', rx: 'a', rw: 1e9, tabs: [{ file: {} }] }, null] }] }).desktops[0].windows), [{ app: 'files', rx: 0.1, ry: 0.1, rw: 1, rh: 0.6, max: false, min: false, top: false, tabs: [{ file: null }], tab: 0 }]);
+    assert.deepEqual(errors, []); await ctx.close();
+  },
+  async 'desktop styles: every style keeps the open windows, and there is a way back'() {
+    const { ctx, page, errors } = await device(); await desktop(page);
+    await page.evaluate(() => { const OS = window.BYOG_OS_KERNEL; OS.registry.open('calculator'); OS.registry.open('editor'); const t = document.querySelector('#byog-os-win-editor textarea'); t.value = 'still here'; OS.registry.open('settings', 'Desktop style'); });
+    for (const s of ['floating', 'overview', 'tiling', 'taskbar']) {
+      await page.evaluate((x) => document.querySelector('.byog-os-style[data-style="' + x + '"]').click(), s); await page.waitForTimeout(400);
+      const r = await page.evaluate(() => { const OS = window.BYOG_OS_KERNEL, i = OS.launcher.dockInsets(), W = OS.wm.listWindows({ open: true }); return { style: OS.workspaces.style(), text: document.querySelector('#byog-os-win-editor textarea').value, open: W.length, pressed: document.querySelector('.byog-os-style[aria-pressed="true"]').getAttribute('data-style'), pos: OS.prefs.get('dock.position'), boxes: W.map((w) => { const b = w.frame.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom].map(Math.round); }), i }; });
+      assert.deepEqual([r.style, r.pressed, r.open, r.text], [s, s, 3, 'still here']);
+      if (s === 'overview') { assert.equal(r.pos, 'left'); assert.equal(await page.evaluate(() => { const D = document.querySelector('#byog-os-dock').getBoundingClientRect(); return [...document.querySelectorAll('#byog-os-dock svg')].filter((e) => { const b = e.getBoundingClientRect(); return b.width && (b.left < D.left - 1 || b.right > D.right + 1); }).length; }), 0, 'a symbol sticks out of the dock'); await page.mouse.move(300, 300); await page.mouse.move(1, 1); await page.waitForSelector('#byog-os-taskview:not([hidden]), .byog-os-taskview:not([hidden])'); await page.evaluate(() => window.BYOG_OS_KERNEL.wm.closeTaskView()); }
+      if (s === 'tiling') { const b = r.boxes; for (let x = 0; x < 3; x++) for (let y = x + 1; y < 3; y++) assert.ok(b[x][2] <= b[y][0] + 2 || b[y][2] <= b[x][0] + 2 || b[x][3] <= b[y][1] + 2 || b[y][3] <= b[x][1] + 2, 'overlap ' + JSON.stringify(b)); }
+    }
+    await page.evaluate(() => window.BYOG_OS_KERNEL.prefs.set('dock.size', 'large')); assert.equal(await page.evaluate(() => window.BYOG_OS_KERNEL.workspaces.style()), '');
+    await page.evaluate(() => { const w = window.BYOG_OS_KERNEL.workspaces; w.useStyle('tiling'); w.undoStyle(); }); assert.deepEqual(await page.evaluate(() => { const p = window.BYOG_OS_KERNEL.prefs; return [p.get('dock.size'), p.get('dock.style'), p.get('wm.autoTile')]; }), ['large', 'taskbar', false]);
+    assert.deepEqual(errors, []); await ctx.close();
+  },
+  async 'layouts: a file brings back the desktop, and a bad one brings nothing dangerous'() {
+    const { ctx, page, errors } = await device(); await desktop(page);
+    const text = await page.evaluate(async () => {
+      const OS = window.BYOG_OS_KERNEL; OS.desktop.addWidget('sticky'); OS.desktop.setWallpaper({ mode: 'solid', solid: '#123456' }); OS.prefs.set('desktop.wallpaperSolid', '#123456'); OS.workspaces.useStyle('floating'); OS.registry.open('calculator'); await new Promise((r) => setTimeout(r, 300));
+      await OS.workspaces.saveLayout('Mine', true); const l = (await OS.desktop.listLayouts()).find((x) => x.name === 'Mine'); const t = OS.workspaces.layoutFile(l);
+      OS.workspaces.useStyle('taskbar'); OS.prefs.set('desktop.widgets', []); OS.prefs.set('desktop.wallpaperSolid', '#ffffff'); window.__byogOSDesk.close('calculator'); await OS.desktop.deleteLayout('Mine'); return t;
+    });
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('settings', 'Desktop layouts')); await page.setInputFiles('#byog-os-set-layoutfile', { name: 'm.layout.json', mimeType: 'application/json', buffer: Buffer.from(text) });
+    await page.click('[aria-label="Use: Mine"]'); await page.waitForFunction(() => { const OS = window.BYOG_OS_KERNEL; return OS.workspaces.style() === 'floating' && OS.prefs.get('desktop.widgets').length === 1 && OS.prefs.get('desktop.wallpaperSolid') === '#123456' && OS.wm.getWindow('calculator').open; });
+    const bad = await page.evaluate((t) => { const o = JSON.parse(t), R = window.BYOG_OS_KERNEL.workspaces.readLayout; o.desktop.wallpaperGradient = 'url(https://evil.example/x)'; o.desktop.__proto__x = 1; o.desktop.iconSize = 'huge'; o.shell['theme'] = 'pink'; o.shell['dock.position'] = 'middle'; o.wall = { type: 'gradient', css: 'url(https://evil.example)' }; o.dock.pinned = ['files', '<x>', 5]; const r = R(JSON.stringify(o)); let n = 0; for (const x of ['', '{}', '[]', '{"format":"uiohjo-os-layout","formatVersion":2,"desktop":{}}']) try { R(x); } catch (e) { n++; } return { g: r.desktop.wallpaperGradient, s: r.desktop.iconSize, x: '__proto__x' in r.desktop, shell: [r.shell.theme, r.shell['dock.position']], wall: r.wall, pinned: r.dock.pinned, n }; }, text);
+    assert.deepEqual([bad.g, bad.s, bad.x, bad.shell, bad.wall, bad.pinned, bad.n], [undefined, undefined, false, [undefined, undefined], undefined, ['files'], 4]);
+    assert.deepEqual(errors, []); await ctx.close();
+  },
+  async 'crash log: problems are kept without names, survive a reload and can be exported'() {
+    const { ctx, page } = await device(); await desktop(page);
+    await page.evaluate(() => { setTimeout(() => { throw new Error('No room for "my secret.txt" at https://x.example/private in /Documents/diary.txt'); }, 0); Promise.reject(new Error('Second problem')); for (let i = 0; i < 5; i++) setTimeout(() => { throw new Error('Again'); }, 5); });
+    await page.waitForFunction(() => window.BYOG_OS_KERNEL.crash.list().some((x) => x.times === 5));
+    await page.evaluate(() => { const OS = window.BYOG_OS_KERNEL; OS.crash.note('calculator', new Error('Could not start')); });
+    await page.waitForTimeout(400); await desktop(page);
+    const t = await page.evaluate(() => window.BYOG_OS_KERNEL.crash.text());
+    for (const x of ['Second problem', 'Again', '×5', 'Could not start', '(calculator)', 'No room for (name) at (address)']) assert.ok(t.includes(x), x + ' in ' + t);
+    assert.ok(!/secret|example|diary/.test(t), t);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('monitor', { page: 'Problems' })); const W = '#byog-os-win-monitor ';
+    const [d] = await Promise.all([page.waitForEvent('download'), page.click(W + 'button:text-is("Export")')]); const file = await streamText(d); assert.ok(file.includes('Second problem') && file.includes('Uiohjo OS report')); assert.ok(!/secret|diary/.test(file));
+    await page.click(W + 'button:text-is("Empty")'); await page.waitForTimeout(100); assert.equal(await page.evaluate(() => localStorage.getItem('byog-os-crashes')), null); await ctx.close();
+  },
+  async 'developer tools: files, settings, programs, events and a console that can reach nothing'() {
+    const { ctx, page, errors } = await device(); await desktop(page); const W = '#byog-os-win-devtools ', tab = (n) => page.click(W + '.byog-os-toolbar button:text-is("' + n + '")');
+    await page.evaluate(async () => { await window.__byogOSFS.create('/Documents/<img src=x onerror=boom()>.txt'.replace(/[<>]/g, '_'), '<b>hi</b>', 'text/plain'); window.BYOG_OS_KERNEL.registry.open('devtools'); });
+    await page.fill(W + 'input[type=search]', 'onerror'); await page.click(W + '.byog-os-pw-link'); const id = await page.evaluate(() => window.__byogOSFS.all().find((n) => /onerror/.test(n.path)).id); const more = await page.textContent(W + 'pre'); assert.ok(more.includes(id) && more.includes('<b>hi</b>'));
+    await tab('Settings'); await page.fill(W + 'input[type=search]', 'dock.style'); await page.click(W + '.byog-os-pw-link'); assert.match(await page.textContent(W + 'pre'), /"value": "taskbar"/);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.launcher.setDockStyle('compact')); await page.waitForFunction((w) => /"value": "compact"/.test(document.querySelector(w + 'pre').textContent), W);
+    await tab('Programs'); await page.fill(W + 'input[type=search]', 'calculator'); await page.click(W + '.byog-os-pw-link'); assert.match(await page.textContent(W + 'pre'), /Calculator/);
+    await tab('Sync'); assert.match(await page.textContent(W + '.byog-os-pw-body'), /not signed in/);
+    await tab('Events'); await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('calculator')); await page.waitForFunction((w) => /window:open/.test(document.querySelector(w + '.byog-os-pw-log').textContent), W);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('devtools')); await tab('Console');
+    const run = async (code, want) => { await page.fill(W + '.byog-os-pw-ask input', code); await page.press(W + '.byog-os-pw-ask input', 'Enter'); await page.waitForFunction(([w, t]) => document.querySelector(w + '.byog-os-pw-log').textContent.includes(t), [W, want]); };
+    await run('2 ** 40', '1099511627776'); await run('var a = { b: [1, "x"] }; a', '{b: [1, "x"]}'); await run('console.warn("careful"); null', 'careful'); await run('nope.nope', 'nope is not defined');
+    await run('try { parent.document.title } catch (e) { "blocked: " + e.name }', 'blocked: SecurityError'); await run('try { localStorage.length } catch (e) { "store " + e.name }', 'store SecurityError'); await run('fetch("https://example.com/").then(() => "sent", () => "no network")', 'no network');
+    assert.equal(await page.getAttribute(W + 'iframe', 'sandbox'), 'allow-scripts'); await page.click('#byog-os-win-devtools .byog-os-wbtn--close, #byog-os-win-devtools [aria-label^="Close"]'); await page.waitForTimeout(300); assert.equal(await page.locator(W + 'iframe').count(), 0);
+    assert.deepEqual(errors.filter((e) => !/Content Security Policy|violates|Refused/.test(e)), []); await ctx.close();
+  },
+  async 'system monitor: programs, resources and requests'() {
+    const { ctx, page, errors } = await device(); await desktop(page); const W = '#byog-os-win-monitor ', tab = (n) => page.click(W + '.byog-os-toolbar button:text-is("' + n + '")');
+    await page.evaluate(() => { const r = window.BYOG_OS_KERNEL.registry; r.open('calculator'); r.open('monitor'); });
+    await page.click(W + '[aria-label="Close Calculator"]'); await page.waitForFunction((w) => !document.querySelector(w + '[aria-label="Close Calculator"]') && !window.BYOG_OS_KERNEL.wm.getWindow('calculator').open, W);
+    await page.click(W + '[aria-label="Turn off File index"]'); assert.equal(await page.evaluate(() => window.BYOG_OS_KERNEL.tasks.on('index')), false); await page.click(W + '[aria-label="Turn on File index"]');
+    await tab('Resources'); await page.waitForFunction((w) => /pictures a second/.test(document.querySelector(w + 'dl').textContent) && /allows/.test(document.querySelector(w + 'dl').textContent), W);
+    await tab('Network'); const t = await page.textContent(W + '.byog-os-pw-table'); assert.match(t, /byog-os\.js/); assert.ok(!t.includes('?v=')); assert.match(await page.textContent(W + '.byog-os-pw-body > p'), /Online.*requests to/);
+    assert.deepEqual(errors, []); await ctx.close();
+  },
+  async 'file check: right checksums, what changed, copies, search from the index, and a smooth screen'() {
+    const { ctx, page, errors } = await device(); await desktop(page); const W = '#byog-os-win-filecheck ';
+    const { createHash } = await import('node:crypto'), sha = (b) => createHash('sha256').update(b).digest('hex'), odd = 'é😀'.repeat(150001), bin = Buffer.from(Array.from({ length: 700001 }, (_, i) => (i * 7) % 256));
+    const got = await page.evaluate(async ([odd, b64]) => { const F = window.__byogOSFS, I = window.BYOG_OS_KERNEL.index; await F.create('/Documents/odd.txt', odd, 'text/plain'); await F.create('/Pictures/bin.png', 'data:image/png;base64,' + b64, 'image/png'); await F.create('/Documents/none.txt', '', 'text/plain'); await F.create('/Documents/copy.txt', odd, 'text/plain'); await F.create('/Documents/find me.txt', 'the walrus sings', 'text/plain'); const all = await I.hashes(), one = async (p) => [await I.hashOf(F.get(p)), all[F.get(p).id]]; return [await one('/Documents/odd.txt'), await one('/Pictures/bin.png'), await one('/Documents/none.txt'), I.state().worker]; }, [odd, bin.toString('base64')]);
+    assert.deepEqual(got, [[sha(odd), sha(odd)], [sha(bin), sha(bin)], [sha(''), sha('')], true]);
+    await page.waitForFunction(() => window.BYOG_OS_KERNEL.index.fresh()); assert.deepEqual(await page.evaluate(async () => (await window.BYOG_OS_KERNEL.index.search('WALRUS')).map((x) => [window.__byogOSFS.getById(x.id).path, x.at])), [['/Documents/find me.txt', 4]]);
+    await page.evaluate(() => window.BYOG_OS_KERNEL.registry.open('filecheck', { path: '/Pictures/bin.png' })); await page.waitForFunction(([w, x]) => document.querySelector(w + '.byog-os-pw-hash').textContent === x, [W, sha(bin)]);
+    await page.fill(W + '.byog-os-pw-field input', 'SHA256: ' + sha(bin).toUpperCase()); assert.match(await page.textContent(W + '.byog-os-pw-verdict'), /It matches/); await page.fill(W + '.byog-os-pw-field input', sha('x')); assert.match(await page.textContent(W + '.byog-os-pw-verdict'), /does not match/);
+    const press = (n) => page.click(W + 'button:text-is("' + n + '")'), says = (re) => page.waitForFunction(([w, r]) => new RegExp(r).test(document.querySelector(w + '.byog-os-pw-say').textContent), [W, re]);
+    await press('Check my files'); await says('Nothing to compare'); await press('Remember how my files are now'); await says('Remembered'); await press('Check my files'); await says('Nothing else changed');
+    await page.evaluate(async () => { const F = window.__byogOSFS; await new Promise((r) => setTimeout(r, 20)); await F.write('/Documents/find me.txt', 'a seal', 'text/plain'); await F.remove('/Documents/none.txt'); await F.create('/Documents/new.txt', 'n', 'text/plain'); await F.move('/Pictures/bin.png', '/Pictures/moved.png'); const n = F.get('/Documents/copy.txt'); await F.commit([Object.assign({}, n, { data: 'flipped' })], []); });
+    await press('Check my files'); await says('exactly as on'); const body = await page.textContent(W + '.byog-os-pw-body');
+    assert.match(body, /Different, but not edited here \(1\)[^]*copy\.txt[^]*Missing \(1\)[^]*none\.txt[^]*Edited since \(1\)[^]*find me\.txt[^]*New \(1\)[^]*new\.txt/); assert.ok(!body.includes('moved.png'));
+    // Frames while about 24 MB in 400 files is read: the page's own work must fit well inside one picture (16 ms)
+    const f = await page.evaluate(async () => {
+      const F = window.__byogOSFS, OS = window.BYOG_OS_KERNEL, puts = []; const text = 'lorem ipsum dolor '.repeat(3300), big = btoa('x'.repeat(3e6)); for (let i = 0; i < 400; i++) puts.push({ id: 'bench' + i, path: '/Documents/b' + i + '.txt', type: 'file', mime: 'text/plain', data: text + i, mtime: 1 }); puts.push({ id: 'benchbig', path: '/Pictures/big.png', type: 'file', mime: 'image/png', data: 'data:image/png;base64,' + big, mtime: 1 }); await F.commit(puts, []); await new Promise((r) => setTimeout(r, 600));
+      const watch = () => { const gaps = []; let last = performance.now(), on = true; (function tick() { requestAnimationFrame(() => { const n = performance.now(); gaps.push(n - last); last = n; if (on) tick(); }); })(); return () => { on = false; gaps.sort((a, b) => a - b); return { n: gaps.length, mid: gaps[gaps.length >> 1], p95: gaps[Math.floor(gaps.length * 0.95)], max: gaps[gaps.length - 1] }; }; };
+      const end = watch(), t = performance.now(); await OS.index.hashes(); const busy = end(), took = performance.now() - t, rest = watch(); await new Promise((r) => setTimeout(r, 1500)); return { took, busy, rest: rest() };
+    }); if (process.env.LINES_) console.log(JSON.stringify(f)); if (!process.argv[3]) assert.ok(f.busy.mid < 18 && f.busy.p95 < 34, JSON.stringify(f)); // says something only when no other part runs beside it: run this test alone after changing the index
+    assert.deepEqual(errors, []); await ctx.close();
+  },
+  async 'offline file: File Check, System Monitor, Developer Tools and workspaces work from a file'() {
+    const { ctx, page, errors } = await device(DESKTOP); await desktop(page, OFFLINE);
+    const r = await page.evaluate(async () => { const OS = window.BYOG_OS_KERNEL, F = window.__byogOSFS; await new Promise((x) => F.ready(x)); await F.create('/Documents/o.txt', 'offline text', 'text/plain'); const h = await OS.index.hashes(); for (const id of ['filecheck', 'monitor', 'devtools']) OS.registry.open(id); const w = OS.workspaces.save('x'); OS.wm.toggleMax('monitor'); await OS.workspaces.restore(w.id); return [h[F.get('/Documents/o.txt').id], (await OS.index.search('offline TEXT')).length, OS.wm.listWindows({ open: true }).length, OS.wm.getWindow('monitor').max, OS.wm.listWindows({ open: true }).every((x) => x.body.textContent.length > 40)]; });
+    const { createHash } = await import('node:crypto'); assert.deepEqual(r, [createHash('sha256').update('offline text').digest('hex'), 1, 3, false, true]); assert.deepEqual(errors, []); await ctx.close();
+  },
   async 'people: friends, who is online, and a file from one desktop to another'() {
     const api = makeApi(), a = await person('Ann', api), b = await person('bob', api), P = '#byog-os-win-people ';
     await a.page.fill(P + 'form input', 'nobody'); await a.page.press(P + 'form input', 'Enter'); await a.page.waitForSelector(P + '[role=status]:has-text("Nobody here")');
@@ -3129,7 +3255,7 @@ async function lane() {
     try {
       await Promise.race([tests[n](), new Promise((_, no) => { timer = setTimeout(() => no(new Error('timed out')), 60000); })]);
       console.log('PASS ' + n);
-    } catch (e) { failed++; console.log('FAIL ' + n + '\n     ' + String(e.message).split('\n').slice(0, 3).join(' ')); }
+    } catch (e) { failed++; console.log('FAIL ' + n + '\n     ' + String(e.message).split('\n').slice(0, process.env.LINES_ ? 30 : 3).join(' ')); }
     clearTimeout(timer);
   }
 }

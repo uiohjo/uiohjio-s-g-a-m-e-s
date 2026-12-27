@@ -70,9 +70,10 @@
         { button: 'Add the picture of the day', keywords: 'widget photo wikimedia', run: function () { OS.desktop.addWidget('picture'); } },
         { button: 'Add a countdown', keywords: 'widget days until', run: function () { OS.desktop.addWidget('countdown'); } },
         { button: 'Add a now playing widget', keywords: 'music media', run: function () { OS.desktop.addWidget('playing'); } },
-        { button: 'Add a sticky note', keywords: 'widget', run: function () { OS.desktop.addWidget('sticky'); } },
-        { build: layoutsPart, finds: [['Desktop layouts', '#byog-os-set-savelayout', 'save load profile widgets icons']] }
+        { button: 'Add a sticky note', keywords: 'widget', run: function () { OS.desktop.addWidget('sticky'); } }
       ] },
+      { t: 'Saved workspaces', keywords: 'windows programs open restore session', items: [{ build: function (b, c) { OS.workspaces.savedUI(b, c); }, finds: [['Save the open windows', '#byog-os-set-saveworkspace', 'workspace restore session programs']] }] },
+      { t: 'Desktop layouts', items: [{ build: function (b, c) { OS.workspaces.layoutsUI(b, c); }, finds: [['Save this layout', '#byog-os-set-savelayout', 'desktop layouts load profile widgets icons'], ['Open a layout file', '#byog-os-set-openlayout', 'import export share']] }] },
       { t: 'Power and sleep', items: [
         { key: 'power.sleep', id: 'sleep', select: true, label: 'Show the lock screen after a quiet time (this device)', keywords: 'idle timeout screen saver lock', options: [['0', 'Never'], ['1', '1 minute'], ['5', '5 minutes'], ['10', '10 minutes'], ['15', '15 minutes'], ['30', '30 minutes'], ['60', '1 hour'], ['240', '4 hours']],
           get: function () { return String(P.get('power.sleep')); }, set: function (v) { P.set('power.sleep', +v); } },
@@ -101,6 +102,8 @@
       { t: 'Startup', module: 'studio', finds: [['Startup screen', '#byog-os-set-boot-', 'boot log menu splash'], ['Skip the startup screen', '#byog-os-set-bootquick', 'fast boot']] },
       { t: 'Themes and profiles', module: 'looks', keywords: 'theme pack share switch', finds: [['Save current look', '#byog-os-looks-save', 'profile'], ['Import theme', '#byog-os-looks-import', 'pack']] },
       { t: 'App appearance', module: 'looks', keywords: 'program window own accent color', finds: [['Theme of one program', '#byog-os-app-mode', 'dark light']] },
+      { t: 'Desktop style', keywords: 'environment shell preset taskbar floating dock overview tiling', items: [{ build: function (b) { OS.workspaces.stylesUI(b); }, finds: [['Choose a desktop style', '.byog-os-style', 'environment preset dock overview tiling']] },
+        { key: 'wm.autoTile', id: 'autotile', label: 'Windows share the screen by themselves', keywords: 'tiling tile arrange' }, { key: 'wm.hotCorner', id: 'hotcorner', label: 'Mouse in the top left corner shows all windows', keywords: 'hot corner task view overview' }] },
       { t: 'Dock & Launcher', keywords: 'taskbar', items: [
         { key: 'dock.style', name: 'dockStyle', label: 'Dock style (this device)', keywords: 'taskbar', options: [['taskbar', 'Taskbar'], ['floating', 'Floating Dock'], ['compact', 'Compact bar']], set: function (v) { OS.launcher.setDockStyle(v); } },
         { key: 'dock.position', name: 'dockPos', label: 'Dock position', keywords: 'taskbar side', options: [['bottom', 'Bottom'], ['left', 'Left'], ['right', 'Right'], ['top', 'Top']], set: function (v) { OS.launcher.setDockPosition(v); } },
@@ -240,27 +243,6 @@
     box.appendChild(OS.quick.volumeRow('byog-os-set-volume'));
     ctx.check(box, 'byog-os-set-sfx', 'Sound effects for windows and menus', A.sfxOn, function (v) { A.setSfx(v); });
     OS.sounds.settingsUI(box, ctx);
-  }
-  function layoutsPart(box, ctx) {
-    var list = h('ul', 'byog-os-set-list'), save = btn('Save this layout', null, function () {
-      K.dialog(ctx.app, { title: 'Name this layout', text: 'It keeps the icons, widgets and wallpaper of the desktop on this device.', value: 'Layout ' + new Date().toLocaleDateString(OS.time.locale()), ok: 'Save' }).then(function (name) {
-        if (name && name.trim()) return OS.desktop.saveLayout(name.trim()).then(paint);
-      }).catch(ctx.fail);
-    });
-    save.id = 'byog-os-set-savelayout';
-    function paint() {
-      return OS.desktop.listLayouts().then(function (all) {
-        list.textContent = '';
-        all.forEach(function (l) {
-          var li = h('li'), use = btn('Use', 'byog-os-tool', function () { OS.desktop.loadLayout(l.name).catch(ctx.fail); }), del = btn('Delete', 'byog-os-tool', function () { OS.desktop.deleteLayout(l.name).then(paint).then(function () { save.focus(); }); });
-          use.setAttribute('aria-label', 'Use layout ' + l.name); del.setAttribute('aria-label', 'Delete layout ' + l.name);
-          li.appendChild(h('span', '', l.name)); li.appendChild(use); li.appendChild(del); list.appendChild(li);
-        });
-        list.hidden = !all.length;
-      });
-    }
-    box.appendChild(h('p', 'byog-os-set-label', 'Desktop layouts')); box.appendChild(list); box.appendChild(save);
-    list.hidden = true; paint();
   }
   function keysPart(box, ctx) {
     var msg = h('p', 'byog-os-keys-msg', ''), list = h('div', 'byog-os-keys-list'), waiting = null;

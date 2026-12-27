@@ -2548,7 +2548,11 @@
     root._filesApi = publicApi;
     if (isPrimary) activeInstance = publicApi;
 
+    app.where = function () { return { tabs: tabs.map(function (t) { return t.virtualView ? { view: t.virtualView } : { path: t.cwd }; }), tab: tabs.indexOf(getTab()) }; }; // for saved workspaces
     app.onArg = function (arg) {
+      if (arg && Array.isArray(arg.tabs)) FS.ready(function () { // tabs as where() gave them, in place of the ones that are open
+        tabs = arg.tabs.map(function (t) { return makeTab(t.path || '/Documents', t.view || null); }); switchTab((tabs[arg.tab] || tabs[0]).id);
+      });
       if (arg && arg.path) go(arg.path);
       if (arg && arg.action === 'newfolder') FS.ready(newFolder);
       if (arg && arg.action === 'trash') go('/Trash');

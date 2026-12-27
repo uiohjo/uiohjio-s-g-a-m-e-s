@@ -948,6 +948,7 @@
       '-',
       { label: 'Arrange icons', fn: resetIcons },
       { label: 'Task view', fn: function () { openTaskView(); } },
+      { label: 'Save open windows as a workspace', fn: function () { OS.keys.execute ? OS.keys.execute('workspace.save') : 0; } },
       '-',
       { swatches: true },
       { label: siteLight() ? 'Use dark theme' : 'Use light theme', fn: function () { setSiteLight(!siteLight()); } },
@@ -1013,8 +1014,8 @@
     rebuild: function (id) {
       var app = apps[id];
       if (!app || app.open || id === 'portal' || id === 'music' || !SPECS[id] || !SPECS[id].build) return null;
-      app.body.textContent = ''; app.onOpen = app.onClose = app.onArg = app.beforeClose = null;
-      try { SPECS[id].build(app, api); return true; } catch (e) { app.body.textContent = 'This program could not start.'; return false; }
+      app.body.textContent = ''; app.onOpen = app.onClose = app.onArg = app.beforeClose = app.where = null;
+      try { SPECS[id].build(app, api); return true; } catch (e) { app.body.textContent = 'This program could not start.'; if (OS && OS.crash) OS.crash.note(id, e); return false; }
     },
     close: function (id, force) { if (apps[id]) closeWin(apps[id], force); },
     get: getSet, set: setSet, watch: function (f) { setWatchers.push(f); },
@@ -1729,7 +1730,7 @@
     else if (id === 'music') setupMusic(app);
     else {
       frame.classList.add('byog-os-win--app', 'byog-os-win--' + id);
-      try { SPECS[id].build(app, api); } catch (e) { winBody.textContent = 'This program could not start.'; }
+      try { SPECS[id].build(app, api); } catch (e) { winBody.textContent = 'This program could not start.'; if (OS && OS.crash) OS.crash.note(id, e); }
     }
     bar.addEventListener('contextmenu', function (e) { e.preventDefault(); winMenu(app, e.clientX, e.clientY); });
     if (OS && OS.wm) OS.wm.registerWindow(app);

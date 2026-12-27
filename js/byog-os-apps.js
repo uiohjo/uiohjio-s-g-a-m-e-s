@@ -1616,6 +1616,7 @@
         return false;
       };
       app.onClose = function () { file = null; ta.value = ''; dirty = false; paint(); };
+      app.where = function () { return file ? { path: file } : null; };
       app.onArg = function (arg) {
         FS.ready(function () {
           if (arg && arg.path && arg.path !== file) guard().then(function (ok) { if (ok) load(arg.path); });
@@ -1701,6 +1702,7 @@
         if (e.key === 'ArrowRight') { e.preventDefault(); step(1); } else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
         else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cur = -1; render(); }
       });
+      app.where = function () { return list[cur] ? { path: list[cur].path } : null; };
       app.onArg = function (arg) {
         FS.ready(function () { collect(); if (arg && arg.path) { cur = list.findIndex(function (n) { return n.path === arg.path; }); render(); root.focus({ preventScroll: true }); } });
       };
