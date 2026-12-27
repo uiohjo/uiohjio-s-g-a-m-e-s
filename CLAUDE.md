@@ -5,7 +5,7 @@ Bring-your-own-game site plus a browser desktop. Static HTML/CSS/JS, no framewor
 - Primary branch: `BYOG`. GitHub Pages serves the live site (https://sueur.info/) from it, so **a push to BYOG is a production release**. Work on a feature branch; merge only with the owner's OK.
 - Approved scope: https://uiohjo-os-master-roadmap-and-ntei.pages.grok.bot/ (123 features, M3-M11). Expand a milestone's section to see its spec. It loads its content in an iframe, so use a real browser, not curl.
 - Order of authority: roadmap for future features, source code for what exists, README/DESIGN for intent (both predate M2-M6).
-- Status: M1-M10 and M8.5 (outside the roadmap: Browser as an actual browser) shipped. The browser server was never set up and further Browser work is dropped. M10.5 (outside the roadmap: Storefront, online apps, Weather) is in progress. After it: M11, the last milestone on the roadmap.
+- Status: M1-M10 and M8.5 (outside the roadmap: Browser as an actual browser) shipped. The browser server was never set up and further Browser work is dropped. M10.5 (outside the roadmap: Storefront, online apps, Weather, News, People) is in progress. After it: M11, the last milestone on the roadmap.
 - The live Worker is `byog-accounts` (api.sueur.info); its code equals `worker/src/index.js`, its settings differ from `worker/wrangler.toml`. How to update it: `worker/README.md`.
 
 ## Never break
@@ -43,6 +43,8 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 | `OS.online` (online apps for Storefront: YouTube, Wikipedia and so on) | `js/byog-os-online.js`, `img/icons/brands/` |
 | `OS.world` (place, weather, sun, holidays; the Weather program) | `js/byog-os-world.js` |
 | `OS.news` (News, headlines and picture of the day widgets) | `js/byog-os-news.js`, `css/byog-os-news.css` |
+| `OS.people` (friends, who is online, files to a friend) | `js/byog-os-people.js`, `css/byog-os-people.css` |
+| Watch together (id `watch`; YouTube in step) | `js/byog-os-watch.js` |
 | Countdown and now playing widgets | `js/byog-os-widgets.js` |
 | `OS.answers` (questions typed into search: units, times, dates, weather, currency, definitions, Wikipedia) | `js/byog-os-answers.js` |
 | `OS.library` (Storefront, id `library`; favorites, repair, reset, history), `OS.grants` (what each program may use) | `js/byog-os-library.js` |
@@ -96,6 +98,8 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 - `online.apps` syncs, permission does not: on a second device the app asks again.
 - Answers in search: `parse()` decides what counts as a question; only those go online, half a second after the last key, and only once `search.online` is `on` (this device only, never in a backup). Never send anything else a person types into search. The amount in a currency question stays here. A search provider returns at once; a late answer calls `OS.search.refresh()`.
 - Nothing asks the internet about weather before a person chose a place, or asked about one in search (`world.place`: this device only, rounded, never in a backup or the report). Holidays, weather and sun reach other parts through `OS.world` and `world:change`. `js/byog-theme.js` reads the sun times from `byog-os-sun`.
+- People: only accepted friends see or reach each other, and the server checks that again for every request. Anything new that a friend can see needs its own switch, off by default. Names and file names from others go in as text; an incoming file goes through `OS.security.vet()` before it is kept, and leaves the server only after that. File bytes are streamed to R2, never read into the Worker's memory.
+- Watch together steers YouTube's embed by messages, without YouTube's script. `follow()` moves the player, `decide()` finds out what the person did; a change to one needs the "watch together" test and a look at the other.
 - Tests answer outside services with `outside()`; never let a test use the real ones.
 - Marketplace: edit `apps/src/<id>/`, raise `version`, run `python3 apps/build.py`, add a new package to `sw.js`. The format is in `apps/README.md`. A test fails when a package does not match its source.
 - Repair builds a program's window again, so `build()` must cope with running twice.
@@ -133,7 +137,7 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 
 ## Tests
 
-- Worker: `cd worker/dev && node test.mjs && node test-account-features.mjs && node test-desktop-sync.mjs && node test-devices-recovery.mjs`
+- Worker: `cd worker/dev && node test.mjs && node test-account-features.mjs && node test-desktop-sync.mjs && node test-devices-recovery.mjs && node test-people.mjs`
 - Browser: `node tests/os.test.mjs [name filter] [part/parts]` (`'' 1/3`, `'' 2/3`, `'' 3/3` side by side are quickest; four at once overload a 4-core machine and timing tests then fail) (needs Playwright + Chromium; runs the real Worker in-process, no network). Rebuild the offline file first, or its tests fail. Add a test with every feature.
 - Browser server: `cd browser-server && node test.mjs [name filter]` (`NO_SANDBOX=1` only when root, `CHROME=/path`). The site suite also runs it for the "Browser" tests.
 - Setting `sessionStorage['byog-os-session'] = 'desktop'` before load skips boot and sign-in.

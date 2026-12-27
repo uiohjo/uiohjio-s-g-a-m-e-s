@@ -204,6 +204,7 @@
     var paths = nodes.map(function (n) { return n.path; });
     if (nodes.length === 1 && OS.archive.isZip(nodes[0])) out.push({ label: 'Extract here', fn: function () { job('Extract', OS.archive.extract(paths[0]).then(function (r) { return r.path ? 'Unpacked to ' + r.path + '.' : 'Nothing was unpacked.'; })); } });
     else out.push({ label: 'Compress to .zip', fn: function () { job('Compress', OS.archive.compress(paths).then(function (p) { return p + ' is ready.'; })); } });
+    if (OS.people) out = out.concat(OS.people.sendable(nodes));
     out.push({ label: 'Batch job\u2026', fn: function () { OS.registry.open(ME, { batch: paths }); } });
     return out;
   }

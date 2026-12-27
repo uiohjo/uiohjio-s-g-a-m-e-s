@@ -54,7 +54,10 @@
     var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, timeoutMs > 0 ? timeoutMs : 8000) : 0;
     var opts = { method: method || 'GET', credentials: 'include', cache: 'no-store', signal: ctrl ? ctrl.signal : undefined };
     var headers = {};
-    if (body !== undefined) {
+    if (body instanceof Blob) { // a file for a friend: its bytes as they are
+      headers['Content-Type'] = 'application/octet-stream';
+      opts.body = body;
+    } else if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
       opts.body = JSON.stringify(body);
     }
@@ -64,6 +67,7 @@
     var asked = user;
     return fetch(API + path, opts).then(function (res) {
       clearTimeout(timer);
+      if (res.ok && res.headers.get('Content-Type') === 'application/octet-stream') return res.blob().then(function (b) { return { ok: true, status: res.status, data: { blob: b } }; });
       return res.json().catch(function () { return {}; }).then(function (data) {
         // Signed out from another device, or expired: every part of the page has to know.
         if (res.status === 401 && data && data.error === 'You are not signed in.' && asked && asked === user) ended();

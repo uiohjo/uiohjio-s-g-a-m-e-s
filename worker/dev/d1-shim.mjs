@@ -3,11 +3,12 @@
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 
-export function makeD1(file = ':memory:', { devices = true } = {}) { // devices: false = a database from before schema-devices-recovery.sql
+export function makeD1(file = ':memory:', { devices = true, people = true } = {}) { // false = a database from before schema-devices-recovery.sql or schema-people.sql
   const db = new DatabaseSync(file);
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec(readFileSync(new URL('../schema.sql', import.meta.url), 'utf8'));
   if (devices) db.exec(readFileSync(new URL('../schema-devices-recovery.sql', import.meta.url), 'utf8'));
+  if (people) db.exec(readFileSync(new URL('../schema-people.sql', import.meta.url), 'utf8'));
   const stmt = (sql, args = []) => ({
     bind: (...a) => stmt(sql, a),
     async first(col) { const r = db.prepare(sql).get(...args); return r ? (col ? r[col] : { ...r }) : null; },

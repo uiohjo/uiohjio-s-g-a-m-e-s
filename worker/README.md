@@ -41,6 +41,12 @@ All paths also work with an `/api` prefix (for a `sueur.info/api/*` route).
 - Signed-in devices: only the browser and system name and the time of last use (written at most once an hour). No IP address, version or location.
 - Recovery codes: 80 random bits each, stored as SHA-256. Using one is a single conditional update, so it works once. It sets a new password and ends every session. Tries are limited per network, not per username, so nobody can keep a person out.
 
+## People (`schema-people.sql`)
+- Friends: a request is one row, a friendship a row each way, a block a row of the blocker. Someone blocked is not told.
+- Presence: the desktop checks in (`/people/sync`); unchanged presence is written at most every 45 seconds. "Appear offline" is applied on the server.
+- Files: `/people/send` announces one, `/people/upload` streams it to R2 (`t/<id>`, 64 MB each, 200 MB waiting per person). It is deleted when accepted, declined or taken back, when the friendship ends, or after 7 days. Whoever runs the server could read a waiting file.
+- Watch rooms: the state of the video and when it was set. A change based on an old `rev` is refused. A room ends with its host.
+
 ## Updating the live server
 Needs the owner's OK each time. Signed-in devices and recovery codes went live this way on 2026-12-23.
 1. Download the live Worker's code and keep it. Compare it with the last released `src/index.js`; if they differ, stop and find out why.
@@ -53,6 +59,7 @@ To undo: put the saved code back. Added tables can stay; an earlier Worker ignor
 ```
 node worker/dev/test.mjs                      # API tests
 node worker/dev/test-devices-recovery.mjs     # signed-in devices and recovery codes
+node worker/dev/test-people.mjs               # friends, files, watching together
 node worker/dev/local-server.mjs 8787         # API on http://localhost:8787 (data in worker/dev/local.sqlite)
 python3 -m http.server 8080                   # site on http://localhost:8080 (from the repo root)
 ```

@@ -36,7 +36,7 @@ r = await call('POST', '/login', { body: { username: 'ann', password: PW }, ua: 
 const pc = r.cookie;
 await call('POST', '/signup', { body: { username: 'bob', password: PW }, ua: WIN }).then((x) => { r = x; });
 const bob = r.cookie;
-check('me lists the features', JSON.stringify((await call('GET', '/me')).json) === '{"user":null,"features":["devices","recovery"]}');
+check('me lists the features', JSON.stringify((await call('GET', '/me')).json) === '{"user":null,"features":["devices","recovery","people"]}');
 check('no session -> 401', (await call('GET', '/sessions')).status === 401 && (await call('POST', '/sessions/revoke', { body: { id: 'a'.repeat(24) } })).status === 401);
 r = await call('GET', '/sessions', { cookie: phone, ua: IPHONE });
 const list = r.json.sessions;
@@ -111,7 +111,7 @@ await call('POST', '/delete-account', { cookie: r.cookie, body: { password: 'pas
 check('deleting the account removes its codes and devices', one('SELECT COUNT(*) n FROM recovery_codes').n === 0 && one('SELECT COUNT(*) n FROM session_devices').n === one('SELECT COUNT(*) n FROM sessions').n);
 
 // ---------- the new Worker on a database without the new tables ----------
-env = make({ devices: false });
+env = make({ devices: false, people: false });
 r = await call('POST', '/signup', { body: { username: 'cat', password: PW } });
 const cat = r.cookie;
 check('without the tables: accounts still work', r.status === 201 && (await me(cat)).username === 'cat' && (await call('POST', '/login', { body: { username: 'cat', password: PW } })).status === 200);
