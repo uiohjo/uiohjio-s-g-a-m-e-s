@@ -52,3 +52,5 @@ body.byog-os .byog-os-pw-link[aria-current] { background: rgba(var(--os-ink), .1
 .byog-os-pw-verdict.is-good { border-left: 3px solid #13a10e; padding-left: 8px; }
 .byog-os-pw-verdict.is-bad { border-left: 3px solid #e81123; padding-left: 8px; }
 @media (max-width: 640px) { .byog-os-pw-two { display: block; } .byog-os-pw-two > ul { max-height: 240px; margin-bottom: 10px; } }
+/* On a dock at the side, network, sound and battery stand below each other: next to each other they stuck out */
+body.byog-os:is([data-dock-pos="left"], [data-dock-pos="right"]) #byog-os-dock button:has(> .byog-os-quick-net) { flex-direction: column; height: auto; gap: 2px; padding: 6px 0; }
