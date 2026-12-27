@@ -483,6 +483,8 @@
     return out.sort(function (a, b) { return b.score - a.score; }).slice(0, 15);
   }, { group: 'Settings', priority: 40 });
 
+  var found = { q: null, hits: null, asked: null, turn: 0, version: '' }; // the last answer of the index; a new index makes it old
+  if (OS.events) OS.events.on('index:ready', function () { found.turn++; });
   // 5. App-Content Search provider (E7: VFS text content + Browser bookmarks/history)
   registerSearchProvider('app-content', function (ctx) {
     if (ctx.filters.type && ctx.filters.type !== 'content' && ctx.filters.type !== 'note' && ctx.filters.type !== 'bookmark') return [];
@@ -490,38 +492,22 @@
     if (!q || q.length < 2) return [];
     var out = [];
 
-    // Text file contents in VFS
-    var FS = window.__byogOSFS;
+    // Text inside files: from the index (js/byog-os-index.js) when it is up to date, otherwise by reading them here
+    var FS = window.__byogOSFS, IX = OS.index, hits = null;
     if (FS && FS.all) {
-      var all = FS.all();
-      for (var i = 0; i < all.length; i++) {
-        var n = all[i];
-        if (!n || n.type !== 'file' || typeof n.data !== 'string' || n.data.indexOf('data:') === 0) continue;
-        if (n.path.indexOf('/Trash') === 0) continue;
-        var idx = n.data.toLowerCase().indexOf(q);
-        if (idx === -1) continue;
-        var start = Math.max(0, idx - 32);
-        var snippet = n.data.slice(start, start + 140).replace(/\s+/g, ' ');
-        (function (node, snip) {
-          out.push({
-            id: 'content:' + node.path,
-            group: 'App Content',
-            type: 'content',
-            title: node.path.split('/').pop(),
-            subtitle: 'Text match in ' + node.path,
-            description: '…' + snip + '…',
-            icon: '📝',
-            score: 68,
-            preview: { path: node.path, snippet: snip },
-            action: function () { if (FS.openNode) FS.openNode(node.path); },
-            quickActions: [
-              { label: 'Open in Editor', fn: function () { if (FS.openNode) FS.openNode(node.path); } },
-              { label: 'Copy Path', fn: function () { copyToClipboard(node.path); } }
-            ]
-          });
-        })(n, snippet);
-        if (out.length >= 10) break;
-      }
+      if (IX && IX.fresh()) {
+        if (found.q === q && found.version === IX.state().files + ':' + found.turn) hits = found.hits;
+        else if (found.asked !== q) { found.asked = q; IX.search(q).then(function (l) { if (found.asked !== q) return; found.asked = null; found.q = q; found.hits = l; found.version = IX.state().files + ':' + found.turn; refresh(); }).catch(function () { found.asked = null; }); }
+      } else { hits = []; FS.all().some(function (n) { var at = n && n.type === 'file' && typeof n.data === 'string' && n.data.slice(0, 5) !== 'data:' && !FS.isTrashed(n.path) ? n.data.toLowerCase().indexOf(q) : -1; return at !== -1 && hits.push({ id: n.id, at: at }) >= 10; }); }
+      (hits || []).forEach(function (hit) {
+        var node = out.length < 10 && FS.getById(hit.id); if (!node || FS.isTrashed(node.path)) return;
+        var snip = node.data.slice(Math.max(0, hit.at - 32), Math.max(0, hit.at - 32) + 140).replace(/\s+/g, ' ');
+        out.push({
+          id: 'content:' + node.path, group: 'App Content', type: 'content', title: node.path.split('/').pop(), subtitle: 'Text match in ' + node.path, description: '\u2026' + snip + '\u2026', icon: '\ud83d\udcdd', score: 68, preview: { path: node.path, snippet: snip },
+          action: function () { if (FS.openNode) FS.openNode(node.path); },
+          quickActions: [{ label: 'Open in Editor', fn: function () { if (FS.openNode) FS.openNode(node.path); } }, { label: 'Copy Path', fn: function () { copyToClipboard(node.path); } }]
+        });
+      });
     }
 
     // Browser history matches

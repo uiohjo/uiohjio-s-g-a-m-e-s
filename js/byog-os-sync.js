@@ -390,6 +390,11 @@
       return 'Account sync: your settings, Files and game shortcuts are saved to ' + user + '. Last synced ' + new Date(lastOk).toLocaleTimeString(window.BYOG_OS_KERNEL.time.locale(), { hour: 'numeric', minute: '2-digit' }) + '.';
     },
     now: function () { return run(); },
+    // What is synced, for Developer Tools. held: it belongs to another account that used this browser and is never sent.
+    items: function () {
+      var st = user && readState(user); if (!st) return Promise.resolve([]);
+      return local().then(function (L) { return Object.keys(L).map(function (id) { var l = L[id], s = st.items[id]; return { name: l.sc ? l.sc.name : l.kind === 'file' ? l.key : l.kind, kind: l.kind, rev: s ? s.rev : 0, held: !!s && s.rev < 0, same: !!s && s.rev > 0 && s.fp === l.fp }; }); });
+    },
     // Names of files and shortcuts here that the account does not have in this form: too big, not sent yet, or another account's.
     unsaved: function () {
       var st = user && readState(user);

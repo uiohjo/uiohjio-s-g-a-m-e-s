@@ -46,6 +46,9 @@
     news: { shelf: 'Learn', tags: ['headlines', 'reading'], description: 'Full stories, headlines and discussions from the publishers you choose, with topics, search and saved stories.', capabilities: ['web'], online: true, data: { prefs: ['news.'], storage: ['byog-os-news', 'byog-os-news-read'], note: 'your publishers and saved stories' } },
     people: { shelf: 'Work', tags: ['friends', 'files'], description: 'Your friends here: who is online, and sending files to each other. Nothing is shared until both agree.', capabilities: ['web', 'files'], required: ['web'], online: true, data: { prefs: ['people.'], storage: ['byog-os-people'], note: 'its settings; your friends stay' } },
     watch: { shelf: 'Media', tags: ['video', 'friends'], description: 'Plays a YouTube video for you and your friends at the same time. Anyone can pause or skip.', capabilities: ['web'], required: ['web'], online: true },
+    filecheck: { shelf: 'Tools', tags: ['files', 'security'], description: 'Tells whether files are still exactly as they were, makes checksums and finds copies.', capabilities: ['files'], required: ['files'], uses: [STORE, ['crypto', 'checksums']] },
+    monitor: { shelf: 'System', tags: ['performance', 'network'], description: 'Shows open programs, memory, storage, network requests and recorded problems.' },
+    devtools: { shelf: 'System', tags: ['developer', 'files'], description: 'For the curious: stored files, settings, programs, sync, events and a closed JavaScript console.', capabilities: ['files'] },
     settings: { shelf: 'System', tags: ['settings'], description: 'Every setting of the desktop and its programs.' },
     library: { shelf: 'System', tags: ['programs', 'permissions'], description: 'Finds and adds apps, and shows for every program what it does, what it may use and how to fix it.' },
     about: { shelf: 'System', tags: ['credits'], description: 'Credits, licenses and a short overview.' }

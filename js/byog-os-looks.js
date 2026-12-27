@@ -353,6 +353,6 @@
 
   OS.looks = Object.freeze({
     capture: capture, apply: apply, profiles: profiles, save: save, update: update, rename: rename, remove: remove, use: use, next: next, undo: undo,
-    state: state, exportPack: exportPack, readPack: readPack, offer: offer, settingsUI: settingsUI, quickUI: quickUI
+    state: state, clean: clean, exportPack: exportPack, readPack: readPack, offer: offer, settingsUI: settingsUI, quickUI: quickUI
   });
 })();

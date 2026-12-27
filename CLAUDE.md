@@ -5,7 +5,7 @@ Bring-your-own-game site plus a browser desktop. Static HTML/CSS/JS, no framewor
 - Primary branch: `BYOG`. GitHub Pages serves the live site (https://sueur.info/) from it, so **a push to BYOG is a production release**. Work on a feature branch; merge only with the owner's OK.
 - Approved scope: https://uiohjo-os-master-roadmap-and-ntei.pages.grok.bot/ (123 features, M3-M11). Expand a milestone's section to see its spec. It loads its content in an iframe, so use a real browser, not curl.
 - Order of authority: roadmap for future features, source code for what exists, README/DESIGN for intent (both predate M2-M6).
-- Status: M1-M10 and M8.5 (outside the roadmap: Browser as an actual browser) shipped. The browser server was never set up and further Browser work is dropped. M10.5 (outside the roadmap: Storefront, online apps, Weather, News, People) is in progress. After it: M11, the last milestone on the roadmap.
+- Status: M1-M10 and M8.5 (outside the roadmap: Browser as an actual browser) shipped. The browser server was never set up and further Browser work is dropped. M10.5 (outside the roadmap: Storefront, online apps, Weather, News, People) shipped. M11, the last milestone on the roadmap, is built (`v32`); sending crash reports to a server is not, it needs the owner's approval.
 - The live Worker is `byog-accounts` (api.sueur.info); its code equals `worker/src/index.js`, its settings differ from `worker/wrangler.toml`. How to update it: `worker/README.md`.
 
 ## Never break
@@ -60,6 +60,10 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 | `OS.shell` (commands for Terminal and scripts), Terminal, `OS.palette` (command palette) | `js/byog-os-shell.js`, `js/byog-os-terminal.js`, `css/byog-os-shell.css` |
 | `OS.archive` (.zip: make, browse, unpack) | `js/byog-os-archives.js`, `js/byog-zip.js` |
 | `OS.automation` (file scripts, macros, menu actions, batch queue) | `js/byog-os-automation.js` |
+| `OS.workspaces` (saved workspaces, desktop styles, layout files, automatic tiling) | `js/byog-os-workspaces.js`, `css/byog-os-power.css` |
+| `OS.crash` (the last 50 problems; loads early) | `js/byog-os-crash.js` |
+| `OS.index` (SHA-256 and text index in a worker), File Check | `js/byog-os-index.js` |
+| Developer Tools (id `devtools`), System Monitor (id `monitor`) | `js/byog-os-devtools.js` |
 | `OS.history`, file operations, `draft()` | `js/byog-os-files-ops.js` |
 
 - `js/byog-os.js`: boot, sign-in, shell, `notify()`, flyouts, theme application. `js/byog-os-apps.js`: VFS and built-in apps. `js/byog-os-win10.js`: observer-driven overlay (quick actions, lock screen, color icons).
@@ -128,6 +132,13 @@ Scripts load with `defer` in `index.html` order. Kernel services hang off `windo
 - Macros and menu actions sync and are untrusted: read them with `macros()`/`actions()`. A macro asks before its first run on a device and after any change; what was allowed (`automation.allowed`, `automation.folders`) never syncs or goes into a backup.
 - Browser has two engines. With a browser server (`browser-server/`, run by the owner on their own machine, no npm packages) a tab is a picture from a real Chromium; without one it is an iframe with sandbox `allow-scripts allow-forms`. The connection code (address and key) stays on the device in `byog-os-browser-server-v1`: never sync, log or report it.
 - Browser server: all of Chromium's traffic must go through `src/net.mjs` (blocks private addresses). `src/page.js` runs in every page in its own world; treat everything it sends as untrusted. Its messages arrive only while `Runtime.enable` is on. Changing a message means changing both sides, and the owner has to update the server.
+
+- Saved workspaces: a window tells what it shows with `app.where()`, the argument its `onArg` takes; files are kept as ids. Workspaces and desktop styles only use existing window and dock settings (`SHELL`). A new desktop style goes in `STYLES`, without a brand name.
+- `.layout.json` files are untrusted: only what `readLayout()` returns may be used.
+- The crash log takes out quoted text, paths and addresses before it keeps anything. Write error messages with names in quotes, or they end up in it.
+- The "file check" test measures frame time only when it does not run as a part (`1/3`): run `node tests/os.test.mjs 'file check'` alone after changing the index.
+- The index worker is made from the source text of `engine()` and `boss()`: they cannot use anything from outside themselves. Content goes over in pieces, or the screen stutters. In search use the index only while `OS.index.fresh()`.
+- The console in Developer Tools runs code only in its closed frame. Never run typed code in the page, and never give that frame a network or `allow-same-origin`.
 
 ## Adding a module
 
