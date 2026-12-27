@@ -1,0 +1,29 @@
+/* People and Watch together (js/byog-os-people.js, js/byog-os-watch.js) */
+body.byog-os .byog-os-people { height: 100%; box-sizing: border-box; overflow-y: auto; padding: 16px 20px 24px; color: var(--os-text); container-type: inline-size; }
+body.byog-os .byog-os-people-add { display: flex; gap: 8px; }
+body.byog-os .byog-os-people [hidden], body.byog-os .byog-os-watch [hidden] { display: none; }
+body.byog-os .byog-os-people-add .byog-os-input { flex: 1; min-width: 0; }
+body.byog-os .byog-os-people-h { margin: 20px 0 8px; font-size: 1rem; font-weight: 600; }
+body.byog-os .byog-os-people-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 4px; padding: 10px 12px; background: rgba(var(--os-ink), .055); }
+body.byog-os .byog-os-people-pic { position: relative; flex: 0 0 38px; height: 38px; display: grid; place-items: center; border-radius: 50%; background: var(--os-accent); color: var(--os-on-accent); font-weight: 600; }
+body.byog-os .byog-os-people-pic[data-state]::after { content: ""; position: absolute; right: -2px; bottom: -2px; width: 10px; height: 10px; box-sizing: content-box; border: 2px solid var(--os-win-bg, var(--os-panel)); border-radius: 50%; background: #8a8a8a; }
+body.byog-os .byog-os-people-pic[data-state="online"]::after { background: #2ea043; }
+body.byog-os .byog-os-people-pic[data-state="away"]::after { background: #f0a30a; }
+body.byog-os .byog-os-people-tx { flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; }
+body.byog-os .byog-os-people-tx > * { display: block; }
+body.byog-os .byog-os-people-tx > span { margin-top: 1px; font-size: .84rem; color: var(--os-muted); }
+body.byog-os .byog-os-people-do { display: flex; flex-wrap: wrap; gap: 6px; }
+body.byog-os :is(.byog-os-people, .byog-os-watch) .byog-os-btn { width: auto; min-height: 34px; margin: 0; padding: 0 14px; }
+body.byog-os .byog-os-people-send { margin: 14px 0; padding: 12px; border-left: 4px solid var(--os-accent); background: rgba(var(--os-ink), .08); }
+body.byog-os .byog-os-people-send > .byog-os-people-do { margin-top: 10px; }
+body.byog-os .byog-os-people > div > .byog-os-linkbtn { margin-top: 14px; }
+@container (max-width: 480px) { body.byog-os .byog-os-people-do { flex: 1 1 100%; } }
+
+body.byog-os .byog-os-watch { display: flex; flex-direction: column; height: 100%; color: var(--os-text); }
+body.byog-os .byog-os-watch-stage { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 16px; }
+body.byog-os .byog-os-watch-stage:has(iframe) { padding: 0; overflow: hidden; background: #000; }
+body.byog-os .byog-os-watch-stage iframe { display: block; width: 100%; height: 100%; border: 0; }
+body.byog-os .byog-os-watch-bar, body.byog-os .byog-os-watch-pick { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; }
+body.byog-os .byog-os-watch-pick { background: rgba(var(--os-ink), .08); }
+body.byog-os .byog-os-watch-who { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: .9rem; }
+body.byog-os .byog-os-watch-say { margin: 0; padding: 0 12px 10px; font-size: .86rem; color: var(--os-muted); }

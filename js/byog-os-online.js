@@ -121,7 +121,8 @@
     return id || list ? { id: id, list: list, at: at } : null;
   }
   function youtube(win, id) {
-    var s = shell(win, id, 'Paste a YouTube link', open);
+    var s = shell(win, id, 'Paste a YouTube link', open), party = btn('Watch together', null, function () { s.start(); R.open('watch', { video: party._v }); }); // js/byog-os-watch.js
+    party.hidden = true; s.bar.appendChild(party);
     function play(o) {
       if (location.protocol === 'file:') { s.fail(new Error('YouTube only plays on the website, not in the downloaded copy of Uiohjo OS.')); return; }
       s.show('https://www.youtube-nocookie.com/embed/' + (o.id || 'videoseries') + '?autoplay=1&playsinline=1&rel=0' + (o.list ? '&list=' + o.list : '') + (o.at ? '&start=' + o.at : ''), 'YouTube video');
@@ -129,7 +130,7 @@
     function open(v) {
       var o = ytParse(v);
       if (!o) { s.clear(); s.say('That isn\u2019t a YouTube link. Copy one with Share on YouTube, then paste it here.'); return; }
-      play(o);
+      play(o); party.hidden = !o.id || !OS.people || !!OS.people.why() || !R.get('watch'); party._v = v;
       var link = o.id ? 'https://www.youtube.com/watch?v=' + o.id : 'https://www.youtube.com/playlist?list=' + o.list;
       json(id, 'https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent(link)).then(function (d) { remember(id, link, str(d.title), str(d.author_name)); }, function () {});
     }

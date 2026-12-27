@@ -28,7 +28,13 @@
  *   POST /desktop/put  {kind, key, data?, deleted?, baseRev, force?} -> 200 {item} | 409 {conflict:true, item} when baseRev is stale
  *     Files and shortcut games over ~1.9 MB are stored in the R2 bucket bound as DESKTOP_FILES (up to 90 MB each, 1 GB per account).
  *     Desktop sync (settings, icon positions, Files and game shortcuts). kind is "settings", "file" or "shortcut".
- * The /saves, /shelf and /desktop endpoints need a signed-in session (cookie or Bearer).
+ *   POST /people/sync   {active, hidden, doing} -> 200 {friends, asked, asking, blocked, inbox, outbox, invites}
+ *   POST /people/friend {name, do: add|remove|block|unblock} -> 200 {ok, friends?}   (add also accepts a request)
+ *   POST /people/send   {to, name, size} -> 200 {id}, then POST /people/upload?id= with the file's bytes -> 200 {ok}
+ *   POST /people/take   {id}            -> 200 the file's bytes; POST /people/done {id, kept} then removes it from the server
+ *   POST /people/room   {do: start|invite|join|sync|set|leave, ...} -> 200 {room}
+ *     These need the tables in schema-people.sql and, for files, the R2 bucket. Only accepted friends see or reach each other.
+ * The /saves, /shelf, /desktop and /people endpoints need a signed-in session (cookie or Bearer).
  *
  * Passwords: PBKDF2-SHA256 via Web Crypto, 100,000 iterations (the Workers
  * maximum), 16-byte random salt per user. Only the hash is stored.
@@ -379,6 +385,7 @@ async function deleteAccount(request, env) {
   // Desktop sync rows; tolerate the table not existing yet if this Worker runs before its migration.
   try { await env.DB.prepare('DELETE FROM desktop_items WHERE user_id = ?').bind(s.uid).run(); } catch (e) {}
   try { await env.DB.prepare('DELETE FROM recovery_codes WHERE user_id = ?').bind(s.uid).run(); } catch (e) {}
+  try { await dropTransfers(env, 'from_id = ?1 OR to_id = ?1', s.uid); } catch (e) {}
   // Large desktop files and shortcut games kept in R2 (binding DESKTOP_FILES).
   if (env.DESKTOP_FILES) { try { await deskR2DeletePrefix(env, s.uid); } catch (e) {} }
   await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(s.uid).run();
@@ -400,6 +407,7 @@ async function logout(request, env) {
 
 async function me(request, env) {
   const features = await hasDevices(env) ? ['devices', 'recovery'] : [];
+  if (await hasPeople(env)) features.push('people');
   const s = await currentSession(request, env);
   if (!s) return json(request, env, 200, { user: null, features });
   return json(request, env, 200, { user: { username: s.username, createdAt: Number(s.created) }, features });
@@ -784,6 +792,206 @@ async function putDesktop(request, env) {
   return json(request, env, 200, { item: { kind: body.kind, key: body.key, rev, updatedAt: at, deleted, size: deleted ? 0 : data.length } });
 }
 
+// ---------- People: friends, who is online, files for a friend, watching together ----------
+const MAX_FRIENDS = 100, MAX_ASKING = 30, ASKS_PER_HOUR = 30;
+const ONLINE_FOR = 150;                   // seconds after the last sign of life; a tab in the background checks in once a minute
+const AWAY_AFTER = 90;                    // seconds since the last check-in that said the person is there
+const PRESENCE_EVERY = 45;                // presence that did not change is written at most this often (seconds)
+const SEND_MAX = 64 * 1024 * 1024, SEND_WAITING = 200 * 1024 * 1024, SEND_MAX_FILES = 50; // per file, and waiting for one person
+const SEND_DAYS = 7;
+const ROOM_HOST_GONE = 150, ROOM_IN = 40, ROOM_HOURS = 12;
+const ID_RE = /^[A-Za-z0-9_-]{22}$/;
+const newId = () => b64url(crypto.getRandomValues(new Uint8Array(16)));
+
+const peopleDbs = new WeakSet();
+async function hasPeople(env) {
+  if (peopleDbs.has(env.DB)) return true;
+  try { for (const t of ['friends', 'presence', 'transfers', 'rooms']) await env.DB.prepare('SELECT 1 FROM ' + t + ' LIMIT 1').first(); } catch (e) { return false; }
+  peopleDbs.add(env.DB);
+  return true;
+}
+// The signed-in person and the request's JSON, or the answer that refuses it.
+async function person(request, env) {
+  if (!await hasPeople(env)) return { no: notReady(request, env) };
+  const s = await currentSession(request, env);
+  if (!s) return { no: notSignedIn(request, env) };
+  const body = await readJsonObject(request);
+  if (!body) return { no: json(request, env, 400, { error: 'Send JSON.' }) };
+  return { s, body };
+}
+async function userNamed(env, name) {
+  return typeof name === 'string' && USERNAME_RE.test(name) ? await env.DB.prepare('SELECT id, username FROM users WHERE username_lower = ?').bind(name.toLowerCase()).first() : null;
+}
+async function areFriends(env, a, b) {
+  return !!await env.DB.prepare("SELECT 1 FROM friends WHERE user_id = ? AND other_id = ? AND state = 'friends'").bind(a, b).first();
+}
+// Removes files between or of people: the rows first, so nobody can start to fetch one that is going.
+async function dropTransfers(env, where, ...args) {
+  const rows = (await env.DB.prepare('SELECT id FROM transfers WHERE ' + where).bind(...args).all()).results || [];
+  if (!rows.length) return;
+  await env.DB.prepare('DELETE FROM transfers WHERE ' + where).bind(...args).run();
+  await Promise.all(rows.map((r) => deskR2Delete(env, 't/' + r.id)));
+}
+let sweptAt = 0;
+async function sweep(env) { // now and then: old files, uploads that never finished, old rooms
+  if (now() - sweptAt < 3600) return;
+  sweptAt = now();
+  await dropTransfers(env, "id IN (SELECT id FROM transfers WHERE created_at < ?1 OR (state = 'new' AND created_at < ?2) LIMIT 40)", now() - SEND_DAYS * 86400, now() - 3600);
+  await env.DB.prepare('DELETE FROM rooms WHERE created_at < ?').bind(now() - ROOM_HOURS * 3600).run();
+}
+
+async function syncPeople(request, env) {
+  const { no, s, body } = await person(request, env);
+  if (no) return no;
+  const t = now(), hidden = body.hidden === true ? 1 : 0, active = body.active === true;
+  await sweep(env);
+  const old = await env.DB.prepare('SELECT seen_at, active_at, hidden, doing FROM presence WHERE user_id = ?').bind(s.uid).first();
+  // Only the device in use says what is being played; another one that lies idle leaves it alone while the first is in use.
+  const doing = active ? cleanName(typeof body.doing === 'string' ? body.doing : '', 80) || '' : old && t - Number(old.active_at) < AWAY_AFTER ? old.doing : '';
+  if (!old || t - Number(old.seen_at) >= PRESENCE_EVERY || Number(old.hidden) !== hidden || old.doing !== doing || (active && t - Number(old.active_at) >= PRESENCE_EVERY)) {
+    await env.DB.prepare('INSERT INTO presence (user_id, seen_at, active_at, hidden, doing) VALUES (?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET seen_at = excluded.seen_at, active_at = MAX(active_at, excluded.active_at), hidden = excluded.hidden, doing = excluded.doing')
+      .bind(s.uid, t, active ? t : 0, hidden, doing).run();
+  }
+  const rows = async (sql, ...a) => (await env.DB.prepare(sql).bind(...a).all()).results || [];
+  const mine = await rows('SELECT f.state AS state, u.username AS name, p.seen_at AS seen, p.active_at AS active, p.hidden AS hidden, p.doing AS doing FROM friends f JOIN users u ON u.id = f.other_id LEFT JOIN presence p ON p.user_id = f.other_id WHERE f.user_id = ? ORDER BY u.username_lower', s.uid);
+  const asked = await rows("SELECT u.username AS name FROM friends f JOIN users u ON u.id = f.user_id WHERE f.other_id = ?1 AND f.state = 'asked' AND NOT EXISTS (SELECT 1 FROM friends b WHERE b.user_id = ?1 AND b.other_id = f.user_id) ORDER BY f.created_at DESC LIMIT 50", s.uid);
+  const files = await rows("SELECT t.id AS id, t.name AS name, t.size AS size, t.state AS state, t.created_at AS at, t.from_id = ?1 AS out, u.username AS who FROM transfers t JOIN users u ON u.id = CASE WHEN t.from_id = ?1 THEN t.to_id ELSE t.from_id END WHERE (t.to_id = ?1 AND t.state = 'waiting') OR (t.from_id = ?1 AND t.state <> 'new') ORDER BY t.created_at DESC LIMIT 100", s.uid);
+  const rooms = await rows("SELECT r.id AS id, r.title AS title, r.video AS video, r.invited AS invited, u.username AS host FROM rooms r JOIN friends f ON f.user_id = ?1 AND f.other_id = r.host_id AND f.state = 'friends' JOIN users u ON u.id = r.host_id JOIN presence p ON p.user_id = r.host_id AND p.room_id = r.id AND p.room_at > ?2", s.uid, t - ROOM_HOST_GONE);
+  const named = (state) => mine.filter((f) => f.state === state).map((f) => f.name);
+  const file = (f) => ({ id: f.id, name: f.name, size: Number(f.size), at: Number(f.at), who: f.who, state: f.state });
+  return json(request, env, 200, {
+    friends: mine.filter((f) => f.state === 'friends').map((f) => {
+      const on = !Number(f.hidden) && t - Number(f.seen || 0) < ONLINE_FOR;
+      return { name: f.name, state: !on ? 'offline' : t - Number(f.active) < AWAY_AFTER ? 'online' : 'away', doing: on ? f.doing : '' };
+    }),
+    asked: asked.map((f) => f.name), asking: named('asked'), blocked: named('blocked'),
+    inbox: files.filter((f) => !Number(f.out)).map(file), outbox: files.filter((f) => Number(f.out)).map(file),
+    invites: rooms.filter((r) => JSON.parse(r.invited).includes(Number(s.uid))).map((r) => ({ id: r.id, title: r.title, video: r.video, host: r.host })),
+  });
+}
+
+async function friend(request, env) {
+  const { no, s, body } = await person(request, env);
+  if (no) return no;
+  const u = await userNamed(env, body.name);
+  if (!u) return json(request, env, 404, { error: 'Nobody here has that username.' });
+  const me = Number(s.uid), other = Number(u.id), t = now();
+  if (other === me) return json(request, env, 400, { error: 'That is you.' });
+  const get = async (a, b) => ((await env.DB.prepare('SELECT state FROM friends WHERE user_id = ? AND other_id = ?').bind(a, b).first()) || {}).state;
+  const put = (a, b, state) => env.DB.prepare('INSERT INTO friends (user_id, other_id, state, created_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id, other_id) DO UPDATE SET state = excluded.state').bind(a, b, state, t);
+  const drop = (a, b) => env.DB.prepare("DELETE FROM friends WHERE user_id = ? AND other_id = ? AND state <> 'blocked'").bind(a, b);
+  const mine = await get(me, other), theirs = await get(other, me);
+  if (body.do === 'add') {
+    if (mine === 'friends') return json(request, env, 200, { ok: true, friends: true, name: u.username });
+    const n = await env.DB.prepare("SELECT COALESCE(SUM(state = 'friends'), 0) AS friends, COALESCE(SUM(state = 'asked'), 0) AS asking FROM friends WHERE user_id = ?").bind(me).first();
+    if (Number(n.friends) >= MAX_FRIENDS) return json(request, env, 409, { error: 'You have ' + MAX_FRIENDS + ' friends here already, which is the limit.' });
+    if (theirs === 'asked') { await env.DB.batch([put(me, other, 'friends'), put(other, me, 'friends')]); return json(request, env, 200, { ok: true, friends: true, name: u.username }); }
+    if (Number(n.asking) >= MAX_ASKING || await countSince(env, 'friend:' + me, t - 3600) >= ASKS_PER_HOUR) return json(request, env, 429, { error: 'That is a lot of requests. Wait for some answers first.' });
+    await record(env, 'friend:' + me);
+    await put(me, other, 'asked').run(); // someone who blocked this person gets no request; the answer does not tell
+    return json(request, env, 200, { ok: true, friends: false, name: u.username });
+  }
+  if (body.do === 'unblock') { await env.DB.prepare("DELETE FROM friends WHERE user_id = ? AND other_id = ? AND state = 'blocked'").bind(me, other).run(); return json(request, env, 200, { ok: true }); }
+  if (body.do !== 'remove' && body.do !== 'block') return json(request, env, 400, { error: 'Unknown action.' });
+  await env.DB.batch([drop(me, other), drop(other, me)].concat(body.do === 'block' ? [put(me, other, 'blocked')] : []));
+  await dropTransfers(env, '(from_id = ?1 AND to_id = ?2) OR (from_id = ?2 AND to_id = ?1)', me, other);
+  return json(request, env, 200, { ok: true });
+}
+
+async function sendFile(request, env) {
+  const { no, s, body } = await person(request, env);
+  if (no) return no;
+  if (!env.DESKTOP_FILES) return json(request, env, 503, { error: 'Files can\u2019t be sent right now.' });
+  const u = await userNamed(env, body.to), size = body.size;
+  if (!u || !await areFriends(env, s.uid, u.id)) return json(request, env, 403, { error: 'You can only send files to friends.' });
+  const name = String(cleanName(typeof body.name === 'string' ? body.name : '', 150) || '').replace(/[\\/:*?"<>|\u0000-\u001f\u007f\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, '_').replace(/^[.\s]+/, '');
+  if (!name || !Number.isInteger(size) || size < 1) return json(request, env, 400, { error: 'This file can\u2019t be sent.' });
+  if (size > SEND_MAX) return json(request, env, 413, { error: 'Files can be up to 64 MB.' });
+  const w = await env.DB.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(size), 0) AS bytes FROM transfers WHERE to_id = ? AND state IN ('new', 'waiting')").bind(u.id).first();
+  if (Number(w.n) >= SEND_MAX_FILES || Number(w.bytes) + size > SEND_WAITING) return json(request, env, 409, { error: 'Too much is waiting for ' + u.username + ' already. They have to accept or decline some first.' });
+  const id = newId();
+  await env.DB.prepare("INSERT INTO transfers (id, from_id, to_id, name, size, state, created_at) VALUES (?, ?, ?, ?, ?, 'new', ?)").bind(id, s.uid, u.id, name, size, now()).run();
+  return json(request, env, 200, { id });
+}
+async function uploadFile(request, env, id) {
+  if (!await hasPeople(env) || !env.DESKTOP_FILES) return notReady(request, env);
+  const s = await currentSession(request, env);
+  if (!s) return notSignedIn(request, env);
+  const row = ID_RE.test(id || '') ? await env.DB.prepare("SELECT id, to_id, size FROM transfers WHERE id = ? AND from_id = ? AND state = 'new'").bind(id, s.uid).first() : null;
+  if (!row) return json(request, env, 404, { error: 'Not found.' });
+  // The bytes go straight to R2: never held in memory, and never more than was announced.
+  if (Number(request.headers.get('Content-Length')) !== Number(row.size) || !request.body) return json(request, env, 400, { error: 'The file is not the size it said.' });
+  const key = 't/' + id;
+  let put = null;
+  try { put = await env.DESKTOP_FILES.put(key, request.body, { httpMetadata: { contentType: 'application/octet-stream' } }); } catch (e) { console.error('send failed', e); }
+  // It may have been cancelled, or the friendship ended, while it was uploading.
+  const ok = put && Number(put.size) === Number(row.size) && await areFriends(env, s.uid, row.to_id) && (await env.DB.prepare("UPDATE transfers SET state = 'waiting', created_at = ? WHERE id = ? AND state = 'new'").bind(now(), id).run()).meta.changes;
+  if (ok) return json(request, env, 200, { ok: true });
+  await dropTransfers(env, 'id = ?', id);
+  await deskR2Delete(env, key);
+  return json(request, env, 502, { error: 'The file did not arrive whole. Try again.' });
+}
+async function takeFile(request, env) {
+  const { no, s, body } = await person(request, env);
+  if (no) return no;
+  const row = await env.DB.prepare("SELECT id, size FROM transfers WHERE id = ? AND to_id = ? AND state = 'waiting'").bind(String(body.id || ''), s.uid).first();
+  const obj = row && env.DESKTOP_FILES ? await env.DESKTOP_FILES.get('t/' + row.id) : null;
+  if (!obj) return json(request, env, 404, { error: 'This file is no longer there.' });
+  return new Response(obj.body, { status: 200, headers: Object.assign({ 'Content-Type': 'application/octet-stream', 'Content-Length': String(row.size), 'Content-Disposition': 'attachment', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }, corsHeaders(request, env)) });
+}
+// The person who gets a file accepted or declined it; the one who sent it may take it back, or clear it from the list.
+async function doneFile(request, env) {
+  const { no, s, body } = await person(request, env);
+  if (no) return no;
+  const id = String(body.id || '');
+  const got = await env.DB.prepare("UPDATE transfers SET state = ? WHERE id = ? AND to_id = ? AND state = 'waiting'").bind(body.kept === true ? 'taken' : 'declined', id, s.uid).run();
+  if (got.meta.changes) await deskR2Delete(env, 't/' + id);
+  else await dropTransfers(env, 'id = ? AND from_id = ?', id, s.uid);
+  return json(request, env, 200, { ok: true });
+}
+
+async function watchRoom(request, env) {
+  const { no, s, body } = await person(request, env);
+  if (no) return no;
+  const me = Number(s.uid), t = now(), DO = body.do;
+  const enter = (id) => env.DB.prepare('INSERT INTO presence (user_id, seen_at, active_at, room_id, room_at) VALUES (?1, ?2, 0, ?3, ?2) ON CONFLICT(user_id) DO UPDATE SET room_id = excluded.room_id, room_at = excluded.room_at').bind(me, id ? t : 0, id).run();
+  const video = typeof body.video === 'string' && /^[\w-]{11}$/.test(body.video) ? body.video : '';
+  const position = Number.isFinite(body.position) ? Math.min(Math.max(body.position, 0), 360000) : 0;
+  let id = String(body.id || '');
+  if (DO === 'start') {
+    if (!video) return json(request, env, 400, { error: 'That isn\u2019t a YouTube video.' });
+    id = newId();
+    await env.DB.batch([env.DB.prepare('DELETE FROM rooms WHERE host_id = ?').bind(me),
+      env.DB.prepare('INSERT INTO rooms (id, host_id, video, title, playing, position, set_at, created_at) VALUES (?, ?, ?, ?, 0, ?, ?, ?)').bind(id, me, video, cleanName(typeof body.title === 'string' ? body.title : '', 160) || '', position, nowMs(), t)]);
+    await enter(id);
+  }
+  const r = await env.DB.prepare('SELECT r.*, u.username AS host, p.room_id AS host_room, p.room_at AS host_at FROM rooms r JOIN users u ON u.id = r.host_id LEFT JOIN presence p ON p.user_id = r.host_id WHERE r.id = ?').bind(id).first();
+  const mine = r && Number(r.host_id) === me;
+  // The room lasts as long as its host is in it. Someone invited must still be the host's friend.
+  if (!r || (!mine && (r.host_room !== id || t - Number(r.host_at) > ROOM_HOST_GONE || !JSON.parse(r.invited).includes(me) || !await areFriends(env, r.host_id, me)))) {
+    return json(request, env, 404, { error: 'This has ended.' });
+  }
+  if (DO === 'leave') {
+    await env.DB.prepare('UPDATE presence SET room_id = NULL, room_at = 0 WHERE user_id = ? AND room_id = ?').bind(me, id).run();
+    if (mine) await env.DB.prepare('DELETE FROM rooms WHERE id = ?').bind(id).run();
+    return json(request, env, 200, { ok: true });
+  }
+  if (DO === 'invite') {
+    if (!mine) return json(request, env, 403, { error: 'Only the person who started it can invite.' });
+    const list = new Set(JSON.parse(r.invited));
+    for (const name of (Array.isArray(body.names) ? body.names : []).slice(0, 20)) { const u = await userNamed(env, name); if (u && await areFriends(env, me, u.id)) list.add(Number(u.id)); }
+    await env.DB.prepare('UPDATE rooms SET invited = ? WHERE id = ?').bind(JSON.stringify([...list].slice(0, 50)), id).run();
+  } else if (DO === 'set') { // anyone in the room may play, pause, skip or change the video; a change made on an old state is refused
+    const done = await env.DB.prepare('UPDATE rooms SET video = ?, title = ?, playing = ?, position = ?, set_at = ?, rev = rev + 1 WHERE id = ? AND rev = ?')
+      .bind(video || r.video, video && video !== r.video ? cleanName(typeof body.title === 'string' ? body.title : '', 160) || '' : r.title, body.playing === true ? 1 : 0, position, nowMs(), id, Number.isInteger(body.rev) ? body.rev : -1).run();
+    if (done.meta.changes) Object.assign(r, await env.DB.prepare('SELECT video, title, playing, position, set_at, rev FROM rooms WHERE id = ?').bind(id).first());
+  } else if (!['start', 'join', 'sync'].includes(DO)) return json(request, env, 400, { error: 'Unknown action.' });
+  const in_ = await env.DB.prepare('SELECT room_id, room_at FROM presence WHERE user_id = ?').bind(me).first();
+  if (!in_ || in_.room_id !== id || t - Number(in_.room_at) >= 15) await enter(id);
+  const people = (await env.DB.prepare('SELECT u.username AS name FROM presence p JOIN users u ON u.id = p.user_id WHERE p.room_id = ? AND p.room_at > ? ORDER BY u.username_lower').bind(id, t - ROOM_IN).all()).results || [];
+  return json(request, env, 200, { room: { id, host: r.host, mine: !!mine, video: r.video, title: r.title, playing: !!Number(r.playing), position: Number(r.position), at: Number(r.set_at), now: nowMs(), rev: Number(r.rev), people: people.map((p) => p.name) } });
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -812,6 +1020,7 @@ export default {
         // CSRF / sandboxed-game guard: POSTs must come from an allowed site origin with JSON.
         const origin = request.headers.get('Origin');
         if (!origin || !allowedOrigins(env).includes(origin)) return json(request, env, 403, { error: 'Origin not allowed.' });
+        if (path === '/people/upload') return await uploadFile(request, env, url.searchParams.get('id')); // the only one that takes bytes
         if (!(request.headers.get('Content-Type') || '').toLowerCase().startsWith('application/json')) {
           return json(request, env, 415, { error: 'Send JSON.' });
         }
@@ -831,6 +1040,12 @@ export default {
         if (path === '/shelf/remove') return await removeShelfGame(request, env);
         if (path === '/desktop/get') return await getDesktop(request, env);
         if (path === '/desktop/put') return await putDesktop(request, env);
+        if (path === '/people/sync') return await syncPeople(request, env);
+        if (path === '/people/friend') return await friend(request, env);
+        if (path === '/people/send') return await sendFile(request, env);
+        if (path === '/people/take') return await takeFile(request, env);
+        if (path === '/people/done') return await doneFile(request, env);
+        if (path === '/people/room') return await watchRoom(request, env);
       }
       return json(request, env, 404, { error: 'Not found.' });
     } catch (e) {

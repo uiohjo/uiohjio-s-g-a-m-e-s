@@ -52,8 +52,9 @@ async function device(options = DESKTOP, api = null) {
     if (!api || !q.url().startsWith(API)) return route.abort();
     const headers = new Headers({ Origin: SITE, 'CF-Connecting-IP': '127.0.0.1', 'User-Agent': q.headers()['user-agent'] || '' });
     if (q.headers()['content-type']) headers.set('Content-Type', q.headers()['content-type']);
+    if (q.postDataBuffer()) headers.set('Content-Length', String(q.postDataBuffer().length));
     if (cookie) headers.set('Cookie', cookie);
-    const out = await worker.fetch(new Request(q.url(), { method: q.method(), headers, body: q.postData() || undefined }), api);
+    const out = await worker.fetch(new Request(q.url(), { method: q.method(), headers, body: q.postDataBuffer() || undefined }), api);
     const set = out.headers.get('Set-Cookie');
     if (set) cookie = set.split(';')[0];
     const h = Object.fromEntries(out.headers);
@@ -65,6 +66,23 @@ async function device(options = DESKTOP, api = null) {
   return { ctx, page, errors };
 }
 const ready = (page) => page.waitForFunction(() => document.body.classList.contains('byog-os-desk') && window.BYOG_OS_KERNEL.launcher.getBadge && document.getElementById('byog-os-bell') && document.querySelector('.byog-os-svg[data-w10i]'));
+// Someone signed in, with People open. A stand-in for YouTube's player answers the messages the real one does.
+const TUBE = `<body>player<script>const S = window.S = { state: -1, t: +(new URLSearchParams(location.search).get('start') || 0), at: 0, on: false };
+const now = window.now = () => S.t + (S.state === 1 ? (Date.now() - S.at) / 1000 : 0), tell = (event, info) => S.on && parent.postMessage(JSON.stringify({ event, info, id: 'x' }), new URLSearchParams(location.search).get('origin'));
+const go = (state, t) => { S.t = t === undefined ? now() : t; S.at = Date.now(); S.state = state; tell('infoDelivery', { playerState: state, currentTime: S.t }); };
+window.person = (what, t) => what === 'play' ? go(1) : what === 'pause' ? go(2) : (go(3, t), setTimeout(() => go(1), 150));
+addEventListener('message', (e) => { const d = JSON.parse(e.data); if (d.event === 'listening' && !S.on) { S.on = true; tell('initialDelivery', { playerState: S.state, currentTime: S.t }); tell('onReady', null); }
+  if (d.event === 'command') { if (d.func === 'playVideo') go(1); if (d.func === 'pauseVideo') go(2); if (d.func === 'seekTo') go(S.state === 1 ? 1 : 2, d.args[0]); } });
+setInterval(() => S.state === 1 && tell('infoDelivery', { currentTime: now() }), 250);<\/script>`;
+async function person(username, api, options = DESKTOP) {
+  const d = await device(options, api);
+  await d.ctx.route('https://www.youtube-nocookie.com/**', (r) => r.fulfill({ contentType: 'text/html', body: TUBE }));
+  await desktop(d.page); assert.ok(await d.page.evaluate((u) => window.BYOGAccounts.request('/signup', 'POST', { username: u, password: 'password-1' }).then((r) => r.ok), username));
+  await desktop(d.page); await openApp(d.page, 'people'); await d.page.waitForSelector('#byog-os-win-people .byog-os-people'); return d;
+}
+const look = async (d) => { await d.page.evaluate(() => window.BYOG_OS_KERNEL.people.check()); };
+const told = (d, title) => d.page.evaluate((t) => window.BYOG_OS_KERNEL.notify.list().filter((n) => n.title === t).length, title);
+async function until(fn, text, ms = 14000) { const end = Date.now() + ms; for (;;) { if (await fn()) return; assert.ok(Date.now() < end, text); await new Promise((r) => setTimeout(r, 200)); } }
 // Opens the desktop as a resumed session, so boot and sign-in are skipped. `seed` fills localStorage first.
 async function desktop(page, url = SITE + '/', seed = {}) {
   await page.goto(url, { waitUntil: 'domcontentloaded' });
@@ -3016,6 +3034,70 @@ const tests = {
     assert.ok(!(await p2.evaluate((u) => window.BYOGAccounts.request('/recover', 'POST', { username: 'finn', code: u, newPassword: 'password-3' }).then((r) => r.ok), codes[4])), 'the old set is gone');
     assert.deepEqual([a.errors, b.errors], [[], []]);
     await a.ctx.close(); await b.ctx.close();
+  },
+  async 'people: friends, who is online, and a file from one desktop to another'() {
+    const api = makeApi(), a = await person('Ann', api), b = await person('bob', api), P = '#byog-os-win-people ';
+    await a.page.fill(P + 'form input', 'nobody'); await a.page.press(P + 'form input', 'Enter'); await a.page.waitForSelector(P + '[role=status]:has-text("Nobody here")');
+    await a.page.fill(P + 'form input', 'BOB'); await a.page.press(P + 'form input', 'Enter'); await a.page.waitForSelector(P + '.byog-os-people-row:has-text("Has not answered yet")');
+    await look(b); assert.ok(await told(b, 'Ann wants to be friends')); await b.page.click(P + '[aria-label="Accept: Ann"]');
+    await b.page.waitForSelector(P + '.byog-os-people-row:has-text("Ann") [data-state="online"]');
+    await look(a); await a.page.waitForSelector(P + '.byog-os-people-row:has-text("bob") [data-state="online"]');
+    assert.equal(await told(a, 'bob is online'), 0, 'not on the first look');
+    // Appearing offline, and coming back
+    await b.page.evaluate(() => window.BYOG_OS_KERNEL.prefs.set('people.hidden', true)); await b.page.waitForSelector(P + ':text("You appear offline")');
+    await b.page.evaluate(() => window.BYOG_OS_KERNEL.people.check()); await look(a); await a.page.waitForSelector(P + '[data-state="offline"]');
+    await b.page.evaluate(() => window.BYOG_OS_KERNEL.prefs.set('people.hidden', false)); await b.page.waitForTimeout(200); await look(b); await look(a); assert.equal(await told(a, 'bob is online'), 1);
+    // From the menu of a file
+    const names = await a.page.evaluate(async () => {
+      const F = window.__byogOSFS, OS = window.BYOG_OS_KERNEL; await F.create('/Documents/note.txt', 'h\u00e9llo \u2603', 'text/plain'); await F.create('/Documents/page.html', '<script>window.hacked=1<' + '/script>', 'text/html');
+      const m = OS.automation.actionsFor([F.get('/Documents/note.txt')]).filter((x) => /Send to a friend/.test(x.label)); if (OS.people.sendable([F.get('/Documents')]).length) return 'a folder'; m[0].fn(); return m.length;
+    });
+    assert.equal(names, 1); await a.page.click(P + '.byog-os-people-send button:has-text("bob")'); await a.page.waitForSelector(P + '.byog-os-people-row:has-text("Waiting for an answer")');
+    await look(b); assert.equal(await told(b, 'Ann sent you a file'), 1); await b.page.click(P + '[aria-label="Accept: note.txt"]');
+    await b.page.waitForFunction(() => window.__byogOSFS.exists('/Downloads/note.txt')); assert.equal(await b.page.evaluate(() => window.__byogOSFS.get('/Downloads/note.txt').data), 'h\u00e9llo \u2603');
+    await b.page.waitForSelector(P + '[aria-label="Accept: note.txt"]', { state: 'detached' }); assert.equal(api.DESKTOP_FILES.map.size, 0, 'left on the server');
+    await look(a); assert.equal(await told(a, 'bob got your file'), 1);
+    // Bytes stay bytes, and a disguised program is asked about; no means no
+    await a.page.click(P + '[aria-label="Send a file: bob"]'); const [up] = await Promise.all([a.page.waitForEvent('filechooser'), a.page.click('.byog-os-dlg [data-choice="dev"]')]);
+    await up.setFiles([{ name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 78, 71, 0, 255, 254, 10]) }, { name: 'photo.jpg.exe', mimeType: 'application/octet-stream', buffer: Buffer.from('MZ') }]);
+    await a.page.waitForFunction(() => document.querySelectorAll('#byog-os-win-people .byog-os-people-row').length >= 4); await look(b);
+    await b.page.click(P + '[aria-label="Accept: photo.png"]'); await b.page.waitForFunction(() => window.__byogOSFS.exists('/Downloads/photo.png'));
+    assert.deepEqual(await b.page.evaluate(() => [...window.BYOG_OS_KERNEL.archive.bytesOf(window.__byogOSFS.get('/Downloads/photo.png'))]), [137, 80, 78, 71, 0, 255, 254, 10]);
+    await b.page.click(P + '[aria-label="Accept: photo.jpg.exe"]'); await b.page.waitForSelector('.byog-os-dlg'); await b.page.click('.byog-os-dlg [data-choice="skip"], .byog-os-dlg [data-choice="cancel"], .byog-os-dlg [data-choice="no"]');
+    await b.page.waitForSelector(P + '[aria-label="Accept: photo.jpg.exe"]', { state: 'detached' }); assert.ok(!(await b.page.evaluate(() => window.__byogOSFS.exists('/Downloads/photo.jpg.exe')))); assert.equal(api.DESKTOP_FILES.map.size, 0);
+    // Nothing is told twice after a reload; blocking ends it for both
+    const n = await told(b, 'Ann sent you a file'); await desktop(b.page); await openApp(b.page, 'people'); await b.page.waitForSelector(P + '[data-state="online"]'); assert.ok(await told(b, 'Ann sent you a file') <= n);
+    await b.page.click(P + '[aria-label="More: Ann"]'); await b.page.click('.byog-os-dlg [data-choice="block"]'); await b.page.waitForSelector(P + '[aria-label="Unblock: Ann"]');
+    await look(a); await a.page.waitForSelector(P + ':text("Nobody yet")');
+    await a.page.evaluate(() => window.BYOGAccounts.request('/logout', 'POST', {})); await desktop(a.page); await openApp(a.page, 'people'); await a.page.waitForSelector(P + ':text("Sign in to your account")'); assert.ok(!(await a.page.isVisible(P + 'form')));
+    assert.deepEqual([a.errors, b.errors], [[], []]); await a.ctx.close(); await b.ctx.close();
+  },
+  async 'people: a server without it, and no permission'() {
+    const old = await person('hal', makeApi({ people: false })), P = '#byog-os-win-people ';
+    await old.page.waitForSelector(P + ':text("offer this yet")'); assert.ok(!(await old.page.isVisible(P + 'form')));
+    const d = await person('ivy', makeApi(), { viewport: { width: 390, height: 780 }, hasTouch: true }); await d.page.waitForSelector(P + ':text("Nobody yet")');
+    assert.ok(await d.page.evaluate(() => { const e = document.querySelector('.byog-os-people'); return e.scrollWidth <= e.clientWidth; }), 'too wide on a phone');
+    await d.page.evaluate(() => window.BYOG_OS_KERNEL.grants.set('people', 'files', false)); assert.ok(await d.page.isVisible(P + 'form'));
+    assert.deepEqual([old.errors, d.errors], [[], []]); await old.ctx.close(); await d.ctx.close();
+  },
+  async 'watch together: play, pause and skipping reach the other desktop'() {
+    const api = makeApi(), a = await person('Ann', api), b = await person('bob', api), W = '#byog-os-win-watch ', P = '#byog-os-win-people ';
+    for (const [d, n] of [[a, 'bob'], [b, 'Ann']]) await d.page.evaluate((name) => window.BYOG_OS_KERNEL.people.call('friend', { name, do: 'add' }), n);
+    await look(a); await look(b); await a.page.click(P + '[aria-label="Watch together: bob"]');
+    await a.page.fill(W + 'form input', 'not a link'); await a.page.press(W + 'form input', 'Enter'); await a.page.waitForSelector(W + '[role=status]:has-text("isn\u2019t the link")');
+    await a.page.fill(W + 'form input', 'https://youtu.be/aaaaaaaaaaa?t=30'); await a.page.press(W + 'form input', 'Enter'); await a.page.waitForSelector(W + '[role=status]:has-text("bob was asked")');
+    await look(b); assert.equal(await told(b, 'Ann wants to watch with you'), 1); await b.page.click(P + '[aria-label="Join: Ann"]'); await b.page.waitForSelector(W + '.byog-os-watch-who:has-text("Ann, bob")');
+    const tube = async (d) => { const f = await (await d.page.waitForSelector(W + 'iframe')).contentFrame(); await f.waitForFunction(() => window.S); return f; };
+    const at = async (d) => (await tube(d)).evaluate(() => [window.S.state, window.now()]);
+    const both = async (state, from, to, text) => { for (const d of [a, b]) await until(async () => { const [s, t] = await at(d); return s === state && t >= from && t <= to; }, text + ' ' + JSON.stringify(await at(d))); };
+    await (await tube(a)).evaluate(() => window.person('play')); await both(1, 29, 60, 'plays for both');
+    const [ta, tb] = [await at(a), await at(b)]; assert.ok(Math.abs(ta[1] - tb[1]) < 2.5, 'apart: ' + ta + ' ' + tb);
+    await (await tube(b)).evaluate(() => window.person('seek', 300)); await both(1, 299, 330, 'a guest skips');
+    await (await tube(a)).evaluate(() => window.person('pause')); await both(2, 299, 340, 'pause');
+    // A forged message from another address changes nothing
+    await b.page.evaluate(() => window.postMessage(JSON.stringify({ event: 'infoDelivery', info: { playerState: 1, currentTime: 900 } }), '*')); await b.page.waitForTimeout(700); assert.equal((await at(a))[0], 2);
+    await a.page.click(W + 'button:text-is("End")'); await b.page.waitForSelector(W + '[role=status]:has-text("This has ended")'); await b.page.waitForSelector(W + 'iframe', { state: 'detached' });
+    assert.deepEqual([a.errors, b.errors], [[], []]); await a.ctx.close(); await b.ctx.close();
   },
   async 'accounts: a server without devices and codes shows no controls for them, and the reminder comes once'() {
     const old = await device(DESKTOP, makeApi({ devices: false })), api = makeApi(), now = await device(DESKTOP, api);
